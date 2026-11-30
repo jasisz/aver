@@ -815,6 +815,26 @@ mod tests {
     }
 
     #[test]
+    fn a_bound_down_to_i64_min_is_read_off_its_big_literal() {
+        // `-9223372036854775808` is the negation of a literal beyond `i64`.
+        let src = word_with_run("-9223372036854775808", "0");
+        assert_eq!(
+            carriers_and_notes(&src),
+            (vec!["Word".to_string()], Vec::new())
+        );
+        assert_eq!(
+            ctors_of(&src)
+                .into_iter()
+                .find(|(name, _)| name == "runOf")
+                .map(|(_, admits)| admits),
+            Some(Interval::between(i64::MIN.into(), -1))
+        );
+        // One past `i64::MIN` is not within 64 bits.
+        let below = word_with_run("-9223372036854775809", "0");
+        assert!(note_of(&below).ends_with("the check of `runOf` does not bound it within 64 bits"));
+    }
+
+    #[test]
     fn a_second_constructor_without_a_bound_drops_it_and_says_which() {
         let src = word_with_run("0", "n + 1");
         assert!(
