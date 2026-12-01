@@ -309,11 +309,8 @@ fn built_unchecked(candidate: &Candidate, at: &str, line: Option<usize>) -> Stri
 /// An `Int` literal, negated or not.
 fn literal_of(e: &MirExpr) -> Option<i128> {
     match e {
-        MirExpr::Literal(l) => match l.node {
-            crate::ast::Literal::Int(k) => Some(k as i128),
-            _ => None,
-        },
-        MirExpr::Neg(inner) => literal_of(&inner.node).map(|k| -k),
+        MirExpr::Literal(l) => crate::ast::int_literal_value(&l.node),
+        MirExpr::Neg(inner) => literal_of(&inner.node)?.checked_neg(),
         _ => None,
     }
 }
@@ -812,6 +809,26 @@ mod tests {
         // A literal only the second constructor admits is within the bound.
         let src = format!("{src}\nfn low() -> Word\n    Word(value = -5)\n");
         assert_eq!(carriers(&src), vec!["Word".to_string()]);
+    }
+
+    #[test]
+    fn a_bound_down_to_i64_min_is_read_off_its_big_literal() {
+        // `-9223372036854775808` is the negation of a literal beyond `i64`.
+        let src = word_with_run("-9223372036854775808", "0");
+        assert_eq!(
+            carriers_and_notes(&src),
+            (vec!["Word".to_string()], Vec::new())
+        );
+        assert_eq!(
+            ctors_of(&src)
+                .into_iter()
+                .find(|(name, _)| name == "runOf")
+                .map(|(_, admits)| admits),
+            Some(Interval::between(i64::MIN.into(), -1))
+        );
+        // One past `i64::MIN` is not within 64 bits.
+        let below = word_with_run("-9223372036854775809", "0");
+        assert!(note_of(&below).ends_with("the check of `runOf` does not bound it within 64 bits"));
     }
 
     #[test]

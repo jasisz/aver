@@ -717,7 +717,6 @@ fn interval_of_comparison(
     } else {
         return None;
     };
-    let k = k as i128;
     match op {
         BinOp::Gte => Some(Interval::ge(k)),    // n >= k  → [k, +inf]
         BinOp::Gt => Some(Interval::ge(k + 1)), // n >  k  → [k+1, +inf]
@@ -738,15 +737,21 @@ fn is_var(expr: &Spanned<crate::ir::hir::ResolvedExpr>, var: &str) -> bool {
     }
 }
 
-/// Extract an integer literal from a resolved leaf, if it is one.
-fn int_literal(expr: &Spanned<crate::ir::hir::ResolvedExpr>) -> Option<i64> {
+/// Extract an integer literal from a resolved leaf, if it is one. A literal
+/// beyond `i64` counts when it fits `i128`, so `-9223372036854775808`
+/// (the negation of a big literal) bounds a value at `i64::MIN`.
+fn int_literal(expr: &Spanned<crate::ir::hir::ResolvedExpr>) -> Option<i128> {
     use crate::ir::hir::ResolvedExpr;
     match &expr.node {
-        ResolvedExpr::Literal(Literal::Int(k)) => Some(*k),
-        ResolvedExpr::Neg(inner) => match &inner.node {
-            ResolvedExpr::Literal(Literal::Int(k)) => Some(-*k),
-            _ => None,
-        },
+        ResolvedExpr::Neg(inner) => literal_value(&inner.node)?.checked_neg(),
+        node => literal_value(node),
+    }
+}
+
+fn literal_value(node: &crate::ir::hir::ResolvedExpr) -> Option<i128> {
+    use crate::ir::hir::ResolvedExpr;
+    match node {
+        ResolvedExpr::Literal(lit) => crate::ast::int_literal_value(lit),
         _ => None,
     }
 }

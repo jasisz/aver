@@ -375,20 +375,32 @@ pub fn is_literal_sleep_duration(ms: &Spanned<Expr>) -> bool {
 
 /// Syntactic value of an integer literal, allowing at most ONE unary minus:
 /// `7` → `Some(7)`, `-7` → `Some(-7)`, `--7` / `x` / `3 + 4` → `None`.
-/// A `BigInt` literal (magnitude beyond `i64`) declines by construction —
-/// every interval a refinement can prove fits `i64`, so a magnitude that
-/// overflows it can never be inside one, and declining keeps the predicate
-/// fail-closed rather than making it depend on bignum parsing.
+/// A value past `i64` declines, so the predicate never depends on bignum
+/// values, even inside an open interval (`n >= 0`). The one `BigInt`
+/// spelling admitted is `-9223372036854775808`: its magnitude is one past
+/// `i64::MAX`, but negated it is exactly `i64::MIN`, the low end of a
+/// full-range refinement.
 pub fn single_negation_int_literal(expr: &Spanned<Expr>) -> Option<i128> {
     fn plain(node: &Expr) -> Option<i128> {
         match node {
-            Expr::Literal(Literal::Int(k)) => Some(*k as i128),
+            Expr::Literal(lit) => int_literal_value(lit),
             _ => None,
         }
     }
-    match &expr.node {
-        Expr::Neg(inner) => plain(&inner.node).map(|k| -k),
-        node => plain(node),
+    let value = match &expr.node {
+        Expr::Neg(inner) => plain(&inner.node)?.checked_neg()?,
+        node => plain(node)?,
+    };
+    i64::try_from(value).is_ok().then_some(value)
+}
+
+/// The value of an integer literal, a `BigInt` one included while it fits
+/// `i128`; `None` for any other literal.
+pub fn int_literal_value(lit: &Literal) -> Option<i128> {
+    match lit {
+        Literal::Int(k) => Some(i128::from(*k)),
+        Literal::BigInt(digits) => digits.parse::<i128>().ok(),
+        _ => None,
     }
 }
 
