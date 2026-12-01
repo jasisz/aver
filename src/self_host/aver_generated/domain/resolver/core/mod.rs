@@ -900,14 +900,15 @@ pub fn resolveStmtBindFinish(
 ) {
     crate::cancel_checkpoint();
     let newSlots @ _ = slots.insert_owned(name, next.clone());
+    let __arg7 @ _ = aver_rt::AverList::prepend_owned(
+        crate::aver_generated::domain::ast::Stmt::StmtBindSlot(next.clone(), newExpr),
+        acc,
+    );
     crate::aver_generated::domain::resolver::core::resolveStmts(
         rest,
         newSlots,
         next.add(&aver_rt::AverInt::from_i64(1)),
-        aver_rt::AverList::prepend_owned(
-            crate::aver_generated::domain::ast::Stmt::StmtBindSlot(next, newExpr),
-            acc,
-        ),
+        __arg7,
     )
 }
 

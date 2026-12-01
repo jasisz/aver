@@ -4435,8 +4435,10 @@ fn main() -> Unit
 /// or handing it back, is taken by value by the whole group and moves from
 /// bounce to bounce in the trampoline's state; it used to be read through
 /// `&T` and copied whole at that exit. A record and a vector, the vector at
-/// another place in each member. An invariant a bounce still reads after
-/// handing it on (`peekA`), and one no member consumes (`readA`), stay
+/// another place in each member. A bounce that reads a field of the store
+/// in a later argument (`peekA`: `peekB(s, k - 1, acc + s.writes)`) reads
+/// it first, past the raw `k - 1` in between, so that store moves too and no
+/// exit copies it. An invariant no member consumes (`readA`) stays
 /// borrowed. A caller that keeps the value copies it at the call.
 #[test]
 fn mutual_tail_group_invariant_consumed_on_an_exit_moves() {
@@ -4451,17 +4453,17 @@ fn mutual_tail_group_invariant_consumed_on_an_exit_moves() {
         "pub fn fill(v @ _: aver_rt::AverVector<aver_rt::AverInt>,",
         "pub fn drain(k @ _: aver_rt::AverInt, v @ _: aver_rt::AverVector<aver_rt::AverInt>,",
         "__MutualTco3::Fill(v, k.sub_owned(",
-        "pub fn peekA(s @ _: &Store,",
+        "pub fn peekA(s @ _: Store,",
+        "{ let __arg3 @ _ = acc.add_owned(&s.writes); __MutualTco2::PeekB(s, ",
         "pub fn readA(cfg @ _: &Cfg,",
         "let __tco0 = { let __arg4 @ _ = aver_rt::AverInt::from_i64((i).rem_euclid_word(5i64)); evenSteps(s, cfg, __arg4,",
         "let kept @ _ = evenSteps(s.clone(), &cfg,",
     ] {
         assert!(emitted.contains(shape), "missing `{shape}`:\n{emitted}");
     }
-    assert_eq!(
-        emitted.matches("(*s).clone()").count(),
-        2,
-        "only the two exits of the group that reads the store after a bounce copy it:\n{emitted}"
+    assert!(
+        !emitted.contains("(*s).clone()"),
+        "no exit of a group copies the store:\n{emitted}"
     );
     assert!(!emitted.contains("(*v).clone()"), "{emitted}");
     assert_plain_parity(relative, None).unwrap_or_else(|e| panic!("{e}"));

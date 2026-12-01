@@ -577,10 +577,11 @@ fn __mutual_tco_trampoline_6(
                         __MutualTco6::ParseTupleAfterComma(__arg4, items)
                     }
                     crate::aver_generated::domain::token::Token::TkRParen => {
+                        let __arg5 @ _ = (items).reverse_owned();
                         return crate::aver_generated::domain::parser::expr::finishTupleOrProduct(
                             &*tokens,
                             pos.add_owned(&aver_rt::AverInt::from_i64(1)),
-                            (items).reverse_owned(),
+                            __arg5,
                         );
                     }
                     _ => return Err(::aver_rt::str_lit!("Expected ')' or ',' in tuple")),
@@ -646,13 +647,12 @@ fn __mutual_tco_trampoline_7(
                 crate::cancel_checkpoint();
                 match crate::aver_generated::domain::parser_match::tokenAt(&*tokens, pos.clone()) {
                     crate::aver_generated::domain::token::Token::TkIdent(field) => {
+                        let __arg4 @ _ = crate::aver_generated::domain::ast::Expr::ExprFieldAccess(
+                            crate::aver_generated::domain::ast::Expr__ExprFieldAccess(obj, field),
+                        );
                         __MutualTco7::ParseFieldAccessTail(
                             pos.add_owned(&aver_rt::AverInt::from_i64(1)),
-                            crate::aver_generated::domain::ast::Expr::ExprFieldAccess(
-                                crate::aver_generated::domain::ast::Expr__ExprFieldAccess(
-                                    obj, field,
-                                ),
-                            ),
+                            __arg4,
                         )
                     }
                     _ => return Err(::aver_rt::str_lit!("Expected field name after '.'")),
@@ -1796,15 +1796,16 @@ pub fn parseStringOrInterp(
     crate::cancel_checkpoint();
     match crate::aver_generated::domain::parser_match::tokenAt(tokens, pos.clone()) {
         crate::aver_generated::domain::token::Token::TkInterpStart => {
+            let __arg3 @ _ = aver_rt::AverList::prepend_owned(
+                crate::aver_generated::domain::ast::Expr::ExprStr(
+                    crate::aver_generated::domain::ast::Expr__ExprStr(prefix),
+                ),
+                aver_rt::AverList::empty(),
+            );
             crate::aver_generated::domain::parser::expr::parseInterpParts(
                 tokens,
                 pos.add_owned(&aver_rt::AverInt::from_i64(1)),
-                aver_rt::AverList::prepend_owned(
-                    crate::aver_generated::domain::ast::Expr::ExprStr(
-                        crate::aver_generated::domain::ast::Expr__ExprStr(prefix),
-                    ),
-                    aver_rt::AverList::empty(),
-                ),
+                __arg3,
             )
         }
         _ => Ok((
@@ -1848,10 +1849,11 @@ pub fn parseParenExpr(
         let (expr, pos2) = r;
         match crate::aver_generated::domain::parser_match::tokenAt(tokens, pos2.clone()) {
             crate::aver_generated::domain::token::Token::TkComma => {
+                let __arg5 @ _ = aver_rt::AverList::prepend_owned(expr, aver_rt::AverList::empty());
                 crate::aver_generated::domain::parser::expr::parseTupleRest(
                     tokens,
                     pos2.add_owned(&aver_rt::AverInt::from_i64(1)),
-                    aver_rt::AverList::prepend_owned(expr, aver_rt::AverList::empty()),
+                    __arg5,
                 )
             }
             crate::aver_generated::domain::token::Token::TkRParen => {
@@ -2190,18 +2192,20 @@ pub fn parseMatchAfterSubject(
     let pos2 @ _ = crate::aver_generated::domain::parser_match::skipNewlines(tokens, pos);
     match crate::aver_generated::domain::parser_match::tokenAt(tokens, pos2.clone()) {
         crate::aver_generated::domain::token::Token::TkIndent => {
+            let __arg4 @ _ =
+                <aver_rt::AverList<crate::aver_generated::domain::ast::MatchArm>>::empty();
             crate::aver_generated::domain::parser::expr::parseMatchArms(
                 tokens,
                 pos2.add_owned(&aver_rt::AverInt::from_i64(1)),
                 subject,
-                aver_rt::AverList::empty(),
+                __arg4,
             )
         }
         _ => {
-            let __arg4 @ _ =
+            let __arg5 @ _ =
                 <aver_rt::AverList<crate::aver_generated::domain::ast::MatchArm>>::empty();
             crate::aver_generated::domain::parser::expr::parseMatchArmsFlat(
-                tokens, pos2, subject, __arg4,
+                tokens, pos2, subject, __arg5,
             )
         }
     }

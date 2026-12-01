@@ -7299,7 +7299,13 @@ fn takes_from_subject(
     let Some(codegen) = ctx.codegen else {
         return false;
     };
-    let fresh = match &m.subject.node {
+    // The argument order may have bound a call's computed arguments first
+    // (`let __arg = g(x); f(__arg)`): the value is still the call's.
+    let mut subject = &m.subject.node;
+    while let MirExpr::Let(binding) = subject {
+        subject = &binding.node.body.node;
+    }
+    let fresh = match subject {
         MirExpr::Call(call) => match call.node.callee {
             MirCallee::Fn(callee) => fresh_returns(codegen).contains(&callee),
             _ => false,
@@ -7327,48 +7333,167 @@ fn takes_from_subject(
 }
 
 /// The functions that build every value they return: each result is a
-/// constructor applied where the function returns, or the result of a call
-/// of such a function, through `let`, `match` and `if`. Worked out once per
-/// program, as the greatest set closed under that rule.
+/// constructor applied where the function returns, the result of a call of
+/// such a function, or a parameter handed back as it came that every call
+/// passes such a value in (see [`fresh_params`]), through `let`, `match` and
+/// `if`. Without the parameter, one pass-through arm (`true -> n`) made a
+/// whole dispatch chain above it match on the view and clone every field; a
+/// function whose callers may pass a shared value (`keep(n)` of a value
+/// matched again later) still keeps the view. Worked out once per program,
+/// as the greatest sets closed under these rules.
 pub(super) fn fresh_returns(codegen: &CodegenContext) -> &HashSet<crate::ir::FnId> {
     codegen.rust_fresh_returns.get_or_init(|| {
         let Some(program) = codegen.mir_program.as_ref() else {
             return HashSet::new();
         };
+        let sites = call_sites(program);
         let mut fresh: HashSet<crate::ir::FnId> = program.iter().map(|(id, _)| *id).collect();
+        let mut params: HashSet<(crate::ir::FnId, usize)> = sites
+            .iter()
+            .filter_map(|(id, calls)| calls.as_ref().map(|calls| (id, calls)))
+            .filter(|(_, calls)| !calls.is_empty())
+            .flat_map(|(id, _)| {
+                let arity = program.fn_by_id(*id).map_or(0, |f| f.params.len());
+                (0..arity).map(move |i| (*id, i))
+            })
+            .collect();
+        let lets: std::collections::HashMap<crate::ir::FnId, LetValues<'_>> = program
+            .iter()
+            .map(|(id, f)| (*id, let_values(&f.body.node)))
+            .collect();
+        let no_lets = LetValues::new();
+        let fresh_locals = |id: crate::ir::FnId, params: &HashSet<(crate::ir::FnId, usize)>| {
+            let params = program.fn_by_id(id).map_or_else(HashSet::new, |f| {
+                f.params
+                    .iter()
+                    .enumerate()
+                    .filter(|(i, _)| params.contains(&(id, *i)))
+                    .map(|(_, p)| p.local)
+                    .collect::<HashSet<LocalId>>()
+            });
+            (params, lets.get(&id).unwrap_or(&no_lets))
+        };
         loop {
-            let before = fresh.len();
-            let kept: HashSet<crate::ir::FnId> = fresh
+            let before = (fresh.len(), params.len());
+            fresh = fresh
                 .iter()
                 .copied()
                 .filter(|id| {
-                    program
-                        .fn_by_id(*id)
-                        .is_some_and(|f| builds_result(&f.body.node, &fresh))
+                    program.fn_by_id(*id).is_some_and(|f| {
+                        let (locals, lets) = fresh_locals(*id, &params);
+                        builds_result(&f.body.node, &fresh, &locals, lets)
+                    })
                 })
                 .collect();
-            fresh = kept;
-            if fresh.len() == before {
+            params = params
+                .iter()
+                .copied()
+                .filter(|(id, i)| {
+                    let Some(Some(calls)) = sites.get(id) else {
+                        return false;
+                    };
+                    calls.iter().all(|(caller, args)| {
+                        let (locals, lets) = fresh_locals(*caller, &params);
+                        args.get(*i)
+                            .is_some_and(|arg| builds_result(&arg.node, &fresh, &locals, lets))
+                    })
+                })
+                .collect();
+            if (fresh.len(), params.len()) == before {
                 return fresh;
             }
         }
     })
 }
 
-fn builds_result(e: &MirExpr, fresh: &HashSet<crate::ir::FnId>) -> bool {
+/// The value each `let` of a function body binds, by its local.
+type LetValues<'p> = std::collections::HashMap<LocalId, &'p MirExpr>;
+
+fn let_values(body: &MirExpr) -> LetValues<'_> {
+    fn walk<'p>(expr: &'p MirExpr, out: &mut LetValues<'p>) {
+        if let MirExpr::Let(binding) = expr {
+            out.insert(binding.node.binding, &binding.node.value.node);
+        }
+        crate::ir::mir::expr::walk_children(expr, &mut |child| walk(child, out));
+    }
+    let mut out = LetValues::new();
+    walk(body, &mut out);
+    out
+}
+
+/// A function's calls: who calls it and with what. `None` for a function
+/// also used as a value, whose calls cannot all be seen.
+type CallSites<'p> = std::collections::HashMap<
+    crate::ir::FnId,
+    Option<Vec<(crate::ir::FnId, &'p [Spanned<MirExpr>])>>,
+>;
+
+/// The calls of every function of the program (see [`CallSites`]).
+fn call_sites(program: &MirProgram) -> CallSites<'_> {
+    fn walk<'p>(
+        caller: crate::ir::FnId,
+        expr: &'p MirExpr,
+        sites: &mut CallSites<'p>,
+        values: &mut Vec<&'p str>,
+    ) {
+        match expr {
+            MirExpr::Call(call) => {
+                if let MirCallee::Fn(id) = call.node.callee
+                    && let Some(Some(calls)) = sites.get_mut(&id)
+                {
+                    calls.push((caller, call.node.args.as_slice()));
+                }
+            }
+            MirExpr::TailCall(call) => {
+                if let Some(Some(calls)) = sites.get_mut(&call.node.target) {
+                    calls.push((caller, call.node.args.as_slice()));
+                }
+            }
+            MirExpr::FnValue(name) => values.push(name),
+            _ => {}
+        }
+        crate::ir::mir::expr::walk_children(expr, &mut |child| walk(caller, child, sites, values));
+    }
+    let mut sites: CallSites<'_> = program
+        .iter()
+        .map(|(id, _)| (*id, Some(Vec::new())))
+        .collect();
+    let mut values = Vec::new();
+    for (id, f) in program.iter() {
+        walk(*id, &f.body.node, &mut sites, &mut values);
+    }
+    for (id, f) in program.iter() {
+        let suffix = format!(".{}", f.name);
+        if values.iter().any(|v| *v == f.name || v.ends_with(&suffix)) {
+            sites.insert(*id, None);
+        }
+    }
+    sites
+}
+
+/// Whether `e` is a value built for its reader alone: a constructor, a
+/// call of a function in `fresh`, or the last read of a fresh parameter
+/// (`params`) or of a local a `let` bound to such a value.
+fn builds_result(
+    e: &MirExpr,
+    fresh: &HashSet<crate::ir::FnId>,
+    params: &HashSet<LocalId>,
+    lets: &LetValues<'_>,
+) -> bool {
+    let built = |e: &MirExpr| builds_result(e, fresh, params, lets);
     match e {
         MirExpr::Construct(c) => matches!(c.node.ctor, MirCtor::User(_)),
         MirExpr::Call(call) => matches!(call.node.callee, MirCallee::Fn(id) if fresh.contains(&id)),
         MirExpr::TailCall(tc) => fresh.contains(&tc.node.target),
-        MirExpr::Let(l) => builds_result(&l.node.body.node, fresh),
-        MirExpr::Match(m) => m
-            .node
-            .arms
-            .iter()
-            .all(|arm| builds_result(&arm.body.node, fresh)),
+        MirExpr::Local(l) => {
+            l.node.last_use
+                && (params.contains(&l.node.slot)
+                    || lets.get(&l.node.slot).is_some_and(|value| built(value)))
+        }
+        MirExpr::Let(l) => built(&l.node.body.node),
+        MirExpr::Match(m) => m.node.arms.iter().all(|arm| built(&arm.body.node)),
         MirExpr::IfThenElse(ite) => {
-            builds_result(&ite.node.then_branch.node, fresh)
-                && builds_result(&ite.node.else_branch.node, fresh)
+            built(&ite.node.then_branch.node) && built(&ite.node.else_branch.node)
         }
         _ => false,
     }
