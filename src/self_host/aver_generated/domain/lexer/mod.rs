@@ -317,11 +317,14 @@ fn __mutual_tco_trampoline_2(
                     if (c == crate::aver_generated::domain::lexer::closeBrace()) {
                         __MutualTco2::TokenizeStringMaybeEscapedClose__indexed(src, pos, acc)
                     } else {
-                        __MutualTco2::TokenizeString__indexed(
-                            src,
-                            pos.add_owned(&aver_rt::AverInt::from_i64(1)),
-                            (acc + &c),
-                        )
+                        {
+                            let __arg5 @ _ = (acc + &c);
+                            __MutualTco2::TokenizeString__indexed(
+                                src,
+                                pos.add_owned(&aver_rt::AverInt::from_i64(1)),
+                                __arg5,
+                            )
+                        }
                     }
                 }
             }
@@ -339,11 +342,15 @@ fn __mutual_tco_trampoline_2(
                 ) {
                     Some(next @ _) => {
                         if (next == crate::aver_generated::domain::lexer::openBrace()) {
-                            __MutualTco2::TokenizeString__indexed(
-                                src,
-                                pos.add_owned(&aver_rt::AverInt::from_i64(2)),
-                                (acc + &crate::aver_generated::domain::lexer::openBrace()),
-                            )
+                            {
+                                let __arg6 @ _ =
+                                    (acc + &crate::aver_generated::domain::lexer::openBrace());
+                                __MutualTco2::TokenizeString__indexed(
+                                    src,
+                                    pos.add_owned(&aver_rt::AverInt::from_i64(2)),
+                                    __arg6,
+                                )
+                            }
                         } else {
                             return crate::aver_generated::domain::lexer::tokenizeInterp__indexed(
                                 src,

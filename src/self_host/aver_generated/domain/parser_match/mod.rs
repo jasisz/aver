@@ -52,9 +52,10 @@ fn __mutual_tco_trampoline_1(
                 crate::cancel_checkpoint();
                 match crate::aver_generated::domain::parser_match::tokenAt(&*tokens, pos.clone()) {
                     crate::aver_generated::domain::token::Token::TkIdent(s) => {
+                        let __arg4 @ _ = ((prefix + &::aver_rt::str_lit!(".")) + &s);
                         __MutualTco1::ParseIdentPatternMaybeConstructor(
                             pos.add_owned(&aver_rt::AverInt::from_i64(1)),
-                            ((prefix + &::aver_rt::str_lit!(".")) + &s),
+                            __arg4,
                         )
                     }
                     _ => {
@@ -136,10 +137,11 @@ fn __mutual_tco_trampoline_2(
                         ));
                     }
                     crate::aver_generated::domain::token::Token::TkIdent(binding) => {
+                        let __arg5 @ _ = aver_rt::AverList::prepend_owned(binding, acc);
                         __MutualTco2::ParseConstructorPatternTail(
                             pos.add_owned(&aver_rt::AverInt::from_i64(1)),
                             name,
-                            aver_rt::AverList::prepend_owned(binding, acc),
+                            __arg5,
                         )
                     }
                     _ => {
@@ -872,11 +874,14 @@ pub fn parseConsPattern(
     match t {
         crate::aver_generated::domain::token::Token::TkIdent(tail) => Ok((
             crate::aver_generated::domain::ast::Pattern::PatCons(head, tail),
-            crate::aver_generated::domain::parser_match::expect(
-                tokens,
-                pos3.add_owned(&aver_rt::AverInt::from_i64(1)),
-                &crate::aver_generated::domain::token::Token::TkRBracket,
-            )?,
+            {
+                let __arg9 @ _ = crate::aver_generated::domain::token::Token::TkRBracket;
+                crate::aver_generated::domain::parser_match::expect(
+                    tokens,
+                    pos3.add_owned(&aver_rt::AverInt::from_i64(1)),
+                    &__arg9,
+                )
+            }?,
         )),
         _ => Err(::aver_rt::str_lit!(
             "Expected tail identifier in cons pattern"
@@ -1273,11 +1278,12 @@ pub fn findDependsListAt(
     crate::cancel_checkpoint();
     match crate::aver_generated::domain::parser_match::tokenAt(tokens, pos.clone()) {
         crate::aver_generated::domain::token::Token::TkLBracket => {
+            let __arg3 @ _ = <aver_rt::AverList<AverStr>>::empty();
             crate::aver_generated::domain::parser_match::collectDependsNames(
                 tokens,
                 pos.add_owned(&aver_rt::AverInt::from_i64(1)),
                 endPos,
-                aver_rt::AverList::empty(),
+                __arg3,
             )
         }
         _ => aver_rt::AverList::empty(),

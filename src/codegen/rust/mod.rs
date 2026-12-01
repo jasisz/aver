@@ -3984,6 +3984,106 @@ fn dropKey(m: Map<String, Int>, key: String) -> Map<String, Int>
     /// A write whose later argument reads its map last takes the map after
     /// that argument; a fused self-keep `Vector.set`, whose default reads the
     /// vector last, keeps its shape.
+    /// A raw `i64` argument cannot be bound, but when it has no effect and
+    /// no later argument moves what it reads, the arguments after it are
+    /// still bound first: `s.heap` is read before `s` moves, not cloned.
+    #[test]
+    fn a_quiet_raw_word_argument_does_not_stop_the_reads_after_it() {
+        let mut ctx = ctx_from_source(
+            r#"
+module Demo
+    exposes opaque [Word]
+
+record Word
+    value: Int
+
+fn word(n: Int) -> Result<Word, String>
+    match Bool.and(n >= -9223372036854775808, n <= 9223372036854775807)
+        true -> Result.Ok(Word(value = n))
+        false -> Result.Err("not an i64")
+
+fn toInt(x: Word) -> Int
+    x.value
+
+record Store
+    heap: Map<Int, String>
+    count: Int
+
+fn putAt(s: Store, a: Int, o: Option<String>) -> Store
+    Store.update(s, heap = Map.set(s.heap, a, Option.withDefault(o, "")), count = s.count + 1)
+
+fn keep(s: Store, w: Word) -> Store
+    match s.count > 9
+        true -> s
+        false -> putAt(s, toInt(w), Map.get(s.heap, toInt(w)))
+"#,
+            "demo",
+        );
+
+        let out = transpile(&mut ctx);
+        let entry = generated_rust_entry_file(&out);
+
+        assert!(entry.contains("-> i64 {"), "{entry}");
+        assert!(!entry.contains("s.clone()"), "{entry}");
+    }
+
+    /// A function that hands a parameter back as it came (`pass`) still
+    /// builds every value it returns when every call passes it a fresh one
+    /// (here a constructor, through `first`'s own parameter, and a call bound
+    /// first by the argument order), so a match on a call through it takes
+    /// the fields out of the node instead of cloning them from the view.
+    #[test]
+    fn a_parameter_handed_back_keeps_a_call_fresh() {
+        let mut ctx = ctx_from_source(
+            r#"
+module Demo
+
+type Step
+    Go(Int, Step)
+    Out(String)
+
+fn go(k: Int, n: Step) -> Step
+    Step.Go(k, n)
+
+fn pass(k: Int, n: Step) -> Step
+    match k <= 0
+        true -> n
+        false -> pass(k - 1, n)
+
+fn first(k: Int, n: Step) -> Step
+    match pass(k, n)
+        Step.Go(x, rest) -> go(x + 1, rest)
+        Step.Out(_) -> Step.Out("none")
+
+fn wrapped(k: Int, n: Step) -> Step
+    match pass(k, go(k, n))
+        Step.Go(x, rest) -> go(x + 1, rest)
+        Step.Out(_) -> Step.Out("none")
+
+fn count(n: Step) -> Int
+    match n
+        Step.Go(x, rest) -> x + count(rest)
+        Step.Out(_) -> 0
+
+fn total() -> Int
+    count(first(2, Step.Go(1, Step.Out("x")))) + count(wrapped(1, Step.Out("y")))
+"#,
+            "demo",
+        );
+
+        let out = transpile(&mut ctx);
+        let entry = generated_rust_entry_file(&out);
+
+        // Both matches, the second on a call whose computed argument the
+        // argument order bound first, take the fields out of the node.
+        assert_eq!(
+            entry.matches("try_take::<Step__Go>()").count(),
+            2,
+            "{entry}"
+        );
+        assert!(!entry.contains("rest.clone()"), "{entry}");
+    }
+
     #[test]
     fn a_write_takes_its_target_after_the_arguments_that_read_it_last() {
         let mut ctx = ctx_from_source(

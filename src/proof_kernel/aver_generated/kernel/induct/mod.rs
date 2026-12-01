@@ -3208,7 +3208,16 @@ pub fn generalised(
                             if (((k != j) && (&(n) != v))
                                 && (givens.contains(&n) && (!seen.contains(&n))))
                             {
-                                return aver_rt::AverList::prepend_owned(crate::proof_kernel::aver_generated::kernel::induct::Place { at: k.clone(), name: n.clone() }, crate::proof_kernel::aver_generated::kernel::induct::generalised(&rest, k.add_owned(&aver_rt::AverInt::from_i64(1)), j, v, givens, aver_rt::AverList::prepend_owned(n, seen)));
+                                return aver_rt::AverList::prepend_owned(
+                                    crate::proof_kernel::aver_generated::kernel::induct::Place {
+                                        at: k.clone(),
+                                        name: n.clone(),
+                                    },
+                                    {
+                                        let __arg9 @ _ = aver_rt::AverList::prepend_owned(n, seen);
+                                        crate::proof_kernel::aver_generated::kernel::induct::generalised(&rest, k.add_owned(&aver_rt::AverInt::from_i64(1)), j, v, givens, __arg9)
+                                    },
+                                );
                             } else {
                                 {
                                     let __tco0 = rest;

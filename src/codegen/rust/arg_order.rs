@@ -21,7 +21,11 @@
 //! collection over instead of copying it. A write is rewritten only then, so
 //! the shapes the emitter fuses keep theirs. An argument that cannot be bound (a raw `i64` the callee takes
 //! bare) ends the bound run, so what follows it is left in place and the
-//! order still holds. It runs on the Rust backend's own copy of the MIR,
+//! order still holds, unless it is quiet: it has no effect and reads only
+//! scalars (`Int`, `Bool`, `Float`, a record held as a machine word). Then
+//! the later ones may run before it, and the run goes on past it
+//! (`f(s, toInt(w), get(s.heap, toInt(w)))` still reads `s.heap` first);
+//! a later read of one of its scalars no longer counts as the last. It runs on the Rust backend's own copy of the MIR,
 //! after the representation rewrite and before the by-value parameter facts
 //! ([`super::from_mir::compute_owned_record_params`]).
 
@@ -45,6 +49,12 @@ pub(super) fn bind_computed_arguments(ctx: &mut CodegenContext) {
         .filter(|(_, mir_fn)| !mir_fn.repr.bare_return)
         .map(|(id, _)| *id)
         .collect();
+    // Functions without a declared effect: a call to one may run later.
+    let quiet_fns: HashSet<FnId> = program
+        .iter()
+        .filter(|(_, mir_fn)| mir_fn.effects.is_empty())
+        .map(|(id, _)| *id)
+        .collect();
     let builtins = &program.builtins;
     for mir_fn in program.fns.values_mut() {
         // A member of a mutual trampoline calls itself by a bounce too.
@@ -56,6 +66,7 @@ pub(super) fn bind_computed_arguments(ctx: &mut CodegenContext) {
         let carriers = |id: Option<crate::ir::TypeId>| super::carrier::is_i64_carrier(ctx, id);
         let calls = Calls {
             boxed_return: &boxed_return,
+            quiet_fns: &quiet_fns,
             builtins,
             self_bounces,
             carrier_ctors: &ctx.rust_i64_carrier_ctors,
@@ -71,6 +82,8 @@ pub(super) fn bind_computed_arguments(ctx: &mut CodegenContext) {
 struct Calls<'a> {
     /// Functions whose Rust return type is a boxed `AverInt`, not `i64`.
     boxed_return: &'a HashSet<FnId>,
+    /// Functions without a declared effect.
+    quiet_fns: &'a HashSet<FnId>,
     builtins: &'a [String],
     /// The function is a member of a mutual trampoline.
     self_bounces: bool,
@@ -135,13 +148,23 @@ fn rewrite(expr: &mut Spanned<MirExpr>, mir_fn: &mut MirFn, calls: &Calls<'_>) {
         }
         _ => return,
     };
-    // The computed arguments up to the first one that cannot be bound.
-    let mut bound: Vec<usize> = args
-        .iter()
-        .enumerate()
-        .filter(|(_, arg)| !read(&arg.node))
-        .map_while(|(j, arg)| bindable(arg, boxed_return).then_some(j))
-        .collect();
+    // The computed arguments up to the first one that cannot be bound and
+    // must keep its place (see [`may_run_later`]).
+    let mut bound: Vec<usize> = Vec::new();
+    let mut skipped: Vec<(usize, Vec<LocalId>)> = Vec::new();
+    for (j, arg) in args.iter().enumerate() {
+        if read(&arg.node) {
+            continue;
+        }
+        if bindable(arg, boxed_return) {
+            bound.push(j);
+            continue;
+        }
+        match may_run_later(&arg.node, calls) {
+            Some(slots) => skipped.push((j, slots)),
+            None => break,
+        }
+    }
     // A field read last after the value that holds it is passed whole
     // (`f(t, t.dense)`) is read first, so the value moves.
     if !write {
@@ -165,6 +188,22 @@ fn rewrite(expr: &mut Spanned<MirExpr>, mir_fn: &mut MirFn, calls: &Calls<'_>) {
             return;
         }
     }
+    // An argument left in place behind bound ones now runs after them: a
+    // read of its scalars there is no longer the last.
+    let args = match &mut expr.node {
+        MirExpr::Call(call) => &mut call.node.args,
+        MirExpr::TailCall(call) => &mut call.node.args,
+        _ => return,
+    };
+    for (j, slots) in &skipped {
+        if bound.iter().any(|&b| b > *j) {
+            for later in &mut args[j + 1..] {
+                for &slot in slots {
+                    clear_last_use(&mut later.node, slot);
+                }
+            }
+        }
+    }
     let hoisted = if write {
         Vec::new()
     } else {
@@ -174,6 +213,63 @@ fn rewrite(expr: &mut Spanned<MirExpr>, mir_fn: &mut MirFn, calls: &Calls<'_>) {
         apply(expr, mir_fn, &bound);
     }
     wrap_in_lets(expr, hoisted);
+}
+
+/// Whether an argument left in place may run after the arguments bound
+/// behind it, and the locals it reads: it has no effect (by the reading of
+/// `fallback_is_quiet` in `MirProgram`) and reads only scalars, which a later
+/// read copies rather than moves.
+fn may_run_later(arg: &MirExpr, calls: &Calls<'_>) -> Option<Vec<LocalId>> {
+    if !quiet(arg, calls) {
+        return None;
+    }
+    let mut reads = Vec::new();
+    scalar_reads(arg, calls, &mut reads).then_some(reads)
+}
+
+/// Collect the locals `expr` reads; false when one is not a scalar.
+fn scalar_reads(expr: &MirExpr, calls: &Calls<'_>, out: &mut Vec<LocalId>) -> bool {
+    if let MirExpr::Local(local) = expr {
+        let scalar = match local.ty() {
+            Some(Type::Int | Type::Bool | Type::Float) => true,
+            Some(Type::Named { id, .. }) => (calls.carriers)(*id),
+            _ => false,
+        };
+        if scalar && !out.contains(&local.node.slot) {
+            out.push(local.node.slot);
+        }
+        return scalar;
+    }
+    let mut all = true;
+    crate::ir::mir::expr::walk_children(expr, &mut |child| {
+        all = all && scalar_reads(child, calls, out);
+    });
+    all
+}
+
+/// Whether evaluating `expr` has no effect and does not leave the function.
+fn quiet(expr: &MirExpr, calls: &Calls<'_>) -> bool {
+    let here = match expr {
+        MirExpr::Call(call) => match &call.node.callee {
+            MirCallee::Fn(id) => calls.quiet_fns.contains(id),
+            MirCallee::Builtin(id) => calls
+                .builtins
+                .get(id.0 as usize)
+                .is_some_and(|name| crate::codegen::builtins::recognize_builtin(name).is_some()),
+            MirCallee::Intrinsic(_) => true,
+            MirCallee::LocalSlot { .. } => false,
+        },
+        MirExpr::TailCall(_)
+        | MirExpr::Try(_)
+        | MirExpr::Return(_)
+        | MirExpr::IndependentProduct(_) => false,
+        _ => true,
+    };
+    let mut children = true;
+    crate::ir::mir::expr::walk_children(expr, &mut |child| {
+        children = children && quiet(child, calls);
+    });
+    here && children
 }
 
 /// A local bound to a value before the call: its slot, name and value.
