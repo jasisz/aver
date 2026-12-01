@@ -309,11 +309,8 @@ fn built_unchecked(candidate: &Candidate, at: &str, line: Option<usize>) -> Stri
 /// An `Int` literal, negated or not.
 fn literal_of(e: &MirExpr) -> Option<i128> {
     match e {
-        MirExpr::Literal(l) => match l.node {
-            crate::ast::Literal::Int(k) => Some(k as i128),
-            _ => None,
-        },
-        MirExpr::Neg(inner) => literal_of(&inner.node).map(|k| -k),
+        MirExpr::Literal(l) => crate::ast::int_literal_value(&l.node),
+        MirExpr::Neg(inner) => literal_of(&inner.node)?.checked_neg(),
         _ => None,
     }
 }

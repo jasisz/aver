@@ -751,8 +751,7 @@ fn int_literal(expr: &Spanned<crate::ir::hir::ResolvedExpr>) -> Option<i128> {
 fn literal_value(node: &crate::ir::hir::ResolvedExpr) -> Option<i128> {
     use crate::ir::hir::ResolvedExpr;
     match node {
-        ResolvedExpr::Literal(Literal::Int(k)) => Some(i128::from(*k)),
-        ResolvedExpr::Literal(Literal::BigInt(digits)) => digits.parse::<i128>().ok(),
+        ResolvedExpr::Literal(lit) => crate::ast::int_literal_value(lit),
         _ => None,
     }
 }

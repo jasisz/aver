@@ -1283,8 +1283,8 @@ fn go() -> Int
         assert!(!discharges("-1"));
         assert!(!discharges("(-1)"));
         assert!(!discharges("-(1)"));
-        // Beyond i64 — the syntactic predicate declines BigInt outright,
-        // although the value is inside the open interval.
+        // Beyond i64 — the syntactic predicate declines it, although the
+        // value is inside the open interval.
         assert!(!discharges("9223372036854775808"));
         assert!(!discharges("1208925819614629174706176"));
         // Not one written-out literal.
@@ -1316,6 +1316,19 @@ fn go() -> Int
         assert!(negative("-1"));
         assert!(!negative("0"));
         assert!(!negative("-11"));
+    }
+
+    #[test]
+    fn a_full_range_carrier_discharges_its_ends_and_nothing_past_them() {
+        // `-9223372036854775808` is the negation of a big literal: it is
+        // `i64::MIN`, inside; one past either end is a big literal outside.
+        let discharges =
+            int_discharges("Bool.and(n >= -9223372036854775808, n <= 9223372036854775807)");
+        assert!(discharges("-9223372036854775808"));
+        assert!(discharges("9223372036854775807"));
+        assert!(discharges("0"));
+        assert!(!discharges("-9223372036854775809"));
+        assert!(!discharges("9223372036854775808"));
     }
 
     #[test]
