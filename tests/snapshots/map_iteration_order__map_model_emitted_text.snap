@@ -238,6 +238,15 @@ theorem len_set_of_has [DecidableEq α] [AverKeyOrder α] (m : List (α × β)) 
   rw [set_of_has m k v h]
   simp [AverMap.len, length_replace]
 
+theorem set_set_self [DecidableEq α] [AverKeyOrder α] (m : List (α × β)) (k : α) (v w : β) :
+    AverMap.set (AverMap.set m k v) k w = AverMap.set m k w := by
+  rw [set_of_has (AverMap.set m k v) k w (AverMap.has_set_self m k v)]
+  cases h : AverMap.has m k
+  · rw [set_of_missing m k v h, set_of_missing m k w h]
+    exact replace_insert k v w m h
+  · rw [set_of_has m k v h, set_of_has m k w h]
+    exact replace_replace m k v w
+
 theorem step_get_empty [DecidableEq α] (k : α) :
     AverMap.get ([] : List (α × β)) k = Option.none := rfl
 theorem step_get_set_same [DecidableEq α] [AverKeyOrder α] (m : List (α × β)) (k : α) (v : β) :
@@ -264,6 +273,9 @@ theorem step_len_set_absent [DecidableEq α] [AverKeyOrder α] (m : List (α × 
     ((AverMap.len (AverMap.set m k v) : Nat) : Int) = ((AverMap.len m : Nat) : Int) + 1 := by
   rw [set_of_missing m k v h]
   simp [AverMap.len, length_insert]
+theorem step_set_set_same [DecidableEq α] [AverKeyOrder α] (m : List (α × β)) (k : α) (v w : β) :
+    AverMap.set (AverMap.set m k v) k w = AverMap.set m k w :=
+  set_set_self m k v w
 
 end AverMap
 == MapModelShape.lean ==

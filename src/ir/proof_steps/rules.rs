@@ -99,6 +99,10 @@ pub enum WallRule {
     MapLenEmpty,
     MapLenSetPresent,
     MapLenSetAbsent,
+    // Two sets in a row: under the same key the second one wins, and under
+    // two keys that differ (`k != k2`) they may be made in either order.
+    MapSetSetSame,
+    MapSetSetOther,
     // Vectors: the list a vector holds, a read below zero or past the end,
     // a write out of range, a read after a write at the same and at
     // another index, the length after a write, and a vector made by
@@ -124,7 +128,7 @@ pub enum WallRule {
 }
 
 impl WallRule {
-    pub const ALL: [WallRule; 70] = [
+    pub const ALL: [WallRule; 72] = [
         WallRule::AndTrueL,
         WallRule::AndFalseL,
         WallRule::AndTrueR,
@@ -180,6 +184,8 @@ impl WallRule {
         WallRule::MapLenEmpty,
         WallRule::MapLenSetPresent,
         WallRule::MapLenSetAbsent,
+        WallRule::MapSetSetSame,
+        WallRule::MapSetSetOther,
         WallRule::VecToListOfList,
         WallRule::VecOfListToList,
         WallRule::VecLenToList,
@@ -255,6 +261,8 @@ impl WallRule {
             WallRule::MapLenEmpty => "map.len.empty",
             WallRule::MapLenSetPresent => "map.len.set_present",
             WallRule::MapLenSetAbsent => "map.len.set_absent",
+            WallRule::MapSetSetSame => "map.set.set_same",
+            WallRule::MapSetSetOther => "map.set.set_other",
             WallRule::VecToListOfList => "vector.to_list.of_list",
             WallRule::VecOfListToList => "vector.of_list.to_list",
             WallRule::VecLenToList => "vector.len.to_list",
@@ -312,6 +320,8 @@ impl WallRule {
             | WallRule::MapLenSetPresent
             | WallRule::MapLenSetAbsent => &["m", "k", "v"],
             WallRule::MapGetSetOther | WallRule::MapHasSetOther => &["m", "k", "v", "k2"],
+            WallRule::MapSetSetSame => &["m", "k", "v", "w"],
+            WallRule::MapSetSetOther => &["m", "k", "v", "k2", "w"],
             WallRule::VecToListOfList => &["l"],
             WallRule::VecOfListToList => &["v"],
             WallRule::VecLenToList => &["v"],
@@ -658,6 +668,28 @@ impl WallRule {
             WallRule::MapLenSetAbsent => (
                 vec![is(has(m(), k()), false)],
                 Eqn::new(size(set()), binop(BinOp::Add, size(m()), i(1))),
+            ),
+            WallRule::MapSetSetSame => (
+                vec![],
+                Eqn::new(
+                    term::builtin("Map.set", vec![set(), k(), var("w")], None),
+                    term::builtin("Map.set", vec![m(), k(), var("w")], None),
+                ),
+            ),
+            WallRule::MapSetSetOther => (
+                vec![other()],
+                Eqn::new(
+                    term::builtin("Map.set", vec![set(), k2(), var("w")], None),
+                    term::builtin(
+                        "Map.set",
+                        vec![
+                            term::builtin("Map.set", vec![m(), k2(), var("w")], None),
+                            k(),
+                            v(),
+                        ],
+                        None,
+                    ),
+                ),
             ),
             WallRule::VecToListOfList => (
                 vec![],

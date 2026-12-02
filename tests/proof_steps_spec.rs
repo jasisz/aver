@@ -5561,15 +5561,19 @@ fn lean_inducts_through_a_split_arm_and_under_a_carried_when() {
     let _ = fs::remove_dir_all(out);
 }
 
-const MAP_LAWS: [&str; 8] = [
+const MAP_LAWS: [&str; 12] = [
+    "count.countsCommuteApart",
     "count.otherWordsUnchanged",
+    "mark.marksCommute",
     "place.otherPointsUnchanged",
     "place.readsBackAtAPoint",
     "put.holdsTheKey",
+    "put.lastWriteWins",
     "put.leavesOtherKeys",
     "put.readsBack",
     "put.sizeOfOneEntry",
     "put.sizeWhenPresent",
+    "put.writesCommuteApart",
 ];
 
 #[test]
@@ -5626,6 +5630,22 @@ fn both_kernels_check_the_map_rules_and_refuse_mutations() {
                 "count.otherWordsUnchanged",
                 "(rule map.has.set_other",
                 "(rule map.has.set_same",
+            ),
+        ),
+        (
+            "two sets under keys that differ read as one key",
+            swap(
+                "put.writesCommuteApart",
+                "(rule map.set.set_other",
+                "(rule map.set.set_same",
+            ),
+        ),
+        (
+            "a second set under the same key read as another key",
+            swap(
+                "put.lastWriteWins",
+                "(rule map.set.set_same",
+                "(rule map.set.set_other",
             ),
         ),
     ] {
@@ -6017,6 +6037,49 @@ fn a_key_order_fact_about_maps_is_not_a_builtin_fact() {
     assert!(
         text.contains("'Map.keys.afterSet', which is not a builtin fact"),
         "{text}"
+    );
+    let _ = fs::remove_dir_all(dir);
+}
+
+/// Two sets under keys that differ are put in either order only for a key
+/// type whose order the Lean model states, because the rule's Lean lemma
+/// needs it. Over record keys the same law stays outside the steps (and
+/// `aver verify` still checks its samples), while over Int keys it closes.
+#[test]
+fn sets_under_record_keys_are_not_put_in_another_order() {
+    let dir = scratch("map-set-order-record-keys");
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(
+        dir.join("points.av"),
+        "module Points\n    intent = \"Two sets in either order, under record keys and under Int keys.\"\n    exposes [Pt, place, put]\n    effects []\n\nrecord Pt\n    x: Int\n    y: Int\n\nfn place(m: Map<Pt, Int>, p: Pt, v: Int) -> Map<Pt, Int>\n    ? \"Set the value at a point.\"\n    Map.set(m, p, v)\n\nverify place law placesCommuteApart\n    given m: Map<Pt, Int> = [{}]\n    given p: Pt = [Pt(x = 0, y = 0), Pt(x = 1, y = 2)]\n    given q: Pt = [Pt(x = 0, y = 0), Pt(x = 3, y = 3)]\n    when p != q\n    place(place(m, p, 1), q, 2) => place(place(m, q, 2), p, 1)\n\nfn put(m: Map<Int, Int>, k: Int, v: Int) -> Map<Int, Int>\n    ? \"Set one entry.\"\n    Map.set(m, k, v)\n\nverify put law putsCommuteApart\n    given m: Map<Int, Int> = [{}]\n    given k: Int = [1, 2]\n    given k2: Int = [1, 3]\n    when k != k2\n    put(put(m, k, 1), k2, 2) => put(put(m, k2, 2), k, 1)\n",
+    )
+    .unwrap();
+    let out = dir.join("out");
+    let result = aver_in(
+        &dir,
+        &[
+            "proof",
+            "points.av",
+            "-o",
+            out.to_str().unwrap(),
+            "--verify-mode",
+            "sorry",
+        ],
+    );
+    assert!(result.status.success(), "{}", format_output(&result));
+    let written: Vec<String> = fs::read_dir(out.join("proof_steps"))
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().to_string())
+        .collect();
+    assert!(
+        written.iter().any(|f| f == "put.putsCommuteApart.steps"),
+        "{written:?}"
+    );
+    assert!(
+        !written
+            .iter()
+            .any(|f| f == "place.placesCommuteApart.steps"),
+        "{written:?}"
     );
     let _ = fs::remove_dir_all(dir);
 }

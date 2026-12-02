@@ -286,7 +286,7 @@ verify mb
     mb("empty", []) => Term.TBi("Map.empty", [])
 
 fn mapSchema(id: String) -> Option<Schema>
-    ? "Each Map read on the empty map and on a set: at the key set, at another key, and the size by membership."
+    ? "Each Map read on the empty map and on a set: at the key set, at another key, and the size by membership; and two sets in a row, under one key or under two that differ."
     set = mb("set", [v("m"), v("k"), v("v")])
     empty = mb("empty", [])
     other = [is(Term.TOp("!=", v("k"), v("k2")), true)]
@@ -302,6 +302,8 @@ fn mapSchema(id: String) -> Option<Schema>
         "map.len.empty" -> plain([], mb("len", [empty]), Term.TInt(0))
         "map.len.set_present" -> Option.Some(Schema(binders = mkv, premises = [is(mb("has", [v("m"), v("k")]), true)], concl = eq(mb("len", [set]), mb("len", [v("m")]))))
         "map.len.set_absent" -> Option.Some(Schema(binders = mkv, premises = [is(mb("has", [v("m"), v("k")]), false)], concl = eq(mb("len", [set]), Term.TOp("+", mb("len", [v("m")]), Term.TInt(1)))))
+        "map.set.set_same" -> plain([kv("m"), key("k"), val("v"), val("w")], mb("set", [set, v("k"), v("w")]), mb("set", [v("m"), v("k"), v("w")]))
+        "map.set.set_other" -> Option.Some(Schema(binders = [kv("m"), key("k"), val("v"), key("k2"), val("w")], premises = other, concl = eq(mb("set", [set, v("k2"), v("w")]), mb("set", [mb("set", [v("m"), v("k2"), v("w")]), v("k"), v("v")]))))
         _ -> vectorSchema(id)
 
 verify mapSchema

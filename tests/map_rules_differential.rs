@@ -6,6 +6,12 @@
 //! kernel written in Aver cannot evaluate maps, so it does not take part:
 //! it checks each rule as an equation schema, which the proof-step tests
 //! cover.
+//!
+//! One exception on the Lean side: `map.set.set_other` (two sets under keys
+//! that differ, in either order) holds in the Lean model only for key types
+//! whose order the model states (Int, String, Bool and tuples of them), and
+//! the producer uses it for those only. Its record-key instances run on the
+//! VM and on wasm-gc and are left out of the Lean run.
 
 #[path = "support/aver_cmd.rs"]
 mod aver_cmd;
@@ -129,6 +135,7 @@ fn substitutions(binders: &[String], keys: &Keys) -> Vec<(Vec<(String, Term)>, V
             let values: Vec<(Term, Vec<Term>)> = match b.as_str() {
                 "m" => maps(keys),
                 "v" => vec![(int(5), vec![])],
+                "w" => vec![(int(6), vec![])],
                 _ => keys.keys.iter().map(|k| (k.clone(), vec![])).collect(),
             };
             for (value, holds) in values {
@@ -161,9 +168,13 @@ fn aver(t: &Term) -> String {
     aver::ir::proof_steps::show::term(t, &BuiltinsOnly)
 }
 
-/// The anchor a side's value type goes through: Option, Bool or Int.
-fn anchor(t: &Term) -> &'static str {
-    match &t.node {
+/// The anchor a side's value type goes through: Option, Bool, Int, or a map
+/// with the sample keys.
+fn anchor(t: &Term, keys: &Keys) -> String {
+    let named = match &t.node {
+        ResolvedExpr::Call(aver::ir::hir::ResolvedCallee::Builtin(b), _) if b == "Map.set" => {
+            return format!("maps{}", keys.name);
+        }
         ResolvedExpr::Call(aver::ir::hir::ResolvedCallee::Builtin(b), _) if b == "Map.get" => {
             "opts"
         }
@@ -171,18 +182,23 @@ fn anchor(t: &Term) -> &'static str {
             "bools"
         }
         _ => "ints",
-    }
+    };
+    named.to_string()
 }
 
 /// A module whose laws state every sampled instance, both sides, one list
-/// per rule and key type.
-fn program() -> String {
+/// per rule and key type. `for_lean` leaves out what the Lean model is not
+/// asked to agree with (see the module comment).
+fn program(for_lean: bool) -> String {
     let mut src = String::from(
-        "module MapSamples\n    intent = \"Every sampled instance of the Map rules and facts.\"\n    exposes [Pt, opts, bools, ints]\n    effects []\n\nrecord Pt\n    x: Int\n    y: Int\n\nfn opts(xs: List<Option<Int>>) -> List<Option<Int>>\n    ? \"Anchor for reads.\"\n    xs\n\nfn bools(xs: List<Bool>) -> List<Bool>\n    ? \"Anchor for membership.\"\n    xs\n\nfn ints(xs: List<Int>) -> List<Int>\n    ? \"Anchor for sizes.\"\n    xs\n",
+        "module MapSamples\n    intent = \"Every sampled instance of the Map rules and facts.\"\n    exposes [Pt, opts, bools, ints, mapsInt, mapsString, mapsPt]\n    effects []\n\nrecord Pt\n    x: Int\n    y: Int\n\nfn opts(xs: List<Option<Int>>) -> List<Option<Int>>\n    ? \"Anchor for reads.\"\n    xs\n\nfn bools(xs: List<Bool>) -> List<Bool>\n    ? \"Anchor for membership.\"\n    xs\n\nfn ints(xs: List<Int>) -> List<Int>\n    ? \"Anchor for sizes.\"\n    xs\n\nfn mapsInt(xs: List<Map<Int, Int>>) -> List<Map<Int, Int>>\n    ? \"Anchor for maps over Int keys.\"\n    xs\n\nfn mapsString(xs: List<Map<String, Int>>) -> List<Map<String, Int>>\n    ? \"Anchor for maps over String keys.\"\n    xs\n\nfn mapsPt(xs: List<Map<Pt, Int>>) -> List<Map<Pt, Int>>\n    ? \"Anchor for maps over record keys.\"\n    xs\n",
     );
     let mut n = 0;
     for s in schemas() {
         for keys in key_types() {
+            if for_lean && s.name == "map.set.set_other" && keys.name == "Pt" {
+                continue;
+            }
             let mut lhs = Vec::new();
             let mut rhs = Vec::new();
             for (sub, held) in substitutions(&s.binders, &keys) {
@@ -193,7 +209,7 @@ fn program() -> String {
                 rhs.push(aver(&term::subst(&s.concl.rhs, &sub).unwrap()));
             }
             assert!(!lhs.is_empty(), "{} over {}: no sample", s.name, keys.name);
-            let a = anchor(&s.concl.lhs);
+            let a = anchor(&s.concl.lhs, &keys);
             src.push_str(&format!(
                 "\n// {} over {} keys\nverify {a} law sample{n}\n    given k: Int = [0]\n    {a}([{}]) => [{}]\n",
                 s.name,
@@ -207,11 +223,11 @@ fn program() -> String {
     src
 }
 
-fn scratch(name: &str) -> PathBuf {
+fn scratch(name: &str, for_lean: bool) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("aver-map-samples-{name}-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
-    fs::write(dir.join("map_samples.av"), program()).unwrap();
+    fs::write(dir.join("map_samples.av"), program(for_lean)).unwrap();
     dir
 }
 
@@ -225,7 +241,7 @@ fn aver_in(dir: &Path, args: &[&str]) -> Output {
 
 #[test]
 fn the_vm_runs_every_map_rule_instance_to_the_same_value() {
-    let dir = scratch("vm");
+    let dir = scratch("vm", false);
     let out = aver_in(&dir, &["verify", "map_samples.av"]);
     let text = String::from_utf8_lossy(&out.stdout);
     assert!(
@@ -239,7 +255,7 @@ fn the_vm_runs_every_map_rule_instance_to_the_same_value() {
 #[cfg(feature = "wasm")]
 #[test]
 fn wasm_gc_runs_every_map_rule_instance_to_the_same_value() {
-    let dir = scratch("wasm");
+    let dir = scratch("wasm", false);
     let out = aver_in(&dir, &["verify", "map_samples.av", "--wasm-gc"]);
     let text = String::from_utf8_lossy(&out.stdout);
     assert!(
@@ -256,7 +272,7 @@ fn the_lean_model_evaluates_every_map_rule_instance_to_the_same_value() {
         eprintln!("skipping: `lake` is not available");
         return;
     }
-    let dir = scratch("lean");
+    let dir = scratch("lean", true);
     let out = aver_in(
         &dir,
         &["proof", "map_samples.av", "-o", "lean", "--check-json"],

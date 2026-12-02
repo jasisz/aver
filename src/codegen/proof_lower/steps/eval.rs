@@ -135,6 +135,29 @@ pub(crate) fn ne_of_eq(a: &Term, b: &Term, eq: Proof, v: bool) -> Proof {
     }
 }
 
+/// Whether a map keyed by `key`'s type has the key order the Lean model
+/// states, which `map.set.set_other`'s Lean lemma needs. A key with no type
+/// on it does not.
+fn set_order_is_modelled(key: &Term) -> bool {
+    key.ty()
+        .is_some_and(|ty| crate::codegen::common::is_modelled_map_key_type(&ty.display()))
+}
+
+/// Whether `a` comes before `b` in the order sets are put in: by the
+/// written form of the canonical term, which is the same on every run.
+fn written_before(a: &Term, b: &Term) -> bool {
+    let text = |t: &Term| {
+        crate::ir::proof_steps::sexpr::term(
+            &term::canon(t),
+            &crate::ir::proof_steps::sexpr::BuiltinsOnly,
+        )
+    };
+    match (text(a), text(b)) {
+        (Ok(x), Ok(y)) => x < y,
+        _ => false,
+    }
+}
+
 fn is_int(t: &Term) -> bool {
     matches!(t.ty(), Some(crate::ast::Type::Int)) || term::int_value(t).is_some()
 }
@@ -2796,6 +2819,75 @@ impl Env<'_> {
                     (
                         rule,
                         bind(&["m", "k", "v", "k2"], crate::ast::Shared::unwrap(values)),
+                        vec![premise],
+                    )
+                }
+            }
+            ("Map.set", 3, false, Some(p)) => {
+                if term::canon_eq(&p[1], &args[1]) {
+                    let mut values = crate::ast::Shared::unwrap(p);
+                    values.push(args[2].clone());
+                    (
+                        WallRule::MapSetSetSame,
+                        bind(&["m", "k", "v", "w"], values),
+                        vec![],
+                    )
+                } else {
+                    // Two sets under keys that differ are put in one order,
+                    // the inner key first by its written form, so that two
+                    // maps built by the same sets in another order meet. Only
+                    // for a key type whose order the Lean model states, which
+                    // its step lemma needs.
+                    if !set_order_is_modelled(&args[1]) || !written_before(&args[1], &p[1]) {
+                        return Ok(None);
+                    }
+                    let ne = term::binop(BinOp::Neq, p[1].clone(), args[1].clone());
+                    let premise = match decided(self, ne.clone())? {
+                        Some((true, premise)) => premise,
+                        Some((false, _)) => return Ok(None),
+                        // What is known may be that the keys differ the other
+                        // way round, `k2 != k`: then the same two sets are an
+                        // instance of the rule read from right to left.
+                        None if !is_int(&p[1]) => {
+                            let flipped = term::binop(BinOp::Neq, args[1].clone(), p[1].clone());
+                            let Some((true, premise)) = decided(self, flipped)? else {
+                                return Ok(None);
+                            };
+                            let subst = bind(
+                                &["m", "k", "v", "k2", "w"],
+                                vec![
+                                    p[0].clone(),
+                                    args[1].clone(),
+                                    args[2].clone(),
+                                    p[1].clone(),
+                                    p[2].clone(),
+                                ],
+                            );
+                            let rule = WallRule::MapSetSetOther;
+                            let (_, concl) = rule.instantiate(&subst).expect("rule binders");
+                            return Ok(Some(Step::Progress(Box::new((
+                                Proof::Symm(Box::new(Proof::Rule {
+                                    rule,
+                                    subst,
+                                    premises: vec![premise],
+                                })),
+                                concl.lhs,
+                            )))));
+                        }
+                        // Split on whether the keys differ only where the
+                        // case that they are equal can go on: an Int
+                        // equality lets one key stand for the other.
+                        None if is_int(&p[1]) && is_int(&args[1]) => {
+                            return self.settle(cur, Some(canon(&ne))).map(Some);
+                        }
+                        None => return Ok(None),
+                    };
+                    let mut values = crate::ast::Shared::unwrap(p);
+                    values.push(args[1].clone());
+                    values.push(args[2].clone());
+                    (
+                        WallRule::MapSetSetOther,
+                        bind(&["m", "k", "v", "k2", "w"], values),
                         vec![premise],
                     )
                 }
