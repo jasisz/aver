@@ -5,12 +5,12 @@ module MapOrderCrossModule
     effects []
     depends [MapKeys]
 
-fn firstTupleValue(m: Map<Tuple<Int, Int>, Int>) -> Int
+fn firstListValue(m: Map<List<Int>, Int>) -> Int
     ? "The value paired with the lowest key, read through another module."
-    match MapKeys.floatValues(m)
+    match MapKeys.listValues(m)
         [x, ..rest] -> x
         _ -> 0
 
-verify firstTupleValue law firstIsLowestKeysValue
-    given m: Map<Tuple<Int, Int>, Int> = [{ (1, 0) => 3, (2, 0) => 5}]
-    firstTupleValue(m) => 3
+verify firstListValue law firstIsLowestKeysValue
+    given m: Map<List<Int>, Int> = [{[1, 0] => 3, [2, 0] => 5}]
+    firstListValue(m) => 3

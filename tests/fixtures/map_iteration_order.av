@@ -1,7 +1,7 @@
 module MapIterationOrder
     intent =
         "Pins the order a Map iterates in to one thing across the toolchain."
-        "A map is inserted out of key order on purpose: the runtime iterates it sorted by key, and the exported proof has to agree."
+        "A map is inserted out of key order on purpose: the runtime iterates it sorted by key, and the exported proof has to agree. Pair keys sort componentwise on both sides."
     effects [Console]
 
 fn threeKeys() -> Map<String, Int>
@@ -71,6 +71,25 @@ verify setThenGet law readsBackWhatWasWritten
     given k: String = ["a", "new"]
     given v: Int = [1, 7]
     Map.get(Map.set(m, k, v), k) => Option.Some(v)
+
+fn rankedPairs() -> Map<Tuple<Int, Int>, String>
+    ? "Builds a pair-keyed map by inserting (10, 1), (2, 5), (2, 1) in that order."
+    m0 = Map.set({}, (10, 1), "ten-one")
+    m1 = Map.set(m0, (2, 5), "two-five")
+    Map.set(m1, (2, 1), "two-one")
+
+verify rankedPairs
+    Map.keys(rankedPairs()) => [(2, 1), (2, 5), (10, 1)]
+    Map.values(rankedPairs()) => ["two-one", "two-five", "ten-one"]
+    rankedPairs() => {(2, 5) => "two-five", (10, 1) => "ten-one", (2, 1) => "two-one"}
+
+fn swapWrites(m: Map<Tuple<Int, String>, Int>) -> Bool
+    ? "Two writes under distinct pair keys land the same in either order."
+    Map.set(Map.set(m, (1, "a"), 1), (1, "b"), 2) == Map.set(Map.set(m, (1, "b"), 2), (1, "a"), 1)
+
+verify swapWrites law writesCommute
+    given m: Map<Tuple<Int, String>, Int> = [{}, {(1, "a") => 7}, {(0, "z") => 3, (2, "a") => 4}]
+    swapWrites(m) => true
 
 fn main() -> Unit
     ! [Console.print]

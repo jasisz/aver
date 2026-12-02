@@ -214,17 +214,17 @@ fn iteration_order_law_over_unmodelled_key_types_is_refused() {
         "MapOrderUnmodelledKeys",
     );
     assert!(
-        !lean.contains("theorem tupleKeyedValues_law_valuesFollowIterationOrder"),
-        "a tuple-keyed iteration-order law must NOT be exported as a theorem:\n{lean}"
+        !lean.contains("theorem listKeyedValues_law_valuesFollowIterationOrder"),
+        "a list-keyed iteration-order law must NOT be exported as a theorem:\n{lean}"
     );
     assert!(
-        !lean.contains("theorem tupleKeyedKeys_law_keysFollowIterationOrder"),
-        "a tuple-keyed iteration-order law must NOT be exported as a theorem:\n{lean}"
+        !lean.contains("theorem listKeyedKeys_law_keysFollowIterationOrder"),
+        "a list-keyed iteration-order law must NOT be exported as a theorem:\n{lean}"
     );
     assert!(
         lean.contains(
-            "-- verify law tupleKeyedKeys.keysFollowIterationOrder: map iteration order is not \
-             exported — the proof model has no ordering for Tuple<Int, Int> keys, so the \
+            "-- verify law listKeyedKeys.keysFollowIterationOrder: map iteration order is not \
+             exported — the proof model has no ordering for List<Int> keys, so the \
              sequence such a map iterates in is not carried into the export; the program itself \
              orders them the same way on every backend"
         ),
@@ -234,9 +234,9 @@ fn iteration_order_law_over_unmodelled_key_types_is_refused() {
 
 /// The gate runs on a plain sampled case, not only on the law form.
 ///
-/// `verify plainTupleKeys: plainTupleKeys() => [1.0, 2.0]` is the commonest
+/// `verify plainListKeys: plainListKeys() => [1.0, 2.0]` is the commonest
 /// way to write this down, and it was exported ungated as
-/// `example : plainTupleKeys = [2.0, 1.0] := by native_decide` — the literal
+/// `example : plainListKeys = [2.0, 1.0] := by native_decide` — the literal
 /// in written order, which is not what the map iterates. `aver verify` said
 /// `1 failed` on the same source that `aver proof --check` reported `passed`.
 #[test]
@@ -247,12 +247,12 @@ fn a_plain_verify_case_reading_iteration_order_is_refused() {
         "MapOrderUnmodelledKeys",
     );
     assert!(
-        !lean.contains("example : plainTupleKeys ="),
+        !lean.contains("example : plainListKeys ="),
         "a plain verify case over a Float-keyed map must NOT be exported as an \
          example:\n{lean}"
     );
     assert!(
-        lean.contains("-- verify plainTupleKeys: map iteration order is not exported"),
+        lean.contains("-- verify plainListKeys: map iteration order is not exported"),
         "the plain-case refusal must say why it declined:\n{lean}"
     );
 }
@@ -261,8 +261,8 @@ fn a_plain_verify_case_reading_iteration_order_is_refused() {
 ///
 /// The observer test read `law.lhs`, `law.rhs` and `law.when` syntactically and
 /// returned before any key type was examined, while key types were already
-/// collected across the callee cone. So `firstTupleValue(m) => 3`, whose body
-/// calls `hiddenTupleValues` whose body calls `Map.values`, named no observer
+/// collected across the callee cone. So `firstListValue(m) => 3`, whose body
+/// calls `hiddenListValues` whose body calls `Map.values`, named no observer
 /// and exported as a theorem about an order the model does not reproduce.
 #[test]
 fn an_observer_behind_a_helper_is_still_refused() {
@@ -272,13 +272,13 @@ fn an_observer_behind_a_helper_is_still_refused() {
         "MapOrderUnmodelledKeys",
     );
     assert!(
-        !lean.contains("theorem firstTupleValue_law_firstIsLowestKeysValue"),
+        !lean.contains("theorem firstListValue_law_firstIsLowestKeysValue"),
         "an iteration-order law reaching its observer through a helper must NOT \
          be exported as a theorem:\n{lean}"
     );
     assert!(
         lean.contains(
-            "-- verify law firstTupleValue.firstIsLowestKeysValue: map iteration order is \
+            "-- verify law firstListValue.firstIsLowestKeysValue: map iteration order is \
              not exported"
         ),
         "the refusal must fire on the law that hides its observer:\n{lean}"
@@ -336,7 +336,7 @@ fn order_blind_map_laws_still_export() {
         "MapOrderUnmodelledKeys",
     );
     assert!(
-        unmodelled.contains("theorem tupleKeyedSize_law_neverEmptyAfterSet : ∀"),
+        unmodelled.contains("theorem listKeyedSize_law_neverEmptyAfterSet : ∀"),
         "a `Map.len` law over a Float-keyed map is order-blind and must still \
          export:\n{unmodelled}"
     );
@@ -482,7 +482,7 @@ fn the_trust_header_no_longer_carves_out_map_order_on_wasm_gc() {
 /// A module boundary does not stop the cone walk.
 ///
 /// The callee cone is resolved in the caller's scope, and `Dep.helper` is not
-/// in it — so a law over `firstTupleValue(m)` whose body calls
+/// in it — so a law over `firstListValue(m)` whose body calls
 /// `MapKeys.floatValues(m)` one module over would find no `FnDef`, see no
 /// observer, and export as a theorem. Dotted names are resolved under the
 /// module that defines them for that reason.
@@ -508,13 +508,13 @@ fn an_observer_in_another_module_is_still_refused() {
         .expect("expected the generated Lean module to exist");
     let _ = std::fs::remove_dir_all(&out_dir);
     assert!(
-        !lean.contains("theorem firstTupleValue_law_firstIsLowestKeysValue"),
+        !lean.contains("theorem firstListValue_law_firstIsLowestKeysValue"),
         "a law reaching its observer across a module boundary must NOT be \
          exported as a theorem:\n{lean}"
     );
     assert!(
         lean.contains(
-            "-- verify law firstTupleValue.firstIsLowestKeysValue: map iteration order is \
+            "-- verify law firstListValue.firstIsLowestKeysValue: map iteration order is \
              not exported"
         ),
         "the refusal must follow the call into the other module:\n{lean}"
@@ -583,14 +583,14 @@ fn a_declined_claim_is_counted_and_charged() {
         .unwrap_or_else(|| panic!("expected declined_claims to be an array:\n{stdout}"));
     assert!(
         claims.iter().any(|c| {
-            c["claim"] == "tupleKeyedValues.valuesFollowIterationOrder" && c["kind"] == "law"
+            c["claim"] == "listKeyedValues.valuesFollowIterationOrder" && c["kind"] == "law"
         }),
         "each declined claim must be named by its `fn.law` identity:\n{stdout}"
     );
     assert!(
         claims
             .iter()
-            .any(|c| c["claim"] == "plainTupleKeys" && c["kind"] == "cases"),
+            .any(|c| c["claim"] == "plainListKeys" && c["kind"] == "cases"),
         "a declined plain `verify` block is named by its fn:\n{stdout}"
     );
     assert!(
@@ -631,7 +631,7 @@ fn a_declined_claim_is_named_on_stdout_without_check() {
         "the count belongs on stdout, next to what was compiled:\n{stdout}"
     );
     assert!(
-        stdout.contains("law tupleKeyedValues.valuesFollowIterationOrder"),
+        stdout.contains("law listKeyedValues.valuesFollowIterationOrder"),
         "each declined claim is named:\n{stdout}"
     );
     assert!(
@@ -813,7 +813,7 @@ fn map_equality_decided_by_list_contains_is_refused() {
         "the refusal must name map equality, and name the Float key:\n{lean}"
     );
     assert!(
-        lean.contains("no ordering for Tuple<Int, Int> keys"),
+        lean.contains("no ordering for List<Int> keys"),
         "the refusal must say which key type it could not order:\n{lean}"
     );
 }
@@ -890,7 +890,7 @@ fn the_map_equality_laws_are_refuted_by_the_vm() {
 }
 
 /// A comparison over an ordinary record is NOT refused, even when the same
-/// call cone touches a float-keyed map.
+/// call cone touches a list-keyed map.
 ///
 /// This is the regression test for the finding that killed the first attempt.
 /// That version treated `Type::Named { .. }` as map-like and blamed a key type
@@ -918,7 +918,7 @@ fn a_comparison_over_a_user_adt_is_not_refused() {
     );
     assert!(
         !lean.contains("is not exported"),
-        "nothing in this file may be refused; the float-keyed map is only \
+        "nothing in this file may be refused; the list-keyed map is only \
          MEASURED, and the record comparison has no map in it:\n{lean}"
     );
 
@@ -982,7 +982,7 @@ fn two_modules_sharing_a_type_name_are_told_apart() {
     );
     assert!(
         lean.contains("-- verify law sameScoredEntry.alsoReflexive: map equality is not exported"),
-        "the entry module's `Entry` does carry a float-keyed map — comparing \
+        "the entry module's `Entry` does carry a list-keyed map — comparing \
          two of them must be declined:\n{lean}"
     );
 
@@ -1058,14 +1058,14 @@ fn a_map_comparison_is_declined_whichever_order_it_is_written_in() {
     );
     assert!(
         map_first.contains(marker),
-        "the claim decides equality over a float-keyed map, so it must be \
+        "the claim decides equality over a list-keyed map, so it must be \
          declined:\n{map_first}"
     );
     assert!(
         free_first.contains(marker),
         "the same claim with the two comparisons swapped is the same claim — \
          reaching a map-free type of the same bare name first must not hide \
-         the float-keyed one:\n{free_first}"
+         the list-keyed one:\n{free_first}"
     );
 
     // And it is worth declining: the VM refutes both, so an export is a
@@ -1115,7 +1115,7 @@ fn a_field_annotation_resolves_to_the_type_it_names() {
     );
     assert!(
         plain.contains(marker),
-        "the box holds a float-keyed map, so comparing two of them must be \
+        "the box holds a list-keyed map, so comparing two of them must be \
          declined:\n{plain}"
     );
     assert!(
@@ -1143,9 +1143,9 @@ fn a_field_annotation_resolves_to_the_type_it_names() {
 /// A function handed to a higher-order parameter is part of the cone.
 ///
 /// `viaHof(f, m)` applies whatever it is given, and the claim passes
-/// `tupleKeys` — whose body is `Map.keys(m)` — by name. The cone was built
+/// `listKeys` — whose body is `Map.keys(m)` — by name. The cone was built
 /// from CALLS, and a name in argument position is a leaf: nothing called
-/// `tupleKeys` syntactically, so the walk never entered it, saw no observer,
+/// `listKeys` syntactically, so the walk never entered it, saw no observer,
 /// and exported both the case and the law as certified claims about a
 /// key sequence the runtime never produces. `aver verify` refutes both.
 #[test]

@@ -8,6 +8,8 @@ class AverKeyOrder (α : Type u) where
 instance : AverKeyOrder Int := ⟨fun a b => decide (a < b)⟩
 instance : AverKeyOrder String := ⟨fun a b => decide (a < b)⟩
 instance : AverKeyOrder Bool := ⟨fun a b => !a && b⟩
+instance [DecidableEq α] [AverKeyOrder α] [AverKeyOrder β] : AverKeyOrder (α × β) :=
+  ⟨fun a b => if a.1 = b.1 then AverKeyOrder.lt a.2 b.2 else AverKeyOrder.lt a.1 b.1⟩
 instance (priority := 50) : AverKeyOrder α := ⟨fun _ _ => false⟩
 
 namespace AverMap

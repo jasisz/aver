@@ -780,7 +780,7 @@ fn emit_verify_law_block(
         return (header, case_index_start + vb.cases.len());
     }
     // The map model iterates sorted by key, which reproduces the runtime for
-    // Int, String and Bool keys and nothing else. A law that reads iteration
+    // Int, String and Bool keys and tuples of them, and nothing else. A law that reads iteration
     // order over any other key type would be exported as a theorem about a
     // sequence the runtime never produces, so refuse it here rather than
     // export it. Order-blind map laws (`Map.len`, `Map.get`, `Map.has`) are

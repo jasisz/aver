@@ -1416,25 +1416,60 @@ fn expr_has_trace_api_call(expr: &Spanned<Expr>) -> bool {
 /// finite function and are order-blind.
 const MAP_ORDER_OBSERVERS: &[&str] = &["Map.keys", "Map.values", "Map.entries"];
 
-/// Key types whose ordering the proof model reproduces exactly. `Int` is
-/// numeric on both sides, `String` is codepoint order on both sides (Rust
+/// Scalar key types whose ordering the proof model reproduces exactly. `Int`
+/// is numeric on both sides, `String` is codepoint order on both sides (Rust
 /// compares UTF-8 bytes, which is the same order), `Bool` is `false` before
 /// `true`. See `src/types/map.rs::compare_scalar_keys`.
 const MODELLED_MAP_KEY_TYPES: &[&str] = &["Int", "String", "Bool"];
+
+/// Whether the proof model orders keys of this type the way the runtime does:
+/// a scalar from [`MODELLED_MAP_KEY_TYPES`], or a tuple whose every component
+/// is one, at any depth. The runtime orders a tuple componentwise
+/// (`src/types/map.rs::compare_keys`) and the Lean prelude's pair instance of
+/// `AverKeyOrder` does the same, with `AverLawfulKeyOrder` evidence built from
+/// the components'.
+fn is_modelled_map_key_type(key: &str) -> bool {
+    let key = key.trim();
+    if MODELLED_MAP_KEY_TYPES.contains(&key) {
+        return true;
+    }
+    let Some(inner) = key
+        .strip_prefix("Tuple<")
+        .and_then(|rest| rest.strip_suffix('>'))
+    else {
+        return false;
+    };
+    let mut parts = Vec::new();
+    let mut depth = 0usize;
+    let mut start = 0usize;
+    for (offset, ch) in inner.char_indices() {
+        match ch {
+            '<' => depth += 1,
+            '>' => match depth.checked_sub(1) {
+                Some(d) => depth = d,
+                None => return false,
+            },
+            ',' if depth == 0 => {
+                parts.push(&inner[start..offset]);
+                start = offset + 1;
+            }
+            _ => {}
+        }
+    }
+    parts.push(&inner[start..]);
+    depth == 0 && parts.len() >= 2 && parts.into_iter().all(is_modelled_map_key_type)
+}
 
 /// Why a law that observes map iteration order cannot be exported, or
 /// `None` when it can.
 ///
 /// The runtime iterates a map sorted by key, and the proof model matches
-/// that — but only for the key types in [`MODELLED_MAP_KEY_TYPES`]. Two
-/// families fall outside:
-///
-/// - `Float`, which `compare_scalar_keys` orders by IEEE 754 `totalOrder`, so
-///   a `NaN` sorts outside the finite range on the side its sign bit names.
-///   That is a position in the sequence with no counterpart in the model.
-/// - Anything reaching the comparator's catch-all — tuple, variant, list or
-///   mixed keys — which the runtime orders by the *printed* form of the key.
-///   Ordering by rendered syntax is not reconstructible from the value.
+/// that — but only for the key types [`is_modelled_map_key_type`] accepts:
+/// `Int`, `String`, `Bool` and tuples of them. Lists, records and variants
+/// have a runtime order of their own (lexicographic, by field name, by
+/// constructor name) that the model does not state yet, so claims observing
+/// it are refused. `Float` cannot key a map at all; it stays in the gate's
+/// wording for claims that reach the exporter through an unchecked path.
 ///
 /// A claim that observes `Map.keys` / `Map.values` / `Map.entries` over such a
 /// map would be exported as a theorem about a sequence the runtime never
@@ -1944,13 +1979,11 @@ fn iteration_order_refusal(key_types: &[String]) -> Option<MapRefusal> {
             subject: SUBJECT,
             reason: "the map's key type is not visible from the givens or from any signature it \
                      reaches, and the proof model only reproduces the runtime's iteration order \
-                     for Int, String and Bool keys"
+                     for Int, String and Bool keys and tuples of them"
                 .to_string(),
         });
     }
-    let unmodelled = key_types
-        .iter()
-        .find(|k| !MODELLED_MAP_KEY_TYPES.contains(&k.as_str()))?;
+    let unmodelled = key_types.iter().find(|k| !is_modelled_map_key_type(k))?;
     Some(MapRefusal {
         subject: SUBJECT,
         reason: if unmodelled == "Float" {
@@ -1994,7 +2027,7 @@ fn map_equality_refusal(compared_keys: &[String]) -> Option<MapRefusal> {
     const SUBJECT: &str = "map equality";
     let unmodelled = compared_keys
         .iter()
-        .find(|k| !MODELLED_MAP_KEY_TYPES.contains(&k.as_str()))?;
+        .find(|k| !is_modelled_map_key_type(k))?;
     Some(MapRefusal {
         subject: SUBJECT,
         reason: format!(
@@ -3626,6 +3659,37 @@ mod tests {
             "only a standalone `Map<..>` names a key type, got {:?}",
             unrelated
         );
+    }
+
+    #[test]
+    fn tuples_of_modelled_scalars_are_modelled_map_keys() {
+        for key in [
+            "Int",
+            "String",
+            "Bool",
+            "Tuple<Int, Int>",
+            "Tuple<Int,String>",
+            " Tuple<Bool, Tuple<Int, String>> ",
+            "Tuple<Tuple<Int, Int>, Int, String>",
+        ] {
+            assert!(is_modelled_map_key_type(key), "{key} should be modelled");
+        }
+        for key in [
+            "Float",
+            "List<Int>",
+            "Tuple<Int, List<Int>>",
+            "Tuple<Int, Float>",
+            "Tuple<Int>",
+            "Tuple<Int, Point>",
+            "Tuple<Int, Int>>",
+            "Option<Int>",
+            "",
+        ] {
+            assert!(
+                !is_modelled_map_key_type(key),
+                "{key:?} should not be modelled"
+            );
+        }
     }
 
     #[test]

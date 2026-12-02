@@ -1,19 +1,19 @@
 module MapOrderFnParam
     intent =
-        "A claim that reads a tuple-keyed map's iteration order through a function it was handed by name."
+        "A claim that reads a list-keyed map's iteration order through a function it was handed by name."
         "The observer is never written inside the claim's own text: viaHof applies whatever reader it is given, and the reader arrives as an argument — so the cone has to follow the name to find the observation. Both claims below are refuted by aver verify."
 
-fn tupleKeys(m: Map<Tuple<Int, Int>, Int>) -> List<Tuple<Int, Int>>
+fn listKeys(m: Map<List<Int>, Int>) -> List<List<Int>>
     ? "Reads the map's keys in iteration order."
     Map.keys(m)
 
-fn viaHof(f: Fn(Map<Tuple<Int, Int>, Int>) -> List<Tuple<Int, Int>>, m: Map<Tuple<Int, Int>, Int>) -> List<Tuple<Int, Int>>
+fn viaHof(f: Fn(Map<List<Int>, Int>) -> List<List<Int>>, m: Map<List<Int>, Int>) -> List<List<Int>>
     ? "Applies the given reader to the map."
     f(m)
 
 verify viaHof
-    viaHof(tupleKeys, { (2, 0) => 2, (1, 0) => 1}) => [(2, 0), (1, 0)]
+    viaHof(listKeys, {[2, 0] => 2, [1, 0] => 1}) => [[2, 0], [1, 0]]
 
 verify viaHof law keysAsWritten
-    given m: Map<Tuple<Int, Int>, Int> = [{ (2, 0) => 2, (1, 0) => 1}]
-    viaHof(tupleKeys, m) => [(2, 0), (1, 0)]
+    given m: Map<List<Int>, Int> = [{[2, 0] => 2, [1, 0] => 1}]
+    viaHof(listKeys, m) => [[2, 0], [1, 0]]
