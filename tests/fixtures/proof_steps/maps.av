@@ -1,6 +1,6 @@
 module Maps
     intent = "Laws the Map rules settle, over Int, String and record keys."
-    exposes [Pt, put, count, place]
+    exposes [Pt, put, count, place, mark]
     effects []
 
 record Pt
@@ -33,6 +33,22 @@ verify put law holdsTheKey
     given k: Int = [1, 2]
     given v: String = ["b"]
     Map.has(put(m, k, v), k) => true
+
+verify put law lastWriteWins
+    given m: Map<Int, String> = [{}, {1 => "a"}]
+    given k: Int = [1, 2]
+    given v: String = ["b"]
+    given w: String = ["c"]
+    put(put(m, k, v), k, w) => put(m, k, w)
+
+verify put law writesCommuteApart
+    given m: Map<Int, String> = [{}, {1 => "a"}]
+    given k: Int = [1, 2]
+    given k2: Int = [1, 3]
+    given v: String = ["b"]
+    given w: String = ["c"]
+    when k != k2
+    put(put(m, k, v), k2, w) => put(put(m, k2, w), k, v)
 
 verify put law sizeWhenPresent
     given m: Map<Int, String> = [{1 => "a"}]
@@ -80,3 +96,23 @@ verify place law otherPointsUnchanged
     given v: Int = [5]
     when p != q
     Map.get(place(m, p, v), q) => Map.get(m, q)
+
+fn mark(m: Map<Int, Bool>, k: Int) -> Map<Int, Bool>
+    ? "Mark one key as seen."
+    Map.set(m, k, true)
+
+verify mark
+    mark({}, 1) => {1 => true}
+
+verify mark law marksCommute
+    given m: Map<Int, Bool> = [{}, {1 => false}]
+    given a: Int = [1, 2]
+    given b: Int = [1, 3]
+    mark(mark(m, a), b) => mark(mark(m, b), a)
+
+verify count law countsCommuteApart
+    given m: Map<String, Int> = [{"a" => 2}, {"c" => 1}]
+    given w: String = ["a", "b"]
+    given w2: String = ["a", "c"]
+    when w != w2
+    count(count(m, w), w2) => count(count(m, w2), w)

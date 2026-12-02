@@ -1082,7 +1082,22 @@ theorem step_len_set_absent [DecidableEq α] [AverKeyOrder α] (m : List (α × 
     (h : AverMap.has m k = false) :
     ((AverMap.len (AverMap.set m k v) : Nat) : Int) = ((AverMap.len m : Nat) : Int) + 1 := by
   rw [set_of_missing m k v h]
-  simp [AverMap.len, length_insert]"#;
+  simp [AverMap.len, length_insert]
+theorem step_set_set_same [DecidableEq α] [AverKeyOrder α] (m : List (α × β)) (k : α) (v w : β) :
+    AverMap.set (AverMap.set m k v) k w = AverMap.set m k w :=
+  set_set_self m k v w"#;
+
+/// The wall rule that lets two sets under keys that differ be made in either
+/// order. It rests on `set_set_comm`, which needs the lawful key order of
+/// `prelude/map_order.lean`, so it is emitted after that file and only when a
+/// step names it; a key type without that evidence cannot instantiate it, and
+/// the producer does not use the rule for one.
+const AVER_MAP_PRELUDE_STEP_SET_SET_OTHER: &str = r#"namespace AverMap
+theorem step_set_set_other [DecidableEq α] [AverKeyOrder α] [AverLawfulKeyOrder α] [BEq α] [LawfulBEq α]
+    (m : List (α × β)) (k : α) (v : β) (k2 : α) (w : β) (h : (k != k2) = true) :
+    AverMap.set (AverMap.set m k v) k2 w = AverMap.set (AverMap.set m k2 w) k v :=
+  set_set_comm m k k2 v w (bne_iff_ne.mp h)
+end AverMap"#;
 
 const AVER_MAP_PRELUDE_END: &str = r#"end AverMap"#;
 
@@ -1827,8 +1842,13 @@ fn generate_map_prelude(body: &str, include_all_helpers: bool) -> String {
     // The proof steps' Map rules rest on the `set` lemmas below.
     let needs_steps = include_all_helpers || body.contains("AverMap.step_");
     let needs_has_set = include_all_helpers || mentions_exact(body, "AverMap.has_set");
-    let needs_set_set_self = include_all_helpers || mentions_exact(body, "AverMap.set_set_self");
-    let needs_set_set_comm = include_all_helpers || mentions_exact(body, "AverMap.set_set_comm");
+    let needs_set_set_self =
+        include_all_helpers || needs_steps || mentions_exact(body, "AverMap.set_set_self");
+    let needs_step_set_set_other =
+        include_all_helpers || body.contains("AverMap.step_set_set_other");
+    let needs_set_set_comm = include_all_helpers
+        || needs_step_set_set_other
+        || mentions_exact(body, "AverMap.set_set_comm");
     let needs_has_set_self = include_all_helpers
         || needs_steps
         || body.contains("AverMap.has_set_self")
@@ -1918,6 +1938,9 @@ fn generate_map_prelude(body: &str, include_all_helpers: bool) -> String {
     parts.push(AVER_MAP_PRELUDE_END.to_string());
     if needs_set_set_comm {
         parts.push(include_str!("prelude/map_order.lean").to_string());
+    }
+    if needs_step_set_set_other {
+        parts.push(AVER_MAP_PRELUDE_STEP_SET_SET_OTHER.to_string());
     }
     parts.join("\n\n")
 }

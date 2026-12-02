@@ -1428,7 +1428,7 @@ const MODELLED_MAP_KEY_TYPES: &[&str] = &["Int", "String", "Bool"];
 /// (`src/types/map.rs::compare_keys`) and the Lean prelude's pair instance of
 /// `AverKeyOrder` does the same, with `AverLawfulKeyOrder` evidence built from
 /// the components'.
-fn is_modelled_map_key_type(key: &str) -> bool {
+pub(crate) fn is_modelled_map_key_type(key: &str) -> bool {
     let key = key.trim();
     if MODELLED_MAP_KEY_TYPES.contains(&key) {
         return true;
