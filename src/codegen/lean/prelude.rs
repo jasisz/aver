@@ -701,12 +701,14 @@ end AverMeasure"#;
 /// `AverKeyOrder` is the ordering the canonical form is keyed on. `Int`,
 /// `String` and `Bool` reproduce the runtime comparator exactly (numeric,
 /// codepoint-lexicographic — which is what UTF-8 byte order is — and
-/// `false < true`). Every other key type falls back to "never orders before",
-/// i.e. append order, because the runtime orders `Float` NaN by bit pattern
-/// and non-scalar keys by their printed representation and neither is
-/// reconstructible here. Laws that OBSERVE iteration order over those key
-/// types are refused before they reach this model
-/// (`codegen::common::law_map_order_refusal`).
+/// `false < true`). A pair compares its first components and, only when they
+/// are equal, its second ones, which is the runtime's componentwise tuple
+/// order (`src/types/map.rs::compare_keys`); an Aver tuple of three or more is
+/// a right-nested pair, so the same instance orders it. Every other key type
+/// falls back to "never orders before", i.e. append order: lists, records and
+/// variants have a runtime order of their own that this model does not state
+/// yet. Laws that OBSERVE iteration order over those key types are refused
+/// before they reach this model (`codegen::common::law_map_order_refusal`).
 ///
 /// A law's map variable ranges over EVERY `List (α × β)`, including the ones
 /// no program can build — unsorted, or holding one key twice — so `set` is
@@ -721,6 +723,8 @@ const AVER_MAP_PRELUDE_BASE: &str = r#"class AverKeyOrder (α : Type u) where
 instance : AverKeyOrder Int := ⟨fun a b => decide (a < b)⟩
 instance : AverKeyOrder String := ⟨fun a b => decide (a < b)⟩
 instance : AverKeyOrder Bool := ⟨fun a b => !a && b⟩
+instance [DecidableEq α] [AverKeyOrder α] [AverKeyOrder β] : AverKeyOrder (α × β) :=
+  ⟨fun a b => if a.1 = b.1 then AverKeyOrder.lt a.2 b.2 else AverKeyOrder.lt a.1 b.1⟩
 instance (priority := 50) : AverKeyOrder α := ⟨fun _ _ => false⟩
 
 namespace AverMap
@@ -1038,8 +1042,8 @@ const AVER_MAP_PRELUDE_LEN_REMOVE_LE: &str = r#"theorem len_remove_le [Decidable
 /// (`has_set_self`), so the second one is a replace; replacing twice is
 /// replacing once, and replacing what was just inserted is inserting the second
 /// value. Different keys additionally need the lawful order evidence proved
-/// for Int, String and Bool in `prelude/map_order.lean`; the fallback instance
-/// deliberately has no such evidence.
+/// for Int, String, Bool and pairs of them in `prelude/map_order.lean`; the
+/// fallback instance deliberately has no such evidence.
 const AVER_MAP_PRELUDE_SET_SET_SELF: &str = r#"theorem set_set_self [DecidableEq α] [AverKeyOrder α] (m : List (α × β)) (k : α) (v w : β) :
     AverMap.set (AverMap.set m k v) k w = AverMap.set m k w := by
   rw [set_of_has (AverMap.set m k v) k w (AverMap.has_set_self m k v)]

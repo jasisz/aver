@@ -40,6 +40,48 @@ instance : AverLawfulKeyOrder Bool where
   flip a b h := by cases a <;> cases b <;> simp_all [AverKeyOrder.lt]
   trans a b c h₁ h₂ := by cases a <;> cases b <;> cases c <;> simp_all [AverKeyOrder.lt]
 
+/-- A pair is ordered like the runtime's tuple key: first components, then
+    second ones when the first are equal. Lawful whenever both components are. -/
+instance [DecidableEq α] [AverKeyOrder α] [AverLawfulKeyOrder α]
+    [AverKeyOrder β] [AverLawfulKeyOrder β] : AverLawfulKeyOrder (α × β) where
+  flip a b h := by
+    rcases a with ⟨a₁, a₂⟩
+    rcases b with ⟨b₁, b₂⟩
+    change (if a₁ = b₁ then AverKeyOrder.lt a₂ b₂ else AverKeyOrder.lt a₁ b₁) =
+      !(if b₁ = a₁ then AverKeyOrder.lt b₂ a₂ else AverKeyOrder.lt b₁ a₁)
+    by_cases h₁ : a₁ = b₁
+    · subst h₁
+      have h₂ : a₂ ≠ b₂ := fun e => h (by rw [e])
+      simp [AverLawfulKeyOrder.flip a₂ b₂ h₂]
+    · have h₁' : b₁ ≠ a₁ := Ne.symm h₁
+      simp [h₁, h₁', AverLawfulKeyOrder.flip a₁ b₁ h₁]
+  trans a b c h₁ h₂ := by
+    rcases a with ⟨a₁, a₂⟩
+    rcases b with ⟨b₁, b₂⟩
+    rcases c with ⟨c₁, c₂⟩
+    change (if a₁ = b₁ then AverKeyOrder.lt a₂ b₂ else AverKeyOrder.lt a₁ b₁) = true at h₁
+    change (if b₁ = c₁ then AverKeyOrder.lt b₂ c₂ else AverKeyOrder.lt b₁ c₁) = true at h₂
+    change (if a₁ = c₁ then AverKeyOrder.lt a₂ c₂ else AverKeyOrder.lt a₁ c₁) = true
+    by_cases hab : a₁ = b₁ <;> by_cases hbc : b₁ = c₁
+    · subst hab; subst hbc
+      simp only [↓reduceIte] at h₁ h₂ ⊢
+      exact AverLawfulKeyOrder.trans a₂ b₂ c₂ h₁ h₂
+    · subst hab
+      simp only [↓reduceIte, hbc] at h₁ h₂ ⊢
+      exact h₂
+    · subst hbc
+      simp only [↓reduceIte, hab] at h₁ h₂ ⊢
+      exact h₁
+    · simp only [hab, hbc, ↓reduceIte] at h₁ h₂
+      have hac : a₁ ≠ c₁ := by
+        intro e
+        subst e
+        have hf := AverLawfulKeyOrder.flip a₁ b₁ hab
+        rw [h₁, h₂] at hf
+        simp at hf
+      simp only [hac, ↓reduceIte]
+      exact AverLawfulKeyOrder.trans a₁ b₁ c₁ h₁ h₂
+
 namespace AverMap
 
 private theorem replace_comm [DecidableEq α] (m : List (α × β)) (a b : α) (v w : β)
@@ -81,7 +123,7 @@ private theorem insert_comm [DecidableEq α] [AverKeyOrder α] [AverLawfulKeyOrd
       cases hbk : AverKeyOrder.lt b k <;>
       simp_all [insert]
 
-/-- Distinct-key updates commute for the three faithfully ordered key types.
+/-- Distinct-key updates commute for the faithfully ordered key types.
     The statement even covers non-canonical lists quantified by the model. -/
 theorem set_set_comm [DecidableEq α] [AverKeyOrder α] [AverLawfulKeyOrder α]
     (m : List (α × β)) (a b : α) (v w : β) (h : a ≠ b) :

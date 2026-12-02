@@ -1,23 +1,23 @@
 module MapEqualityAdtControl
     intent =
-        "An ordinary record compared with == inside a function whose call cone also touches a tuple-keyed map."
+        "An ordinary record compared with == inside a function whose call cone also touches a list-keyed map."
         "The comparison has nothing to do with a map, so it must keep exporting — over-refusing a provable law is as bad as exporting an unprovable one, because either way --check is green and the user believes something untrue."
 
 record Point
     x: Int
     y: Int
 
-fn tupleKeyCount(m: Map<Tuple<Int, Int>, Int>) -> Int
-    ? "Measures a tuple-keyed map. Order-blind, and never compared."
+fn listKeyCount(m: Map<List<Int>, Int>) -> Int
+    ? "Measures a list-keyed map. Order-blind, and never compared."
     Map.len(m)
 
-fn samePoint(p: Point, q: Point, m: Map<Tuple<Int, Int>, Int>) -> Bool
-    ? "Compares two points; the tuple-keyed map is only measured."
-    match tupleKeyCount(m)
+fn samePoint(p: Point, q: Point, m: Map<List<Int>, Int>) -> Bool
+    ? "Compares two points; the list-keyed map is only measured."
+    match listKeyCount(m)
         0 -> p == q
         _ -> p == q
 
 verify samePoint law reflexive
     given p: Point = [Point(x = 1, y = 2), Point(x = 0, y = 0)]
-    given m: Map<Tuple<Int, Int>, Int> = [{ (1, 0) => 1}]
+    given m: Map<List<Int>, Int> = [{[1, 0] => 1}]
     samePoint(p, p, m) => true

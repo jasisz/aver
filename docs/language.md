@@ -217,6 +217,8 @@ m = {"key" => value, "other" => 42}
 
 A map iterates its entries sorted by key. That holds when you run a program, in a compiled binary, and in the exported proof model, so the key type must be one that all of them order the same way. Most types qualify: `Int` numerically, `String` by codepoint, `Bool` false-first, a list or a `Bytes` lexicographically, a tuple componentwise, a record by its FIELD NAMES, a variant by its CONSTRUCTOR NAME and then its payload. Records are ordered by field name rather than by declaration order on purpose. Declaration order is not observable anywhere else, because a record is built and read by name. Ordering by it would mean that swapping two fields changes how every map on that key iterates.
 
+The proof model states this order for `Int`, `String` and `Bool` keys and for tuples of them. A law that reads `Map.keys`, `Map.values` or `Map.entries` of a map keyed by a list, a `Bytes`, a record or a variant is declined by `aver proof` with a message saying why, and so is a law that compares two such maps with `==`. Laws that only use `Map.get`, `Map.has` or `Map.len` are exported whatever the key type.
+
 `Float` cannot be a map key. A NaN has no place in the finite range, and neither a compiled binary nor the proof model can state an order the other agrees with. A `Map` or a `Vector` cannot be a key either, because neither has an order of its own. The rule reaches through your own types, so a record with a `Float` field cannot key a map, and the error names the field it found. Float is still legal as a map *value*.
 
 ## Effects
