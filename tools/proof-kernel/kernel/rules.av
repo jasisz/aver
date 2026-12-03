@@ -151,7 +151,7 @@ fn comparisonSchema(id: String) -> Option<Schema>
     ? "!= on Int as the negation of ==, an Int equality decided by the two orders, == as equality, as reflexive and as symmetric where the type's == is equality, and the product of two nonnegative Ints. A comparison decided by its complement (a > b false gives a <= b true) is a linear step, not a rule."
     ints = [i("a"), i("b")]
     match id
-        "int.ne.def" -> plain(ints, Term.TOp("!=", v("a"), v("b")), Term.TBi("Bool.not", [Term.TOp("==", v("a"), v("b"))]))
+        "int.ne.def" -> plain([same("a"), same("b")], Term.TOp("!=", v("a"), v("b")), Term.TBi("Bool.not", [Term.TOp("==", v("a"), v("b"))]))
         "int.eq.of_le_ge" -> Option.Some(Schema(binders = ints, premises = [is(Term.TOp("<=", v("a"), v("b")), true), is(Term.TOp(">=", v("a"), v("b")), true)], concl = is(Term.TOp("==", v("a"), v("b")), true)))
         "int.mul_nonneg" -> Option.Some(Schema(binders = ints, premises = [is(Term.TOp("<=", Term.TInt(0), v("a")), true), is(Term.TOp("<=", Term.TInt(0), v("b")), true)], concl = is(Term.TOp("<=", Term.TInt(0), Term.TOp("*", v("a"), v("b"))), true)))
         "int.eq.false_of_lt" -> complement("<", true, "==", false, ints)
@@ -164,7 +164,7 @@ fn comparisonSchema(id: String) -> Option<Schema>
 verify comparisonSchema
     comparisonSchema("nope") => Option.None
     comparisonSchema("int.le.of_not_gt") => Option.None
-    comparisonSchema("int.ne.def") => plain([i("a"), i("b")], Term.TOp("!=", v("a"), v("b")), Term.TBi("Bool.not", [Term.TOp("==", v("a"), v("b"))]))
+    comparisonSchema("int.ne.def") => plain([same("a"), same("b")], Term.TOp("!=", v("a"), v("b")), Term.TBi("Bool.not", [Term.TOp("==", v("a"), v("b"))]))
     comparisonSchema("int.mul_nonneg") => Option.Some(Schema(binders = [i("a"), i("b")], premises = [is(Term.TOp("<=", Term.TInt(0), v("a")), true), is(Term.TOp("<=", Term.TInt(0), v("b")), true)], concl = is(Term.TOp("<=", Term.TInt(0), Term.TOp("*", v("a"), v("b"))), true)))
     comparisonSchema("int.eq.of_beq") => Option.Some(Schema(binders = [same("a"), same("b")], premises = [is(Term.TOp("==", v("a"), v("b")), true)], concl = eq(v("a"), v("b"))))
 

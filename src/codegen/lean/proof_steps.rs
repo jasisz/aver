@@ -46,7 +46,7 @@ theorem or_true_l (b : Bool) : (true || b) = true := rfl
 theorem or_false_l (b : Bool) : (false || b) = b := rfl
 theorem or_true_r (a : Bool) : (a || true) = true := by cases a <;> rfl
 theorem or_false_r (a : Bool) : (a || false) = a := by cases a <;> rfl
-theorem ne_def (a b : Int) : (a != b) = !(a == b) := rfl
+theorem ne_def {α : Type} [BEq α] (a b : α) : (a != b) = !(a == b) := rfl
 theorem and_elim_l (a b : Bool) (h : (a && b) = true) : a = true := by
   cases a <;> cases b <;> first | rfl | exact absurd h (by decide)
 theorem and_elim_r (a b : Bool) (h : (a && b) = true) : b = true := by
@@ -3117,10 +3117,13 @@ fn render_with(
     // Every term of the proof comes from these, by unfolding, rewriting
     // and computing; the Lean model of a refined record is a `Subtype`,
     // which the step terms do not spell, so such a law keeps its tactics.
+    // A definition the proof never opens adds no term: a call of it stays
+    // a call.
     let ob = &script.obligation;
     let mut sources: Vec<&Term> = vec![&ob.lhs, &ob.rhs];
     sources.extend(ob.premise.iter());
-    for d in &script.defs {
+    let opened = script.proof.opened();
+    for d in script.defs.iter().filter(|d| opened.contains(&d.fn_id)) {
         sources.push(&d.body);
         sources.extend(d.lets.iter().map(|(_, v)| v));
     }

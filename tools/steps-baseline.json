@@ -266,9 +266,13 @@
   ]
  },
  "examples/knowledge/knowledge.av": {
+  "obligations": [
+   "mergeAll.duplicateAdjacent.implication"
+  ],
   "steps": [
    "bodyOf.admitted",
    "headerOf.admitted",
+   "merge.idempotent",
    "mergeAll.appends",
    "runBatches.flatten"
   ],
@@ -277,7 +281,6 @@
    "body.stableRun",
    "count.monotone",
    "merge.commutative",
-   "merge.idempotent",
    "mergeAll.absorbCovered",
    "mergeAll.absorbMember",
    "mergeAll.commuteCovered",
@@ -293,6 +296,7 @@
  },
  "examples/knowledge/stored.av": {
   "steps": [
+   "accepted.knowledgeCommutes",
    "accepted.peersCannotWriteVerdicts",
    "answer.knownFactsAnswer",
    "validated.failedWorkAddsNoKnowledge",
@@ -300,7 +304,6 @@
    "verdictOf.roundtrip"
   ],
   "tactic": [
-   "accepted.knowledgeCommutes",
    "answer.successfulAnswerHasBothFacts",
    "lookup.stableAnswer",
    "lookup.stableHistory",

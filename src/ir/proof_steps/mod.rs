@@ -754,6 +754,73 @@ impl Script {
 }
 
 impl Proof {
+    /// The definitions the proof opens: each one a step unfolds, and each
+    /// one an induction follows the recursion of.
+    pub fn opened(&self) -> Vec<crate::ir::identity::FnId> {
+        let mut out = Vec::new();
+        self.each_step(&mut |p| match p {
+            Proof::Unfold { fn_id, .. } | Proof::Induct { fn_id, .. } => out.push(*fn_id),
+            _ => {}
+        });
+        out
+    }
+
+    /// This step and every step under it, handed to `f`.
+    pub fn each_step(&self, f: &mut dyn FnMut(&Proof)) {
+        f(self);
+        match self {
+            Proof::Refl(_)
+            | Proof::Proj { .. }
+            | Proof::Cell { .. }
+            | Proof::Hyp(_)
+            | Proof::UnfoldConst { .. }
+            | Proof::Compute { .. }
+            | Proof::Ring { .. }
+            | Proof::Linear { .. } => {}
+            Proof::Symm(p) => p.each_step(f),
+            Proof::Trans { steps, .. } => steps.iter().for_each(|p| p.each_step(f)),
+            Proof::Congr { inner, .. } => inner.each_step(f),
+            Proof::Unfold { premise, .. } => premise.iter().for_each(|p| p.each_step(f)),
+            Proof::Arm { premise, .. } => premise.each_step(f),
+            Proof::Rule { premises, .. } => premises.iter().for_each(|p| p.each_step(f)),
+            Proof::Law { premise, .. } => premise.iter().for_each(|p| p.each_step(f)),
+            Proof::Cases {
+                if_true, if_false, ..
+            } => {
+                if_true.each_step(f);
+                if_false.each_step(f);
+            }
+            Proof::Split { cases, .. } => cases.iter().for_each(|c| c.proof.each_step(f)),
+            Proof::Have { proof, body, .. } => {
+                proof.each_step(f);
+                body.each_step(f);
+            }
+            Proof::Absurd { contradiction, .. } => contradiction.each_step(f),
+            Proof::Induct { cases, .. } => {
+                for c in cases {
+                    c.carry.iter().flatten().for_each(|p| p.each_step(f));
+                    for (_, ih) in &c.more {
+                        ih.carry.iter().for_each(|p| p.each_step(f));
+                    }
+                    c.proof.each_step(f);
+                }
+            }
+            Proof::InductList { nil, ihs, cons, .. } => {
+                nil.each_step(f);
+                for ih in ihs {
+                    ih.carry.iter().for_each(|p| p.each_step(f));
+                }
+                cons.each_step(f);
+            }
+            Proof::ListCases { nil, cons, .. } => {
+                nil.each_step(f);
+                cons.each_step(f);
+            }
+            Proof::InductLength { body, .. } => body.each_step(f),
+            Proof::Enum { cases, .. } => cases.iter().for_each(|p| p.each_step(f)),
+        }
+    }
+
     /// Every term the proof writes, in any step, handed to `f`.
     pub fn each_term(&self, f: &mut dyn FnMut(&Term)) {
         let all = |ts: &[Term], f: &mut dyn FnMut(&Term)| ts.iter().for_each(f);

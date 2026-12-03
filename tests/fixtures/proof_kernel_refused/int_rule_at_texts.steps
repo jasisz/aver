@@ -1,9 +1,9 @@
 (steps 16
- (obligation k () (none) (op != (s "a") (s "b")) (bi Bool.not (op == (s "a") (s "b"))))
+ (obligation k () (none) (op == (s "a") (s "b")) (b false))
  (defs)
  (consts)
  (sums)
  (recs)
  (sigs)
  (laws)
- (proof (rule int.ne.def ((a (s "a")) (b (s "b"))))))
+ (proof (rule int.eq.false_of_lt ((a (s "a")) (b (s "b"))) (compute (op < (s "a") (s "b")) (b true)))))

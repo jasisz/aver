@@ -332,6 +332,11 @@ fn is_int(t: &Term) -> bool {
     matches!(t.ty(), Some(crate::ast::Type::Int)) || term::int_value(t).is_some()
 }
 
+fn is_text(t: &Term) -> bool {
+    matches!(t.ty(), Some(crate::ast::Type::Str))
+        || matches!(&t.node, ResolvedExpr::Literal(crate::ast::Literal::Str(_)))
+}
+
 /// An Int comparison: `a op b` with an Int side.
 fn int_cmp(t: &Term) -> Option<(BinOp, &Term, &Term)> {
     match &t.node {
@@ -1793,7 +1798,10 @@ impl Table {
                     return;
                 }
                 self.instances += 1;
-                if rule == WallRule::NeDef && !(is_int(&subst[0].1) && is_int(&subst[1].1)) {
+                if rule == WallRule::NeDef
+                    && !(is_int(&subst[0].1) && is_int(&subst[1].1)
+                        || is_text(&subst[0].1) && is_text(&subst[1].1))
+                {
                     return;
                 }
                 let (Some(li), Some(rii)) = (self.add(&l), self.add(&r)) else {
