@@ -107,9 +107,10 @@ fn a_rule_instance_proves_its_conclusion_and_nothing_else() {
     assert!(claim(&unbound, &good, &Vec::new()).is_err());
 }
 
-/// `int.ne.def`: `(a != b) = Bool.not(a == b)` at two Ints, and only that.
+/// `int.ne.def`: `(a != b) = Bool.not(a == b)` at two values of a type whose
+/// `==` is equality, and only that.
 #[test]
-fn the_kernel_reads_not_equal_as_the_negation_of_equal_at_ints_only() {
+fn the_kernel_reads_not_equal_as_the_negation_of_equal_where_equal_is_equality() {
     let (x, y) = (|| var("x"), || var("y"));
     let ne = |a, b| term::binop(BinOp::Neq, a, b);
     let not_eq = |a, b| term::bool_not(term::binop(BinOp::Eq, a, b));
@@ -137,15 +138,13 @@ fn the_kernel_reads_not_equal_as_the_negation_of_equal_at_ints_only() {
     for (i, m) in mutants.iter().enumerate() {
         assert!(kernel(m).is_err(), "mutant {i}");
     }
-    // At a type other than Int: Bool, Float and String givens.
-    for ty in [
-        crate::ast::Type::Bool,
-        crate::ast::Type::Float,
-        crate::ast::Type::Str,
-    ] {
-        let err = kernel(&typed(good.clone(), ty.clone())).unwrap_err();
-        assert!(err.contains("is not Int"), "{ty:?}: {err}");
+    // At Bool and String givens, whose `==` is equality, it holds too; at
+    // Float givens, whose `==` a NaN breaks, it is refused.
+    for ty in [crate::ast::Type::Bool, crate::ast::Type::Str] {
+        assert!(kernel(&typed(good.clone(), ty.clone())).is_ok(), "{ty:?}");
     }
+    let err = kernel(&typed(good.clone(), crate::ast::Type::Float)).unwrap_err();
+    assert!(err.contains("== on Float is not equality"), "{err}");
 }
 
 #[test]
