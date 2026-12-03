@@ -6019,9 +6019,9 @@ pub fn inductOn(
                 let __arg11 @ _ =
                     crate::proof_kernel::aver_generated::kernel::proof::givenNames(&env.vars);
                 crate::proof_kernel::aver_generated::kernel::induct::varied(
-                    &xs,
+                    xs.clone(),
                     r.at.clone(),
-                    __arg11,
+                    &__arg11,
                 )
             },
         );

@@ -1376,13 +1376,14 @@ fn nth_form(text: &str, head: &str, index: usize) -> (usize, usize) {
     sub_forms(text, open)[index]
 }
 
-const INDUCTION_LAWS: [&str; 6] = [
+const INDUCTION_LAWS: [&str; 7] = [
     "app.assoc",
     "app.lengthAdds",
     "plus.succRight",
     "plus.zeroRight",
     "revOnto.accumulatorLast",
     "revOnto.isReverseThenAppend",
+    "sumOnto.shiftsOut",
 ];
 
 #[test]
@@ -1402,6 +1403,12 @@ fn both_kernels_induct_along_the_laws_function_and_refuse_mutations() {
         last.contains("((0 ih2 ((bi List.prepend (v h) (list))) ()))"),
         "{last}"
     );
+    // `sumOnto(xs, acc + k)`: `acc` and `k` sit inside the accumulator, so
+    // the induction holds the claim at the tail for every value of them,
+    // here at the values the case's calls pass.
+    let shifts = read("sumOnto.shiftsOut");
+    let at_shifted = "(0 ih2 ((op + (v acc) (v k)) (v h)) ())";
+    assert!(shifts.contains(at_shifted), "{shifts}");
     // (induct FN (ARG…) LHS RHS CASE…): the cases are sub-forms 3 and 4,
     // each (case (NAME…) (IH…) (MORE…) PROOF).
     let (base_from, base_to) = nth_form(&law, "(induct ", 3);
@@ -1450,6 +1457,14 @@ fn both_kernels_induct_along_the_laws_function_and_refuse_mutations() {
         (
             "a further hypothesis on a recursive call the arm does not make",
             last.replacen("((0 ih2 ", "((1 ih2 ", 1),
+        ),
+        (
+            "a hypothesis at values of the accumulator's givens its step does not use",
+            shifts.replacen(at_shifted, "(0 ih2 ((v acc) (v h)) ())", 1),
+        ),
+        (
+            "a hypothesis with too few values for the accumulator's givens",
+            shifts.replacen(at_shifted, "(0 ih2 ((op + (v acc) (v k))) ())", 1),
         ),
     ] {
         let refused = aver::proof_kernel::verdict(&text);

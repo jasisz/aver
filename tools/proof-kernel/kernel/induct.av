@@ -776,17 +776,59 @@ verify namesArms
     namesArms([]) => []
 
 fn varied(xs: List<Term>, j: Int, givens: List<String>) -> Result<Varied, String>
-    ? "The given at the matched place, and the other givens among the arguments that vary with it, each at the first place it appears."
+    ? "The given at the matched place, and the other givens among the arguments that vary with it: each given an argument is at the first place it appears, then each given read inside an argument at no place (-1), which a recursive call's own hypothesis keeps as it is and an induction may state at any value."
     match nthTerm(xs, j)
         Option.Some(Term.TVar(v)) -> match List.contains(givens, v)
-            true -> Result.Ok(Varied(v = v, general = generalised(xs, 0, j, v, givens, [])))
+            true -> Result.Ok(Varied(v = v, general = withInside(generalised(xs, 0, j, v, givens, []), xs, j, v, givens)))
             false -> Result.Err("the argument at the matched place must be a given")
         _ -> Result.Err("the argument at the matched place must be a given")
 
 verify varied
     varied([Term.TVar("xs"), Term.TVar("acc")], 0, ["xs", "acc"]) => Result.Ok(Varied(v = "xs", general = [Place(at = 1, name = "acc")]))
+    varied([Term.TVar("xs"), Term.TCall("bump", [Term.TVar("c"), Term.TVar("k")])], 0, ["xs", "c", "k"]) => Result.Ok(Varied(v = "xs", general = [Place(at = 0 - 1, name = "c"), Place(at = 0 - 1, name = "k")]))
+    varied([Term.TVar("xs"), Term.TVar("c"), Term.TCall("bump", [Term.TVar("c"), Term.TVar("xs")])], 0, ["xs", "c"]) => Result.Ok(Varied(v = "xs", general = [Place(at = 1, name = "c")]))
     varied([Term.TVar("xs"), Term.TInt(0)], 0, ["xs"]) => Result.Ok(Varied(v = "xs", general = []))
     varied([Term.TInt(0)], 0, []) => Result.Err("the argument at the matched place must be a given")
+
+fn withInside(ps: List<Place>, xs: List<Term>, j: Int, v: String, givens: List<String>) -> List<Place>
+    ? "The places, then the givens read inside the arguments other than the one at j that no place names."
+    List.concat(ps, inside(xs, 0, j, givens, List.prepend(v, placeNamesOf(ps))))
+
+verify withInside
+    withInside([], [Term.TVar("v"), Term.TCall("f", [Term.TVar("a")])], 0, "v", ["v", "a"]) => [Place(at = 0 - 1, name = "a")]
+
+fn placeNamesOf(ps: List<Place>) -> List<String>
+    ? "The names of the places."
+    match ps
+        [] -> []
+        [p, ..rest] -> List.prepend(p.name, placeNamesOf(rest))
+
+verify placeNamesOf
+    placeNamesOf([Place(at = 1, name = "a")]) => ["a"]
+
+fn inside(xs: List<Term>, k: Int, j: Int, givens: List<String>, seen: List<String>) -> List<Place>
+    ? "Each given read inside an argument other than a bare name and the one at j, not seen before, at no place."
+    match xs
+        [] -> []
+        [Term.TVar(_), ..rest] -> inside(rest, k + 1, j, givens, seen)
+        [x, ..rest] -> match k == j
+            true -> inside(rest, k + 1, j, givens, seen)
+            false -> insideNames(Kernel.Subst.freeVars(x), rest, k, j, givens, seen)
+
+verify inside
+    inside([Term.TCall("f", [Term.TVar("a"), Term.TVar("a")])], 0, 1, ["a"], []) => [Place(at = 0 - 1, name = "a")]
+    inside([Term.TCall("f", [Term.TVar("a")])], 0, 0, ["a"], []) => []
+
+fn insideNames(ns: List<String>, rest: List<Term>, k: Int, j: Int, givens: List<String>, seen: List<String>) -> List<Place>
+    ? "The givens among ns not seen before, then those of the arguments after."
+    match ns
+        [] -> inside(rest, k + 1, j, givens, seen)
+        [n, ..more] -> match Bool.and(List.contains(givens, n), Bool.not(List.contains(seen, n)))
+            true -> List.prepend(Place(at = 0 - 1, name = n), insideNames(more, rest, k, j, givens, List.prepend(n, seen)))
+            false -> insideNames(more, rest, k, j, givens, seen)
+
+verify insideNames
+    insideNames(["a", "b", "a"], [], 0, 1, ["a"], []) => [Place(at = 0 - 1, name = "a")]
 
 fn generalised(xs: List<Term>, k: Int, j: Int, v: String, givens: List<String>, seen: List<String>) -> List<Place>
     ? "Places other than j holding a given other than v not seen before."

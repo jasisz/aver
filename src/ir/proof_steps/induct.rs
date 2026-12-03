@@ -773,9 +773,23 @@ pub fn divides_down(def: &Def, ds: &[Def]) -> bool {
     })
 }
 
+/// The place of a varied given read inside an argument rather than being
+/// one: a recursive call's own hypothesis keeps it as it is, and an
+/// induction may state the claim at any value of it.
+pub const NO_PLACE: usize = usize::MAX;
+
+/// The argument of `call` at a varied given's place, or the given itself
+/// for one at [`NO_PLACE`].
+pub fn at_place(call: &[Term], k: usize, given: &str) -> Term {
+    call.get(k).cloned().unwrap_or_else(|| term::var(given))
+}
+
 /// The given at the matched place `j`, and the other givens among `args`
 /// that vary with the recursion, with their places. A given that appears
-/// twice varies at its first place only.
+/// twice varies at its first place only. After those, each given read
+/// inside an argument other than a bare name and the one at `j`, at
+/// [`NO_PLACE`]: the claim `tally(xs, bump(counts, c))` is proved for every
+/// `counts` and `c`, as the kernel's `varied` reads it.
 pub fn varied(
     args: &[Term],
     j: usize,
@@ -794,6 +808,18 @@ pub fn varied(
             && !general.iter().any(|(_, m)| m == n)
         {
             general.push((k, n.clone()));
+        }
+    }
+    for (k, a) in args.iter().enumerate() {
+        if k == j || matches!(a.node, ResolvedExpr::Ident(_)) {
+            continue;
+        }
+        let mut fv = Vec::new();
+        term::free_vars(a, &mut fv);
+        for n in fv {
+            if n != v && givens.contains(&n) && !general.iter().any(|(_, m)| *m == n) {
+                general.push((NO_PLACE, n));
+            }
         }
     }
     Ok((v, general))
@@ -886,7 +912,9 @@ pub fn case(
         // where the name is in scope ([`ih_law`]).
         let mut fv = Vec::new();
         for (k, _) in general {
-            term::free_vars(&call[*k], &mut fv);
+            if let Some(a) = call.get(*k) {
+                term::free_vars(a, &mut fv);
+            }
         }
         if fv.iter().any(|n| inner.contains(n)) {
             let tau = vec![(v.to_string(), term::subst(&call[j], &map)?)];
@@ -903,7 +931,11 @@ pub fn case(
             .map(|a| term::subst(a, &map))
             .collect::<Result<_, _>>()?;
         let mut tau = vec![(v.to_string(), c[j].clone())];
-        tau.extend(general.iter().map(|(k, g)| (g.clone(), c[*k].clone())));
+        tau.extend(
+            general
+                .iter()
+                .map(|(k, g)| (g.clone(), at_place(&c, *k, g))),
+        );
         out.push((
             ih.clone(),
             Eqn::new(term::subst(lhs, &tau)?, term::subst(rhs, &tau)?),
@@ -1029,7 +1061,12 @@ pub fn ih_sources(
             .ok_or("a recursive call does not pass a part of the matched value")?;
             let at = general
                 .iter()
-                .map(|(k, _)| term::subst(&call[*k], &map))
+                .map(|(k, g)| match call.get(*k) {
+                    Some(a) => term::subst(a, &map),
+                    // A given at no place stays itself; it is the claim's
+                    // name, not one of the definition's to substitute.
+                    None => Ok(term::var(g)),
+                })
                 .collect::<Result<_, _>>()?;
             Ok((part, at))
         })
