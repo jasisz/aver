@@ -2,8 +2,8 @@ module MatchArms
     intent =
         "Steps that split on the arms of a `match` whatever their patterns: Int and text literals"
         "with a last catch-all arm, Bool splits on `==` that rule literal arms out, and"
-        "constructor and list patterns with a wildcard field."
-    exposes [width, widthByComparisons, widthBits, isMany, height, isBox, isDot, restLength, okOr]
+        "constructor, list and tuple patterns with a wildcard field."
+    exposes [width, widthByComparisons, widthBits, isMany, height, isBox, isDot, restLength, okOr, across]
 
 type Shape
     Dot
@@ -142,3 +142,16 @@ verify okOr
 verify okOr law errorIsZero
     given e: String = ["a", "b"]
     okOr(Result.Err(e)) => 0
+
+fn across(p: Tuple<Int, Int>) -> Int
+    ? "The second part of a pair."
+    match p
+        (_, c) -> c
+
+verify across
+    across((1, 2)) => 2
+
+verify across law ofAPair
+    given r: Int = [0, 1]
+    given c: Int = [2, 3]
+    across((r, c)) => c
