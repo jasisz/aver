@@ -5591,7 +5591,7 @@ fn lean_inducts_through_a_split_arm_and_under_a_carried_when() {
     let _ = fs::remove_dir_all(out);
 }
 
-const MAP_LAWS: [&str; 12] = [
+const MAP_LAWS: [&str; 14] = [
     "count.countsCommuteApart",
     "count.otherWordsUnchanged",
     "mark.marksCommute",
@@ -5604,6 +5604,8 @@ const MAP_LAWS: [&str; 12] = [
     "put.sizeOfOneEntry",
     "put.sizeWhenPresent",
     "put.writesCommuteApart",
+    "shelve.agreeingShelvingsCommute",
+    "shelve.lastShelvingWins",
 ];
 
 #[test]
@@ -5676,6 +5678,14 @@ fn both_kernels_check_the_map_rules_and_refuse_mutations() {
                 "put.lastWriteWins",
                 "(rule map.set.set_same",
                 "(rule map.set.set_other",
+            ),
+        ),
+        (
+            "an update of an update read as keeping the inner write",
+            swap(
+                "shelve.lastShelvingWins",
+                "(upd Shelf (v s) (words (bi Map.set (get (v s) words) (v w) (v c2)))) (call shelve",
+                "(upd Shelf (v s) (words (bi Map.set (get (v s) words) (v w) (v c)))) (call shelve",
             ),
         ),
     ] {
@@ -6110,6 +6120,40 @@ fn sets_under_record_keys_are_not_put_in_another_order() {
             .iter()
             .any(|f| f == "place.placesCommuteApart.steps"),
         "{written:?}"
+    );
+    let _ = fs::remove_dir_all(dir);
+}
+
+/// A builtin over the standard library's `Bytes` takes the `Bytes.Bytes`
+/// a script types its terms with: the kernel's table of builtin
+/// signatures spells standard library types the way scripts do.
+#[test]
+fn the_kernel_types_a_digest_of_bytes_as_scripts_name_them() {
+    let dir = scratch("digest-of-bytes");
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(
+        dir.join("digests.av"),
+        "module Digests\n    intent = \"A law over Crypto.sha256.\"\n    depends [Bytes, Crypto.Digest32]\n    exposes [digestOf]\n    effects []\n\nfn digestOf(b: Bytes) -> Crypto.Digest32.Digest32\n    ? \"The SHA-256 digest of some bytes.\"\n    Crypto.sha256(b)\n\nverify digestOf law isTheSha256\n    given b: Bytes = [Bytes.fromList([]), Bytes.fromList([1, 2])]\n    digestOf(b) => Crypto.sha256(b)\n",
+    )
+    .unwrap();
+    let out = dir.join("out");
+    let result = aver_in(
+        &dir,
+        &[
+            "proof",
+            "digests.av",
+            "-o",
+            out.to_str().unwrap(),
+            "--verify-mode",
+            "sorry",
+        ],
+    );
+    assert!(result.status.success(), "{}", format_output(&result));
+    let script = fs::read_to_string(out.join("proof_steps/digestOf.isTheSha256.steps")).unwrap();
+    assert!(script.contains("(named Bytes.Bytes)"), "{script}");
+    assert_eq!(
+        aver::proof_kernel::verdict(&script),
+        Ok("digestOf.isTheSha256".to_string())
     );
     let _ = fs::remove_dir_all(dir);
 }

@@ -118,7 +118,19 @@ fn ty(t: &Type) -> String {
             xs.iter().map(ty).collect::<Vec<_>>().join(", ")
         ),
         Type::Var(n) => format!("Ty.TyVar(\"{n}\", false)"),
-        Type::Named { name, .. } => format!("Ty.TyNamed(\"{name}\")"),
+        Type::Named { name, .. } => format!("Ty.TyNamed(\"{}\")", script_name(name)),
         Type::Fn(..) | Type::Invalid => "Ty.TyAny".into(),
+    }
+}
+
+/// How a script names a type the checker registers bare: a standard
+/// library type by the module that declares it, as `sexpr` spells every
+/// declared type, so a builtin over `Bytes` takes the `Bytes.Bytes` a
+/// script's terms have.
+fn script_name(name: &str) -> &str {
+    match name {
+        "Bytes" => "Bytes.Bytes",
+        "Digest32" => "Crypto.Digest32.Digest32",
+        other => other,
     }
 }

@@ -542,40 +542,39 @@ pub fn comparisonSchema(id @ _: &AverStr) -> Option<Schema> {
         let __dispatch_subject = &**id;
         if &*__dispatch_subject == "int.ne.def" {
             {
-                let __arg2 @ _ = crate::proof_kernel::aver_generated::kernel::term::Term::TOp(
-                    crate::proof_kernel::aver_generated::kernel::term::Term__TOp(
-                        ::aver_rt::str_lit!("!="),
-                        crate::proof_kernel::aver_generated::kernel::rules::v(::aver_rt::str_lit!(
-                            "a"
-                        )),
-                        crate::proof_kernel::aver_generated::kernel::rules::v(::aver_rt::str_lit!(
-                            "b"
-                        )),
-                    ),
-                );
+                let __arg2 @ _ = aver_rt::AverList::from_array([
+                    crate::proof_kernel::aver_generated::kernel::rules::same(::aver_rt::str_lit!(
+                        "a"
+                    )),
+                    crate::proof_kernel::aver_generated::kernel::rules::same(::aver_rt::str_lit!(
+                        "b"
+                    )),
+                ]);
                 {
-                    let __arg3 @ _ =
-                        crate::proof_kernel::aver_generated::kernel::term::Term::TBi({
-                            let __field0 = ::aver_rt::str_lit!("Bool.not");
-                            let __field1 = aver_rt::AverList::prepend_owned(
-                                crate::proof_kernel::aver_generated::kernel::term::Term::TOp(
-                                    crate::proof_kernel::aver_generated::kernel::term::Term__TOp(
-                                        ::aver_rt::str_lit!("=="),
-                                        crate::proof_kernel::aver_generated::kernel::rules::v(
-                                            ::aver_rt::str_lit!("a"),
-                                        ),
-                                        crate::proof_kernel::aver_generated::kernel::rules::v(
-                                            ::aver_rt::str_lit!("b"),
-                                        ),
-                                    ),
-                                ),
-                                aver_rt::AverList::empty(),
-                            );
-                            crate::proof_kernel::aver_generated::kernel::term::Term__TBi(
-                                __field1, __field0,
-                            )
-                        });
-                    crate::proof_kernel::aver_generated::kernel::rules::plain(ints, __arg2, __arg3)
+                    let __arg3 @ _ = crate::proof_kernel::aver_generated::kernel::term::Term::TOp(
+                        crate::proof_kernel::aver_generated::kernel::term::Term__TOp(
+                            ::aver_rt::str_lit!("!="),
+                            crate::proof_kernel::aver_generated::kernel::rules::v(
+                                ::aver_rt::str_lit!("a"),
+                            ),
+                            crate::proof_kernel::aver_generated::kernel::rules::v(
+                                ::aver_rt::str_lit!("b"),
+                            ),
+                        ),
+                    );
+                    {
+                        let __arg4 @ _ =
+                            crate::proof_kernel::aver_generated::kernel::term::Term::TBi({
+                                let __field0 = ::aver_rt::str_lit!("Bool.not");
+                                let __field1 = aver_rt::AverList::prepend_owned(crate::proof_kernel::aver_generated::kernel::term::Term::TOp(crate::proof_kernel::aver_generated::kernel::term::Term__TOp(::aver_rt::str_lit!("=="), crate::proof_kernel::aver_generated::kernel::rules::v(::aver_rt::str_lit!("a")), crate::proof_kernel::aver_generated::kernel::rules::v(::aver_rt::str_lit!("b")))), aver_rt::AverList::empty());
+                                crate::proof_kernel::aver_generated::kernel::term::Term__TBi(
+                                    __field1, __field0,
+                                )
+                            });
+                        crate::proof_kernel::aver_generated::kernel::rules::plain(
+                            __arg2, __arg3, __arg4,
+                        )
+                    }
                 }
             }
         } else {
@@ -584,7 +583,7 @@ pub fn comparisonSchema(id @ _: &AverStr) -> Option<Schema> {
                     binders: ints,
                     premises: aver_rt::AverList::from_array([
                         {
-                            let __arg4 @ _ =
+                            let __arg5 @ _ =
                                 crate::proof_kernel::aver_generated::kernel::term::Term::TOp(
                                     crate::proof_kernel::aver_generated::kernel::term::Term__TOp(
                                         ::aver_rt::str_lit!("<="),
@@ -596,10 +595,10 @@ pub fn comparisonSchema(id @ _: &AverStr) -> Option<Schema> {
                                         ),
                                     ),
                                 );
-                            crate::proof_kernel::aver_generated::kernel::rules::is(__arg4, true)
+                            crate::proof_kernel::aver_generated::kernel::rules::is(__arg5, true)
                         },
                         {
-                            let __arg5 @ _ =
+                            let __arg6 @ _ =
                                 crate::proof_kernel::aver_generated::kernel::term::Term::TOp(
                                     crate::proof_kernel::aver_generated::kernel::term::Term__TOp(
                                         ::aver_rt::str_lit!(">="),
@@ -611,11 +610,11 @@ pub fn comparisonSchema(id @ _: &AverStr) -> Option<Schema> {
                                         ),
                                     ),
                                 );
-                            crate::proof_kernel::aver_generated::kernel::rules::is(__arg5, true)
+                            crate::proof_kernel::aver_generated::kernel::rules::is(__arg6, true)
                         },
                     ]),
                     concl: {
-                        let __arg6 @ _ =
+                        let __arg7 @ _ =
                             crate::proof_kernel::aver_generated::kernel::term::Term::TOp(
                                 crate::proof_kernel::aver_generated::kernel::term::Term__TOp(
                                     ::aver_rt::str_lit!("=="),
@@ -627,7 +626,7 @@ pub fn comparisonSchema(id @ _: &AverStr) -> Option<Schema> {
                                     ),
                                 ),
                             );
-                        crate::proof_kernel::aver_generated::kernel::rules::is(__arg6, true)
+                        crate::proof_kernel::aver_generated::kernel::rules::is(__arg7, true)
                     },
                 })
             } else {
@@ -636,17 +635,17 @@ pub fn comparisonSchema(id @ _: &AverStr) -> Option<Schema> {
                         binders: ints,
                         premises: aver_rt::AverList::from_array([
                             {
-                                let __arg7 @ _ = crate::proof_kernel::aver_generated::kernel::term::Term::TOp(crate::proof_kernel::aver_generated::kernel::term::Term__TOp(::aver_rt::str_lit!("<="), crate::proof_kernel::aver_generated::kernel::term::Term::TInt(crate::proof_kernel::aver_generated::kernel::term::Term__TInt(aver_rt::AverInt::from_i64(0))), crate::proof_kernel::aver_generated::kernel::rules::v(::aver_rt::str_lit!("a"))));
-                                crate::proof_kernel::aver_generated::kernel::rules::is(__arg7, true)
+                                let __arg8 @ _ = crate::proof_kernel::aver_generated::kernel::term::Term::TOp(crate::proof_kernel::aver_generated::kernel::term::Term__TOp(::aver_rt::str_lit!("<="), crate::proof_kernel::aver_generated::kernel::term::Term::TInt(crate::proof_kernel::aver_generated::kernel::term::Term__TInt(aver_rt::AverInt::from_i64(0))), crate::proof_kernel::aver_generated::kernel::rules::v(::aver_rt::str_lit!("a"))));
+                                crate::proof_kernel::aver_generated::kernel::rules::is(__arg8, true)
                             },
                             {
-                                let __arg8 @ _ = crate::proof_kernel::aver_generated::kernel::term::Term::TOp(crate::proof_kernel::aver_generated::kernel::term::Term__TOp(::aver_rt::str_lit!("<="), crate::proof_kernel::aver_generated::kernel::term::Term::TInt(crate::proof_kernel::aver_generated::kernel::term::Term__TInt(aver_rt::AverInt::from_i64(0))), crate::proof_kernel::aver_generated::kernel::rules::v(::aver_rt::str_lit!("b"))));
-                                crate::proof_kernel::aver_generated::kernel::rules::is(__arg8, true)
+                                let __arg9 @ _ = crate::proof_kernel::aver_generated::kernel::term::Term::TOp(crate::proof_kernel::aver_generated::kernel::term::Term__TOp(::aver_rt::str_lit!("<="), crate::proof_kernel::aver_generated::kernel::term::Term::TInt(crate::proof_kernel::aver_generated::kernel::term::Term__TInt(aver_rt::AverInt::from_i64(0))), crate::proof_kernel::aver_generated::kernel::rules::v(::aver_rt::str_lit!("b"))));
+                                crate::proof_kernel::aver_generated::kernel::rules::is(__arg9, true)
                             },
                         ]),
                         concl: {
-                            let __arg9 @ _ = crate::proof_kernel::aver_generated::kernel::term::Term::TOp(crate::proof_kernel::aver_generated::kernel::term::Term__TOp(::aver_rt::str_lit!("<="), crate::proof_kernel::aver_generated::kernel::term::Term::TInt(crate::proof_kernel::aver_generated::kernel::term::Term__TInt(aver_rt::AverInt::from_i64(0))), crate::proof_kernel::aver_generated::kernel::term::Term::TOp(crate::proof_kernel::aver_generated::kernel::term::Term__TOp(::aver_rt::str_lit!("*"), crate::proof_kernel::aver_generated::kernel::rules::v(::aver_rt::str_lit!("a")), crate::proof_kernel::aver_generated::kernel::rules::v(::aver_rt::str_lit!("b"))))));
-                            crate::proof_kernel::aver_generated::kernel::rules::is(__arg9, true)
+                            let __arg10 @ _ = crate::proof_kernel::aver_generated::kernel::term::Term::TOp(crate::proof_kernel::aver_generated::kernel::term::Term__TOp(::aver_rt::str_lit!("<="), crate::proof_kernel::aver_generated::kernel::term::Term::TInt(crate::proof_kernel::aver_generated::kernel::term::Term__TInt(aver_rt::AverInt::from_i64(0))), crate::proof_kernel::aver_generated::kernel::term::Term::TOp(crate::proof_kernel::aver_generated::kernel::term::Term__TOp(::aver_rt::str_lit!("*"), crate::proof_kernel::aver_generated::kernel::rules::v(::aver_rt::str_lit!("a")), crate::proof_kernel::aver_generated::kernel::rules::v(::aver_rt::str_lit!("b"))))));
+                            crate::proof_kernel::aver_generated::kernel::rules::is(__arg10, true)
                         },
                     })
                 } else {
@@ -680,22 +679,22 @@ pub fn comparisonSchema(id @ _: &AverStr) -> Option<Schema> {
                                     ]),
                                     premises: aver_rt::AverList::prepend_owned(
                                         {
-                                            let __arg10 @ _ = crate::proof_kernel::aver_generated::kernel::term::Term::TOp(crate::proof_kernel::aver_generated::kernel::term::Term__TOp(::aver_rt::str_lit!("=="), crate::proof_kernel::aver_generated::kernel::rules::v(::aver_rt::str_lit!("a")), crate::proof_kernel::aver_generated::kernel::rules::v(::aver_rt::str_lit!("b"))));
+                                            let __arg11 @ _ = crate::proof_kernel::aver_generated::kernel::term::Term::TOp(crate::proof_kernel::aver_generated::kernel::term::Term__TOp(::aver_rt::str_lit!("=="), crate::proof_kernel::aver_generated::kernel::rules::v(::aver_rt::str_lit!("a")), crate::proof_kernel::aver_generated::kernel::rules::v(::aver_rt::str_lit!("b"))));
                                             crate::proof_kernel::aver_generated::kernel::rules::is(
-                                                __arg10, true,
+                                                __arg11, true,
                                             )
                                         },
                                         aver_rt::AverList::empty(),
                                     ),
                                     concl: {
-                                        let __arg11 @ _ =
+                                        let __arg12 @ _ =
                                             crate::proof_kernel::aver_generated::kernel::rules::v(
                                                 ::aver_rt::str_lit!("a"),
                                             );
                                         {
-                                            let __arg12 @ _ = crate::proof_kernel::aver_generated::kernel::rules::v(::aver_rt::str_lit!("b"));
+                                            let __arg13 @ _ = crate::proof_kernel::aver_generated::kernel::rules::v(::aver_rt::str_lit!("b"));
                                             crate::proof_kernel::aver_generated::kernel::rules::eq(
-                                                __arg11, __arg12,
+                                                __arg12, __arg13,
                                             )
                                         }
                                     },
@@ -703,24 +702,24 @@ pub fn comparisonSchema(id @ _: &AverStr) -> Option<Schema> {
                             } else {
                                 if &*__dispatch_subject == "bool.beq.refl" {
                                     {
-                                        let __arg13 @ _ = aver_rt::AverList::prepend_owned(crate::proof_kernel::aver_generated::kernel::rules::same(::aver_rt::str_lit!("a")), aver_rt::AverList::empty());
+                                        let __arg14 @ _ = aver_rt::AverList::prepend_owned(crate::proof_kernel::aver_generated::kernel::rules::same(::aver_rt::str_lit!("a")), aver_rt::AverList::empty());
                                         {
-                                            let __arg14 @ _ = crate::proof_kernel::aver_generated::kernel::term::Term::TOp(crate::proof_kernel::aver_generated::kernel::term::Term__TOp(::aver_rt::str_lit!("=="), crate::proof_kernel::aver_generated::kernel::rules::v(::aver_rt::str_lit!("a")), crate::proof_kernel::aver_generated::kernel::rules::v(::aver_rt::str_lit!("a"))));
+                                            let __arg15 @ _ = crate::proof_kernel::aver_generated::kernel::term::Term::TOp(crate::proof_kernel::aver_generated::kernel::term::Term__TOp(::aver_rt::str_lit!("=="), crate::proof_kernel::aver_generated::kernel::rules::v(::aver_rt::str_lit!("a")), crate::proof_kernel::aver_generated::kernel::rules::v(::aver_rt::str_lit!("a"))));
                                             {
-                                                let __arg15 @ _ = crate::proof_kernel::aver_generated::kernel::term::Term::TBool(crate::proof_kernel::aver_generated::kernel::term::Term__TBool(true));
-                                                crate::proof_kernel::aver_generated::kernel::rules::plain(__arg13, __arg14, __arg15)
+                                                let __arg16 @ _ = crate::proof_kernel::aver_generated::kernel::term::Term::TBool(crate::proof_kernel::aver_generated::kernel::term::Term__TBool(true));
+                                                crate::proof_kernel::aver_generated::kernel::rules::plain(__arg14, __arg15, __arg16)
                                             }
                                         }
                                     }
                                 } else {
                                     if &*__dispatch_subject == "bool.beq.symm" {
                                         {
-                                            let __arg16 @ _ = aver_rt::AverList::from_array([crate::proof_kernel::aver_generated::kernel::rules::same(::aver_rt::str_lit!("a")), crate::proof_kernel::aver_generated::kernel::rules::same(::aver_rt::str_lit!("b"))]);
+                                            let __arg17 @ _ = aver_rt::AverList::from_array([crate::proof_kernel::aver_generated::kernel::rules::same(::aver_rt::str_lit!("a")), crate::proof_kernel::aver_generated::kernel::rules::same(::aver_rt::str_lit!("b"))]);
                                             {
-                                                let __arg17 @ _ = crate::proof_kernel::aver_generated::kernel::term::Term::TOp(crate::proof_kernel::aver_generated::kernel::term::Term__TOp(::aver_rt::str_lit!("=="), crate::proof_kernel::aver_generated::kernel::rules::v(::aver_rt::str_lit!("a")), crate::proof_kernel::aver_generated::kernel::rules::v(::aver_rt::str_lit!("b"))));
+                                                let __arg18 @ _ = crate::proof_kernel::aver_generated::kernel::term::Term::TOp(crate::proof_kernel::aver_generated::kernel::term::Term__TOp(::aver_rt::str_lit!("=="), crate::proof_kernel::aver_generated::kernel::rules::v(::aver_rt::str_lit!("a")), crate::proof_kernel::aver_generated::kernel::rules::v(::aver_rt::str_lit!("b"))));
                                                 {
-                                                    let __arg18 @ _ = crate::proof_kernel::aver_generated::kernel::term::Term::TOp(crate::proof_kernel::aver_generated::kernel::term::Term__TOp(::aver_rt::str_lit!("=="), crate::proof_kernel::aver_generated::kernel::rules::v(::aver_rt::str_lit!("b")), crate::proof_kernel::aver_generated::kernel::rules::v(::aver_rt::str_lit!("a"))));
-                                                    crate::proof_kernel::aver_generated::kernel::rules::plain(__arg16, __arg17, __arg18)
+                                                    let __arg19 @ _ = crate::proof_kernel::aver_generated::kernel::term::Term::TOp(crate::proof_kernel::aver_generated::kernel::term::Term__TOp(::aver_rt::str_lit!("=="), crate::proof_kernel::aver_generated::kernel::rules::v(::aver_rt::str_lit!("b")), crate::proof_kernel::aver_generated::kernel::rules::v(::aver_rt::str_lit!("a"))));
+                                                    crate::proof_kernel::aver_generated::kernel::rules::plain(__arg17, __arg18, __arg19)
                                                 }
                                             }
                                         }

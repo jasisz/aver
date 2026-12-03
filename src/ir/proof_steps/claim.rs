@@ -111,6 +111,59 @@ pub fn arm_equation(
     Ok((Eqn::new(subject, pat), body))
 }
 
+/// An update of an update of one record type as one update of the inner
+/// base: each field written takes the outer update's value, else the
+/// inner one's, the fields in name order. `None` for any other term.
+pub fn flat_update(t: &Term) -> Option<Term> {
+    let ResolvedExpr::RecordUpdate {
+        type_id,
+        type_name,
+        base,
+        updates,
+    } = &t.node
+    else {
+        return None;
+    };
+    let ResolvedExpr::RecordUpdate {
+        type_name: inner_name,
+        base: inner_base,
+        updates: inner_updates,
+        ..
+    } = &base.node
+    else {
+        return None;
+    };
+    if inner_name != type_name {
+        return None;
+    }
+    let mut names: Vec<&String> = updates
+        .iter()
+        .chain(inner_updates.iter())
+        .map(|(n, _)| n)
+        .collect();
+    names.sort();
+    names.dedup();
+    let written = |n: &String| {
+        updates
+            .iter()
+            .chain(inner_updates.iter())
+            .find(|(m, _)| m == n)
+            .map(|(_, v)| v.clone())
+    };
+    let fields: Option<Vec<(String, Term)>> = names
+        .into_iter()
+        .map(|n| written(n).map(|v| (n.clone(), v)))
+        .collect();
+    let mut flat = t.clone();
+    flat.node = ResolvedExpr::RecordUpdate {
+        type_id: *type_id,
+        type_name: type_name.clone(),
+        base: inner_base.clone(),
+        updates: crate::ast::shared::vec(fields?),
+    };
+    Some(flat)
+}
+
 /// A pattern every value matches: `_` or a bare name.
 pub fn is_catch_all(p: &ResolvedPattern) -> bool {
     matches!(p, ResolvedPattern::Wildcard | ResolvedPattern::Ident(_))
@@ -232,6 +285,9 @@ pub fn claim_with(
             Ok(Eqn::new(canon(list), canon(&cell)))
         }
         Proof::Proj { term: t } => {
+            if let Some(flat) = flat_update(t) {
+                return Ok(Eqn::new(canon(t), canon(&flat)));
+            }
             let ResolvedExpr::Attr(obj, field) = &t.node else {
                 return Err("proj: not a field access".into());
             };

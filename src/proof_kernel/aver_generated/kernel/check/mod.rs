@@ -2741,7 +2741,7 @@ pub fn plugBoth(
     }
 }
 
-/// A record literal's field; a field of an update, which is the value written to it, or the base's field when the update does not write it.
+/// A record literal's field; a field of an update, which is the value written to it, or the base's field when the update does not write it; an update of an update of one record type, which is one update writing each field its last value, the fields in name order.
 pub fn proj(
     mut t @ _: crate::proof_kernel::aver_generated::kernel::term::Term,
     env @ _: &Env,
@@ -2775,13 +2775,13 @@ pub fn proj(
                             let base = &__ty_fields.1;
                             let fs = &__ty_fields.2;
                             {
-                                let __arg10 @ _ =
+                                let __arg16 @ _ =
                                     crate::proof_kernel::aver_generated::kernel::check::typeOf(
                                         &t, env, path,
                                     );
                                 crate::proof_kernel::aver_generated::kernel::check::projUpdate(
                                     t,
-                                    &__arg10,
+                                    &__arg16,
                                     base.clone(),
                                     fs,
                                     f,
@@ -2791,7 +2791,50 @@ pub fn proj(
                         _ => crate::proof_kernel::aver_generated::kernel::check::refuse(
                             path,
                             ::aver_rt::str_lit!(
-                                "a projection must read a field of a record literal or of an update"
+                                "a projection must read a field of a record literal or of an update, or flatten an update of an update"
+                            ),
+                        ),
+                    }
+                }
+            }
+            crate::proof_kernel::aver_generated::kernel::term::Term__view::TUpd(__ty_fields) => {
+                let ty = &__ty_fields.0;
+                let __pat1 = &__ty_fields.1;
+                let fs2 = &__ty_fields.2;
+                {
+                    let __t = __pat1;
+                    match __t.view() {
+                        crate::proof_kernel::aver_generated::kernel::term::Term__view::TUpd(
+                            __inner_fields,
+                        ) => {
+                            let inner = &__inner_fields.0;
+                            let base = &__inner_fields.1;
+                            let fs1 = &__inner_fields.2;
+                            {
+                                let __arg17 @ _ = (ty == inner);
+                                {
+                                    let __arg18 @ _ =
+                                        crate::proof_kernel::aver_generated::kernel::check::typeOf(
+                                            &t,
+                                            env,
+                                            path.clone(),
+                                        );
+                                    crate::proof_kernel::aver_generated::kernel::check::updUpdate(
+                                        &t,
+                                        __arg17,
+                                        &__arg18,
+                                        base.clone(),
+                                        fs1,
+                                        fs2,
+                                        path,
+                                    )
+                                }
+                            }
+                        }
+                        _ => crate::proof_kernel::aver_generated::kernel::check::refuse(
+                            path,
+                            ::aver_rt::str_lit!(
+                                "a projection must read a field of a record literal or of an update, or flatten an update of an update"
                             ),
                         ),
                     }
@@ -2800,7 +2843,7 @@ pub fn proj(
             _ => crate::proof_kernel::aver_generated::kernel::check::refuse(
                 path,
                 ::aver_rt::str_lit!(
-                    "a projection must read a field of a record literal or of an update"
+                    "a projection must read a field of a record literal or of an update, or flatten an update of an update"
                 ),
             ),
         }
@@ -2827,6 +2870,178 @@ pub fn projUpdate(
                 crate::proof_kernel::aver_generated::kernel::term::Term__TGet(base, f),
             ),
         }),
+    }
+}
+
+/// Once the update of an update has a type, and both are of one record type: one update of the base writing each field the outer update's value, else the inner one's.
+pub fn updUpdate(
+    t @ _: &crate::proof_kernel::aver_generated::kernel::term::Term,
+    sameType @ _: bool,
+    ty @ _: &Result<crate::proof_kernel::aver_generated::kernel::term::Ty, AverStr>,
+    mut base @ _: crate::proof_kernel::aver_generated::kernel::term::Term,
+    fs1 @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::term::Field>,
+    fs2 @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::term::Field>,
+    path @ _: AverStr,
+) -> Result<crate::proof_kernel::aver_generated::kernel::term::Eqn, AverStr> {
+    crate::proof_kernel::cancel_checkpoint();
+    ty.clone()?;
+    if sameType {
+        Ok(crate::proof_kernel::aver_generated::kernel::term::Eqn {
+            lhs: t.clone(),
+            rhs: crate::proof_kernel::aver_generated::kernel::term::Term::TUpd(
+                crate::proof_kernel::aver_generated::kernel::term::Term__TUpd(
+                    crate::proof_kernel::aver_generated::kernel::check::typeName(t),
+                    base,
+                    {
+                        let __arg10 @ _ = {
+                            let __arg8 @ _ = aver_rt::AverList::concat(
+                                &crate::proof_kernel::aver_generated::kernel::check::fieldNames(
+                                    fs2,
+                                ),
+                                &crate::proof_kernel::aver_generated::kernel::check::fieldNames(
+                                    fs1,
+                                ),
+                            );
+                            {
+                                let __arg9 @ _ = <aver_rt::AverList<AverStr>>::empty();
+                                crate::proof_kernel::aver_generated::kernel::check::sortedNames(
+                                    &__arg8, __arg9,
+                                )
+                            }
+                        };
+                        crate::proof_kernel::aver_generated::kernel::check::lastWritten(
+                            &__arg10, fs1, fs2,
+                        )
+                    },
+                ),
+            ),
+        })
+    } else {
+        crate::proof_kernel::aver_generated::kernel::check::refuse(
+            path,
+            ::aver_rt::str_lit!("an update of an update must be of one record type"),
+        )
+    }
+}
+
+/// The record type an update writes.
+pub fn typeName(t @ _: &crate::proof_kernel::aver_generated::kernel::term::Term) -> AverStr {
+    crate::proof_kernel::cancel_checkpoint();
+    {
+        let __t = t;
+        match __t.view() {
+            crate::proof_kernel::aver_generated::kernel::term::Term__view::TUpd(__ty_fields) => {
+                let ty = __ty_fields.0.clone();
+                let b = __ty_fields.1.clone();
+                let fs = __ty_fields.2.clone();
+                ty
+            }
+            _ => {
+                ::aver_rt::str_lit!("")
+            }
+        }
+    }
+}
+
+/// The names fields write, in order.
+#[inline(always)]
+pub fn fieldNames(
+    fs @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::term::Field>,
+) -> aver_rt::AverList<AverStr> {
+    crate::proof_kernel::cancel_checkpoint();
+    {
+        let __list_subject = fs;
+        match aver_rt::list_uncons(__list_subject) {
+            Some((f, rest)) => aver_rt::AverList::prepend_owned(
+                f.name.clone(),
+                crate::proof_kernel::aver_generated::kernel::check::fieldNames(&rest),
+            ),
+            None => aver_rt::AverList::empty(),
+        }
+    }
+}
+
+/// The names in ascending order, each once.
+#[inline(always)]
+pub fn sortedNames(
+    ns @ _: &aver_rt::AverList<AverStr>,
+    mut acc @ _: aver_rt::AverList<AverStr>,
+) -> aver_rt::AverList<AverStr> {
+    let mut __hold0: aver_rt::AverList<AverStr> = <aver_rt::AverList<AverStr>>::empty();
+    let mut ns @ _: &aver_rt::AverList<AverStr> = ns;
+    loop {
+        crate::proof_kernel::cancel_checkpoint();
+        {
+            let __list_subject = ns;
+            match aver_rt::list_uncons_lent(__list_subject) {
+                Some((n, rest)) => {
+                    let __tco0 = rest;
+                    let __tco1 =
+                        crate::proof_kernel::aver_generated::kernel::check::insertName(n, acc);
+                    match __tco0 {
+                        aver_rt::ListRest::Lent(__rest) => {
+                            ns = __rest;
+                        }
+                        aver_rt::ListRest::Owned(__rest) => {
+                            __hold0 = __rest;
+                            ns = &__hold0;
+                        }
+                        aver_rt::ListRest::Next => {
+                            if ::core::ptr::eq(ns, &__hold0) {
+                                aver_rt::list_step_rest(&mut __hold0);
+                            } else {
+                                __hold0 = aver_rt::list_rest(ns);
+                            }
+                            ns = &__hold0;
+                        }
+                    }
+                    acc = __tco1;
+                    continue;
+                }
+                None => {
+                    return acc;
+                }
+            }
+        }
+    }
+}
+
+/// One name put in its place among ascending names, unless it is there.
+#[inline(always)]
+pub fn insertName(
+    n @ _: AverStr,
+    mut ns @ _: aver_rt::AverList<AverStr>,
+) -> aver_rt::AverList<AverStr> {
+    crate::proof_kernel::cancel_checkpoint();
+    aver_list_match!(ns.clone(), [] => aver_rt::AverList::prepend_owned(n, aver_rt::AverList::empty()), [m, rest] => if (n == m) { ns } else { if (n < m) { aver_rt::AverList::prepend_owned(n, ns) } else { aver_rt::AverList::prepend_owned(m, crate::proof_kernel::aver_generated::kernel::check::insertName(n, rest)) } })
+}
+
+/// For each name, the field the outer update writes, else the inner one's.
+#[inline(always)]
+pub fn lastWritten(
+    ns @ _: &aver_rt::AverList<AverStr>,
+    fs1 @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::term::Field>,
+    fs2 @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::term::Field>,
+) -> aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::term::Field> {
+    crate::proof_kernel::cancel_checkpoint();
+    {
+        let __list_subject = ns;
+        match aver_rt::list_uncons_cloned(__list_subject) {
+            Some((n, rest)) => aver_rt::AverList::prepend_owned(
+                crate::proof_kernel::aver_generated::kernel::term::Field {
+                    name: n.clone(),
+                    value: crate::proof_kernel::aver_generated::kernel::check::findField(fs2, &n)
+                        .unwrap_or_else(|| {
+                            crate::proof_kernel::aver_generated::kernel::check::findField(fs1, &n)
+                                .unwrap_or(
+                                    crate::proof_kernel::aver_generated::kernel::term::Term::TUnit,
+                                )
+                        }),
+                },
+                crate::proof_kernel::aver_generated::kernel::check::lastWritten(&rest, fs1, fs2),
+            ),
+            None => aver_rt::AverList::empty(),
+        }
     }
 }
 

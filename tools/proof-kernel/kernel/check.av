@@ -433,15 +433,18 @@ verify plugBoth
     plugBoth(Term.TNeg(Term.THole), Eqn(lhs = Term.TVar("a"), rhs = Term.TVar("b")), "p") => Result.Ok(Eqn(lhs = Term.TNeg(Term.TVar("a")), rhs = Term.TNeg(Term.TVar("b"))))
 
 fn proj(t: Term, env: Env, path: String) -> Result<Eqn, String>
-    ? "A record literal's field; a field of an update, which is the value written to it, or the base's field when the update does not write it."
+    ? "A record literal's field; a field of an update, which is the value written to it, or the base's field when the update does not write it; an update of an update of one record type, which is one update writing each field its last value, the fields in name order."
     match t
         Term.TGet(Term.TRec(ty, fs), f) -> projField(t, fs, f, path)
         Term.TGet(Term.TUpd(ty, base, fs), f) -> projUpdate(t, typeOf(t, env, path), base, fs, f)
-        _ -> refuse(path, "a projection must read a field of a record literal or of an update")
+        Term.TUpd(ty, Term.TUpd(inner, base, fs1), fs2) -> updUpdate(t, ty == inner, typeOf(t, env, path), base, fs1, fs2, path)
+        _ -> refuse(path, "a projection must read a field of a record literal or of an update, or flatten an update of an update")
 
 verify proj
     proj(Term.TGet(Term.TRec("R", [Field(name = "a", value = Term.TInt(3))]), "a"), emptyEnv(), "p") => Result.Ok(Eqn(lhs = Term.TGet(Term.TRec("R", [Field(name = "a", value = Term.TInt(3))]), "a"), rhs = Term.TInt(3)))
-    proj(Term.TGet(Term.TVar("r"), "a"), emptyEnv(), "p") => Result.Err("step p: a projection must read a field of a record literal or of an update")
+    proj(Term.TGet(Term.TVar("r"), "a"), emptyEnv(), "p") => Result.Err("step p: a projection must read a field of a record literal or of an update, or flatten an update of an update")
+    proj(Term.TUpd("R", Term.TUpd("R", Term.TVar("r"), [Field(name = "b", value = Term.TInt(1)), Field(name = "a", value = Term.TInt(2))]), [Field(name = "b", value = Term.TInt(3))]), withRec(withVars(emptyEnv(), [Kernel.Term.typed("r", Ty.TyNamed("R"))])), "p") => Result.Ok(Eqn(lhs = Term.TUpd("R", Term.TUpd("R", Term.TVar("r"), [Field(name = "b", value = Term.TInt(1)), Field(name = "a", value = Term.TInt(2))]), [Field(name = "b", value = Term.TInt(3))]), rhs = Term.TUpd("R", Term.TVar("r"), [Field(name = "a", value = Term.TInt(2)), Field(name = "b", value = Term.TInt(3))])))
+    proj(Term.TUpd("R", Term.TUpd("R", Term.TVar("r"), []), [Field(name = "c", value = Term.TInt(3))]), withRec(withVars(emptyEnv(), [Kernel.Term.typed("r", Ty.TyNamed("R"))])), "p") => Result.Err("step p: R has no field c")
     proj(Term.TGet(Term.TUpd("R", Term.TVar("r"), [Field(name = "a", value = Term.TInt(3))]), "b"), withRec(withVars(emptyEnv(), [Kernel.Term.typed("r", Ty.TyNamed("R"))])), "p") => Result.Ok(Eqn(lhs = Term.TGet(Term.TUpd("R", Term.TVar("r"), [Field(name = "a", value = Term.TInt(3))]), "b"), rhs = Term.TGet(Term.TVar("r"), "b")))
     proj(Term.TGet(Term.TUpd("R", Term.TVar("r"), [Field(name = "a", value = Term.TInt(3))]), "a"), withRec(withVars(emptyEnv(), [Kernel.Term.typed("r", Ty.TyNamed("R"))])), "p") => Result.Ok(Eqn(lhs = Term.TGet(Term.TUpd("R", Term.TVar("r"), [Field(name = "a", value = Term.TInt(3))]), "a"), rhs = Term.TInt(3)))
     proj(Term.TGet(Term.TUpd("R", Term.TVar("r"), [Field(name = "a", value = Term.TInt(3))]), "c"), withRec(withVars(emptyEnv(), [Kernel.Term.typed("r", Ty.TyNamed("R"))])), "p") => Result.Err("step p: R has no field c")
@@ -456,6 +459,68 @@ fn projUpdate(t: Term, ty: Result<Ty, String>, base: Term, fs: List<Field>, f: S
 verify projUpdate
     projUpdate(Term.TUnit, Result.Err("no"), Term.TVar("r"), [], "a") => Result.Err("no")
     projUpdate(Term.TUnit, Result.Ok(Ty.TyInt), Term.TVar("r"), [], "a") => Result.Ok(Eqn(lhs = Term.TUnit, rhs = Term.TGet(Term.TVar("r"), "a")))
+
+fn updUpdate(t: Term, sameType: Bool, ty: Result<Ty, String>, base: Term, fs1: List<Field>, fs2: List<Field>, path: String) -> Result<Eqn, String>
+    ? "Once the update of an update has a type, and both are of one record type: one update of the base writing each field the outer update's value, else the inner one's."
+    ty?
+    match sameType
+        false -> refuse(path, "an update of an update must be of one record type")
+        true -> Result.Ok(Eqn(lhs = t, rhs = Term.TUpd(typeName(t), base, lastWritten(sortedNames(List.concat(fieldNames(fs2), fieldNames(fs1)), []), fs1, fs2))))
+
+verify updUpdate
+    updUpdate(Term.TUnit, true, Result.Err("no"), Term.TVar("r"), [], [], "p") => Result.Err("no")
+    updUpdate(Term.TUnit, false, Result.Ok(Ty.TyInt), Term.TVar("r"), [], [], "p") => Result.Err("step p: an update of an update must be of one record type")
+
+fn typeName(t: Term) -> String
+    ? "The record type an update writes."
+    match t
+        Term.TUpd(ty, b, fs) -> ty
+        _ -> ""
+
+verify typeName
+    typeName(Term.TUpd("R", Term.TVar("r"), [])) => "R"
+    typeName(Term.TUnit) => ""
+
+fn fieldNames(fs: List<Field>) -> List<String>
+    ? "The names fields write, in order."
+    match fs
+        [] -> []
+        [f, ..rest] -> List.prepend(f.name, fieldNames(rest))
+
+verify fieldNames
+    fieldNames([Field(name = "a", value = Term.TUnit)]) => ["a"]
+
+fn sortedNames(ns: List<String>, acc: List<String>) -> List<String>
+    ? "The names in ascending order, each once."
+    match ns
+        [] -> acc
+        [n, ..rest] -> sortedNames(rest, insertName(n, acc))
+
+verify sortedNames
+    sortedNames(["b", "a", "b"], []) => ["a", "b"]
+
+fn insertName(n: String, ns: List<String>) -> List<String>
+    ? "One name put in its place among ascending names, unless it is there."
+    match ns
+        [] -> [n]
+        [m, ..rest] -> match n == m
+            true -> ns
+            false -> match n < m
+                true -> List.prepend(n, ns)
+                false -> List.prepend(m, insertName(n, rest))
+
+verify insertName
+    insertName("b", ["a", "c"]) => ["a", "b", "c"]
+    insertName("a", ["a"]) => ["a"]
+
+fn lastWritten(ns: List<String>, fs1: List<Field>, fs2: List<Field>) -> List<Field>
+    ? "For each name, the field the outer update writes, else the inner one's."
+    match ns
+        [] -> []
+        [n, ..rest] -> List.prepend(Field(name = n, value = Option.withDefault(findField(fs2, n), Option.withDefault(findField(fs1, n), Term.TUnit))), lastWritten(rest, fs1, fs2))
+
+verify lastWritten
+    lastWritten(["a"], [Field(name = "a", value = Term.TInt(1))], [Field(name = "a", value = Term.TInt(2))]) => [Field(name = "a", value = Term.TInt(2))]
 
 fn findField(fs: List<Field>, f: String) -> Option<Term>
     ? "The value the first field named f holds."

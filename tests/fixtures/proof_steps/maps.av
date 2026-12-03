@@ -1,6 +1,6 @@
 module Maps
-    intent = "Laws the Map rules settle, over Int, String and record keys."
-    exposes [Pt, put, count, place, mark]
+    intent = "Laws the Map rules settle, over Int, String and record keys, and over a map in a record field."
+    exposes [Pt, Shelf, put, count, place, mark, shelve]
     effects []
 
 record Pt
@@ -116,3 +116,30 @@ verify count law countsCommuteApart
     given w2: String = ["a", "c"]
     when w != w2
     count(count(m, w), w2) => count(count(m, w2), w)
+
+record Shelf
+    words: Map<String, Int>
+    size: Int
+
+fn shelve(s: Shelf, w: String, c: Int) -> Shelf
+    ? "Set one word's count on the shelf."
+    Shelf.update(s, words = Map.set(s.words, w, c))
+
+verify shelve
+    shelve(Shelf(words = {}, size = 0), "a", 1).words => {"a" => 1}
+
+verify shelve law lastShelvingWins
+    given s: Shelf = [Shelf(words = {}, size = 0), Shelf(words = {"a" => 3}, size = 1)]
+    given w: String = ["a", "b"]
+    given c: Int = [1]
+    given c2: Int = [2]
+    shelve(shelve(s, w, c), w, c2) => shelve(s, w, c2)
+
+verify shelve law agreeingShelvingsCommute
+    given s: Shelf = [Shelf(words = {}, size = 0), Shelf(words = {"a" => 3}, size = 1)]
+    given w: String = ["a", "b"]
+    given w2: String = ["a", "c"]
+    given c: Int = [1]
+    given c2: Int = [1, 2]
+    when Bool.or(w != w2, c == c2)
+    shelve(shelve(s, w, c), w2, c2) => shelve(shelve(s, w2, c2), w, c)

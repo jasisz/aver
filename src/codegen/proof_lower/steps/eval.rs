@@ -162,6 +162,11 @@ fn is_int(t: &Term) -> bool {
     matches!(t.ty(), Some(crate::ast::Type::Int)) || term::int_value(t).is_some()
 }
 
+fn is_text(t: &Term) -> bool {
+    matches!(t.ty(), Some(crate::ast::Type::Str))
+        || matches!(&t.node, ResolvedExpr::Literal(crate::ast::Literal::Str(_)))
+}
+
 /// Whether `part` occurs in `t`, both canonical; a `match` counts as
 /// containing everything, since its arms are not children.
 fn occurs(part: &Term, t: &Term) -> bool {
@@ -1372,6 +1377,17 @@ impl Env<'_> {
                 continue;
             };
             let (a, k) = (canon(a), canon(k));
+            // A name stated equal to a computation of something else keeps
+            // its name: text and other non-Int values are compared by name
+            // (two keys equal or not), and opening the computation buys
+            // nothing there.
+            if !is_int(&a)
+                && matches!(a.node, ResolvedExpr::Ident(_))
+                && !term::is_literal(&k)
+                && !matches!(k.node, ResolvedExpr::Ident(_))
+            {
+                continue;
+            }
             let keep = term::int_value(&k).is_some()
                 || ((is_int(&a) && is_int(&k) || self.beq_is_equality(&a))
                     && !stated_lhs
@@ -1602,7 +1618,7 @@ impl Env<'_> {
         let ResolvedExpr::BinOp(op, a, b) = &cur.node else {
             return None;
         };
-        if !is_int(a) {
+        if !is_int(a) && !(is_text(a) && matches!(op, BinOp::Eq | BinOp::Neq)) {
             return None;
         }
         for (p, v, q, w) in COMPLEMENTS {
@@ -1775,6 +1791,13 @@ impl Env<'_> {
             && let Some(step) = self.known(cur)?
         {
             return Ok(step);
+        }
+        // An update of an update is one update.
+        if let Some(flat) = crate::ir::proof_steps::claim::flat_update(cur) {
+            return Ok(Step::Progress(Box::new((
+                Proof::Proj { term: cur.clone() },
+                canon(&flat),
+            ))));
         }
         match &cur.node {
             ResolvedExpr::Attr(obj, _) => {
@@ -2847,11 +2870,50 @@ impl Env<'_> {
                     // maps built by the same sets in another order meet. Only
                     // for a key type whose order the Lean model states, which
                     // its step lemma needs.
+                    let ne = term::binop(BinOp::Neq, p[1].clone(), args[1].clone());
+                    let known = decided(self, ne.clone())?;
+                    if let Some((false, premise)) = known.clone()
+                        && (is_int(&p[1]) && is_int(&args[1])
+                            || is_text(&p[1]) && is_text(&args[1]))
+                    {
+                        // The keys are equal: both are written as the one
+                        // written first, for the two sets under one key to
+                        // meet, and for two maps that set it in either order.
+                        let equal = Proof::Rule {
+                            rule: WallRule::EqOfBeq,
+                            subst: vec![("a".into(), p[1].clone()), ("b".into(), args[1].clone())],
+                            premises: vec![self.eq_of_ne(&p[1], &args[1], premise, false)],
+                        };
+                        let ty = cur.ty().cloned();
+                        let set = |m: Term, k: Term, v: Term| {
+                            term::builtin("Map.set", vec![m, k, v], ty.clone())
+                        };
+                        let (ctx, inner, to) = if written_before(&args[1], &p[1]) {
+                            let inner_set = |k: Term| set(p[0].clone(), k, p[2].clone());
+                            (
+                                set(inner_set(term::hole()), args[1].clone(), args[2].clone()),
+                                equal,
+                                set(inner_set(args[1].clone()), args[1].clone(), args[2].clone()),
+                            )
+                        } else {
+                            (
+                                set(args[0].clone(), term::hole(), args[2].clone()),
+                                Proof::Symm(Box::new(equal)),
+                                set(args[0].clone(), p[1].clone(), args[2].clone()),
+                            )
+                        };
+                        return Ok(Some(Step::Progress(Box::new((
+                            Proof::Congr {
+                                ctx,
+                                inner: Box::new(inner),
+                            },
+                            canon(&to),
+                        )))));
+                    }
                     if !set_order_is_modelled(&args[1]) || !written_before(&args[1], &p[1]) {
                         return Ok(None);
                     }
-                    let ne = term::binop(BinOp::Neq, p[1].clone(), args[1].clone());
-                    let premise = match decided(self, ne.clone())? {
+                    let premise = match known {
                         Some((true, premise)) => premise,
                         Some((false, _)) => return Ok(None),
                         // What is known may be that the keys differ the other
@@ -2859,8 +2921,17 @@ impl Env<'_> {
                         // instance of the rule read from right to left.
                         None if !is_int(&p[1]) => {
                             let flipped = term::binop(BinOp::Neq, args[1].clone(), p[1].clone());
-                            let Some((true, premise)) = decided(self, flipped)? else {
-                                return Ok(None);
+                            let premise = match decided(self, flipped)? {
+                                Some((true, premise)) => premise,
+                                Some((false, _)) => return Ok(None),
+                                // Undecided both ways: split on it where a
+                                // text equality lets one key stand for the
+                                // other.
+                                None if is_text(&p[1]) && is_text(&args[1]) => {
+                                    let eq = term::binop(BinOp::Eq, p[1].clone(), args[1].clone());
+                                    return self.settle(cur, Some(canon(&eq))).map(Some);
+                                }
+                                None => return Ok(None),
                             };
                             let subst = bind(
                                 &["m", "k", "v", "k2", "w"],
