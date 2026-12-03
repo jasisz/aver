@@ -249,6 +249,15 @@ pub(super) fn select_arm(
             (ResolvedPattern::EmptyList, ResolvedExpr::List(xs)) if xs.is_empty() => {
                 return Some((k, Vec::new(), false));
             }
+            // A tuple of names and wildcards takes a tuple literal apart.
+            (ResolvedPattern::Tuple(ps), ResolvedExpr::Tuple(xs))
+                if ps.len() == xs.len()
+                    && ps.iter().all(|p| {
+                        matches!(p, ResolvedPattern::Ident(_) | ResolvedPattern::Wildcard)
+                    }) =>
+            {
+                return Some((k, xs.to_vec(), false));
+            }
             (ResolvedPattern::Cons(..), ResolvedExpr::Call(ResolvedCallee::Builtin(b), args))
                 if b == "List.prepend" && args.len() == 2 =>
             {

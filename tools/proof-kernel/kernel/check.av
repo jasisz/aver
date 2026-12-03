@@ -1144,10 +1144,32 @@ fn patTerm(p: Pat, ys: List<Term>, path: String) -> Result<Term, String>
         (Pat.PNil, []) -> Result.Ok(Term.TList([]))
         (Pat.PCons(h, t), [x, y]) -> Result.Ok(Term.TBi("List.prepend", [x, y]))
         (Pat.PCtor(c, names), _) -> ctorTerm(c, names, ys, path)
+        (Pat.PTuple(ps), _) -> tupleTerm(ps, ys, path)
         _ -> Result.Err("step {path}: this pattern has no term to equate the subject with")
 
 verify patTerm
     patTerm(Pat.PWild, [], "p") => Result.Err("step p: this pattern has no term to equate the subject with")
+    patTerm(Pat.PTuple([Pat.PVar("a"), Pat.PWild]), [Term.TVar("x"), Term.TInt(1)], "p") => Result.Ok(Term.TTuple([Term.TVar("x"), Term.TInt(1)]))
+
+fn tupleTerm(ps: List<Pat>, ys: List<Term>, path: String) -> Result<Term, String>
+    ? "A tuple pattern of names and wildcards with one term per part."
+    match Bool.and(List.len(ps) == List.len(ys), allNamesOrWild(ps))
+        true -> Result.Ok(Term.TTuple(ys))
+        false -> Result.Err("step {path}: a tuple pattern equates the subject with a tuple only when each part is a name or _ with one term per part")
+
+verify tupleTerm
+    tupleTerm([Pat.PVar("a")], [], "p") => Result.Err("step p: a tuple pattern equates the subject with a tuple only when each part is a name or _ with one term per part")
+    tupleTerm([Pat.PLit(Term.TInt(0))], [Term.TInt(0)], "p") => Result.Err("step p: a tuple pattern equates the subject with a tuple only when each part is a name or _ with one term per part")
+
+fn allNamesOrWild(ps: List<Pat>) -> Bool
+    ? "Every part is a name or the wildcard."
+    match ps
+        [] -> true
+        [p, ..rest] -> Bool.and(isCatchAll(p), allNamesOrWild(rest))
+
+verify allNamesOrWild
+    allNamesOrWild([Pat.PVar("a"), Pat.PWild]) => true
+    allNamesOrWild([Pat.PNil]) => false
 
 fn ctorTerm(c: String, names: List<String>, ys: List<Term>, path: String) -> Result<Term, String>
     ? "A constructor pattern with one term per field, a wildcard field as well."
@@ -1165,11 +1187,23 @@ fn patFields(p: Pat) -> List<String>
     match p
         Pat.PCons(h, t) -> [h, t]
         Pat.PCtor(c, names) -> names
+        Pat.PTuple(ps) -> partNames(ps)
         _ -> Kernel.Subst.patNames(p)
 
 verify patFields
     patFields(Pat.PCtor("C.Pair", ["_", "x"])) => ["_", "x"]
+    patFields(Pat.PTuple([Pat.PWild, Pat.PVar("x")])) => ["_", "x"]
     patFields(Pat.PLit(Term.TInt(1))) => []
+
+fn partNames(ps: List<Pat>) -> List<String>
+    ? "The name of each part of a tuple pattern, a wildcard or other part as _."
+    match ps
+        [] -> []
+        [Pat.PVar(n), ..rest] -> List.prepend(n, partNames(rest))
+        [_, ..rest] -> List.prepend("_", partNames(rest))
+
+verify partNames
+    partNames([Pat.PVar("a"), Pat.PWild]) => ["a", "_"]
 
 fn boundNames(bs: List<Binding>) -> List<String>
     ? "The names a substitution binds, in order."

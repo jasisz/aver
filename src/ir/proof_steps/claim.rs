@@ -56,6 +56,16 @@ pub fn pattern_term(p: &ResolvedPattern, binders: &[Term]) -> Result<Term, Strin
                 crate::ast::shared::vec(binders.to_vec()),
             )))
         }
+        ResolvedPattern::Tuple(ps)
+            if ps
+                .iter()
+                .all(|q| matches!(q, ResolvedPattern::Ident(_) | ResolvedPattern::Wildcard)) =>
+        {
+            need(ps.len())?;
+            Ok(Spanned::bare(ResolvedExpr::Tuple(crate::ast::shared::vec(
+                binders.to_vec(),
+            ))))
+        }
         _ => Err("this pattern has no term to equate the subject with".into()),
     }
 }

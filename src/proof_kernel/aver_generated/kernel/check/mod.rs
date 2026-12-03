@@ -5353,6 +5353,9 @@ pub fn patTerm(
             crate::proof_kernel::aver_generated::kernel::term::Pat::PCtor(c, names) => {
                 crate::proof_kernel::aver_generated::kernel::check::ctorTerm(c, &names, ys, path)
             }
+            crate::proof_kernel::aver_generated::kernel::term::Pat::PTuple(ps) => {
+                crate::proof_kernel::aver_generated::kernel::check::tupleTerm(&ps, ys, path)
+            }
             _ => Err(aver_rt::AverStr::from({
                 let mut __b = {
                     let mut __b = {
@@ -5368,6 +5371,57 @@ pub fn patTerm(
                 ));
                 __b
             })),
+        }
+    }
+}
+
+/// A tuple pattern of names and wildcards with one term per part.
+#[inline(always)]
+pub fn tupleTerm(
+    ps @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::term::Pat>,
+    mut ys @ _: aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::term::Term>,
+    path @ _: AverStr,
+) -> Result<crate::proof_kernel::aver_generated::kernel::term::Term, AverStr> {
+    crate::proof_kernel::cancel_checkpoint();
+    if ((((ps).len() as i64) == ((ys).len() as i64))
+        && crate::proof_kernel::aver_generated::kernel::check::allNamesOrWild(ps))
+    {
+        Ok(
+            crate::proof_kernel::aver_generated::kernel::term::Term::TTuple(
+                crate::proof_kernel::aver_generated::kernel::term::Term__TTuple(ys),
+            ),
+        )
+    } else {
+        Err(aver_rt::AverStr::from({
+            let mut __b = {
+                let mut __b = {
+                    let mut __b = aver_rt::Buffer::with_capacity(129usize);
+                    __b.push_str(&::aver_rt::str_lit!("step "));
+                    __b
+                };
+                __b.push_display(&(path));
+                __b
+            };
+            __b.push_str(&::aver_rt::str_lit!(": a tuple pattern equates the subject with a tuple only when each part is a name or _ with one term per part"));
+            __b
+        }))
+    }
+}
+
+/// Every part is a name or the wildcard.
+#[inline(always)]
+pub fn allNamesOrWild(
+    ps @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::term::Pat>,
+) -> bool {
+    crate::proof_kernel::cancel_checkpoint();
+    {
+        let __list_subject = ps;
+        match aver_rt::list_uncons(__list_subject) {
+            Some((p, rest)) => {
+                (crate::proof_kernel::aver_generated::kernel::check::isCatchAll(p)
+                    && crate::proof_kernel::aver_generated::kernel::check::allNamesOrWild(&rest))
+            }
+            None => true,
         }
     }
 }
@@ -5423,7 +5477,37 @@ pub fn patFields(
             let c = c.clone();
             names.clone()
         }
+        crate::proof_kernel::aver_generated::kernel::term::Pat::PTuple(ps) => {
+            crate::proof_kernel::aver_generated::kernel::check::partNames(ps)
+        }
         _ => crate::proof_kernel::aver_generated::kernel::subst::patNames(p),
+    }
+}
+
+/// The name of each part of a tuple pattern, a wildcard or other part as _.
+#[inline(always)]
+pub fn partNames(
+    ps @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::term::Pat>,
+) -> aver_rt::AverList<AverStr> {
+    crate::proof_kernel::cancel_checkpoint();
+    {
+        let __list_subject = ps;
+        match aver_rt::list_uncons(__list_subject) {
+            Some((__pat0, rest)) => match __pat0 {
+                crate::proof_kernel::aver_generated::kernel::term::Pat::PVar(n) => {
+                    let n = n.clone();
+                    aver_rt::AverList::prepend_owned(
+                        n,
+                        crate::proof_kernel::aver_generated::kernel::check::partNames(&rest),
+                    )
+                }
+                _ => aver_rt::AverList::prepend_owned(
+                    ::aver_rt::str_lit!("_"),
+                    crate::proof_kernel::aver_generated::kernel::check::partNames(&rest),
+                ),
+            },
+            None => aver_rt::AverList::empty(),
+        }
     }
 }
 

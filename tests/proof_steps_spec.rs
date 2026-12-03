@@ -3925,7 +3925,8 @@ fn lean_closes_a_split_on_a_constructor() {
     let _ = fs::remove_dir_all(out);
 }
 
-const MATCH_ARMS_LAWS: [&str; 7] = [
+const MATCH_ARMS_LAWS: [&str; 8] = [
+    "across.ofAPair",
     "height.ofASquare",
     "isBox.unlessADot",
     "isMany.exceptZeroAndOne",
@@ -3938,10 +3939,12 @@ const MATCH_ARMS_LAWS: [&str; 7] = [
 /// The split follows the arms of a `match` whatever their patterns: one
 /// case per arm of Int literals and a last catch-all, the catch-all chosen
 /// where hypotheses rule out every literal arm before it (from the split or
-/// from Bool splits on `==`), and a wildcard field of a constructor or a
-/// cell taking its place among the binders. The kernel refuses the
+/// from Bool splits on `==`), and a wildcard field of a constructor, a
+/// cell or a tuple taking its place among the binders. The kernel refuses the
 /// catch-all case one hypothesis short, a literal case turned into a second
-/// catch-all, and the catch-all case's proof without the split around it.
+/// catch-all, and the catch-all case's proof without the split around it;
+/// it refuses a tuple arm taken with its parts swapped and a tuple arm
+/// whose part is a literal.
 #[test]
 fn both_kernels_split_on_the_arms_of_a_match_and_refuse_mutations() {
     let out = scratch("match-arms");
@@ -3971,9 +3974,21 @@ fn both_kernels_split_on_the_arms_of_a_match_and_refuse_mutations() {
         // The catch-all arm chosen with no literal arm ruled out.
         format!("{}(proof {body}))", &bits[..proof_at]),
     ];
-    for (i, mutant) in mutants.iter().enumerate() {
-        assert_ne!(*mutant, bits, "mutant {i} changed nothing");
-        let verdict = aver::proof_kernel::verdict(mutant);
+    let pair = read("across.ofAPair");
+    let taken = "((tuple (v r) (v c))) ((v r) (v c))";
+    assert!(pair.contains(taken), "{pair}");
+    let mutants = mutants.into_iter().chain([
+        // The pair's parts bound the other way round.
+        pair.replacen(taken, "((tuple (v r) (v c))) ((v c) (v r))", 1),
+        // A tuple arm whose part is a literal says nothing of the subject.
+        pair.replacen("(pt (pw) (pv c))", "(pt (pl (i 0)) (pv c))", 1),
+    ]);
+    for (i, mutant) in mutants.enumerate() {
+        assert!(
+            mutant != bits && mutant != pair,
+            "mutant {i} changed nothing"
+        );
+        let verdict = aver::proof_kernel::verdict(&mutant);
         assert!(
             verdict
                 .as_ref()
@@ -3981,7 +3996,7 @@ fn both_kernels_split_on_the_arms_of_a_match_and_refuse_mutations() {
             "mutant {i}: {verdict:?}\n{mutant}"
         );
         let path = out.join(format!("mutant{i}.steps"));
-        fs::write(&path, mutant).unwrap();
+        fs::write(&path, &mutant).unwrap();
         let result = replay(std::slice::from_ref(&path));
         assert!(!result.status.success(), "{}", format_output(&result));
     }

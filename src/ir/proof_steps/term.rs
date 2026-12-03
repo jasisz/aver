@@ -510,6 +510,13 @@ pub fn pattern_parts(p: &ResolvedPattern) -> Vec<String> {
     match p {
         ResolvedPattern::Cons(h, t) => vec![h.clone(), t.clone()],
         ResolvedPattern::Ctor(_, names) => names.clone(),
+        ResolvedPattern::Tuple(ps) => ps
+            .iter()
+            .map(|q| match q {
+                ResolvedPattern::Ident(n) => n.clone(),
+                _ => "_".to_string(),
+            })
+            .collect(),
         _ => pattern_binders(p),
     }
 }
