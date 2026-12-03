@@ -233,6 +233,77 @@ impl aver_rt::AverDisplay for Shrink {
     }
 }
 
+#[allow(non_camel_case_types)]
+enum __MutualTco1 {
+    Inside(
+        aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::term::Term>,
+        aver_rt::AverInt,
+        aver_rt::AverInt,
+        aver_rt::AverList<AverStr>,
+    ),
+    InsideNames(
+        aver_rt::AverList<AverStr>,
+        aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::term::Term>,
+        aver_rt::AverInt,
+        aver_rt::AverInt,
+        aver_rt::AverList<AverStr>,
+    ),
+}
+
+fn __mutual_tco_trampoline_1(
+    mut __state: __MutualTco1,
+    givens @ _: &aver_rt::AverList<AverStr>,
+) -> aver_rt::AverList<Place> {
+    loop {
+        __state = match __state {
+            __MutualTco1::Inside(mut xs @ _, mut k @ _, mut j @ _, mut seen @ _) => {
+                crate::proof_kernel::cancel_checkpoint();
+                aver_list_match!(xs, [] => { return aver_rt::AverList::empty() }, [x, rest] => { { let __t = &x; match __t.view() {
+        crate::proof_kernel::aver_generated::kernel::term::Term__view::TVar(_) => {
+            __MutualTco1::Inside(rest, k.add_owned(&aver_rt::AverInt::from_i64(1)), j, seen)
+        },
+        _ => {
+            if (k == j) { __MutualTco1::Inside(rest, k.add_owned(&aver_rt::AverInt::from_i64(1)), j, seen) } else { { let __arg7 @ _ = crate::proof_kernel::aver_generated::kernel::subst::freeVars(&x); __MutualTco1::InsideNames(__arg7, rest, k, j, seen) } }
+        }
+    } } })
+            }
+            __MutualTco1::InsideNames(
+                mut ns @ _,
+                mut rest @ _,
+                mut k @ _,
+                mut j @ _,
+                mut seen @ _,
+            ) => {
+                crate::proof_kernel::cancel_checkpoint();
+                aver_list_match!(ns, [] => __MutualTco1::Inside(rest, k.add_owned(&aver_rt::AverInt::from_i64(1)), j, seen), [n, more] => { if (givens.contains(&n) && (!seen.contains(&n))) { return aver_rt::AverList::prepend_owned(crate::proof_kernel::aver_generated::kernel::induct::Place { at: aver_rt::AverInt::from_i64(-1), name: n.clone() }, { let __arg8 @ _ = aver_rt::AverList::prepend_owned(n, seen); crate::proof_kernel::aver_generated::kernel::induct::insideNames(more, rest, k, j, &*givens, __arg8) }) } else { __MutualTco1::InsideNames(more, rest, k, j, seen) } })
+            }
+        };
+    }
+}
+
+/// Each given read inside an argument other than a bare name and the one at j, not seen before, at no place.
+pub fn inside(
+    xs @ _: aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::term::Term>,
+    k @ _: aver_rt::AverInt,
+    j @ _: aver_rt::AverInt,
+    givens @ _: &aver_rt::AverList<AverStr>,
+    seen @ _: aver_rt::AverList<AverStr>,
+) -> aver_rt::AverList<Place> {
+    __mutual_tco_trampoline_1(__MutualTco1::Inside(xs, k, j, seen), &givens)
+}
+
+/// The givens among ns not seen before, then those of the arguments after.
+pub fn insideNames(
+    ns @ _: aver_rt::AverList<AverStr>,
+    rest @ _: aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::term::Term>,
+    k @ _: aver_rt::AverInt,
+    j @ _: aver_rt::AverInt,
+    givens @ _: &aver_rt::AverList<AverStr>,
+    seen @ _: aver_rt::AverList<AverStr>,
+) -> aver_rt::AverList<Place> {
+    __mutual_tco_trampoline_1(__MutualTco1::InsideNames(ns, rest, k, j, seen), &givens)
+}
+
 /// The calls of f in t, a call before the calls in its arguments, a match's subject before its arms, each with the names inner arms bind around it. A call of another definition of ds that calls back into f stands for the calls of f its body makes, read at the call's arguments, before the calls in its arguments; fuel bounds how many such bodies one call goes through.
 pub fn selfCalls(
     t @ _: &crate::proof_kernel::aver_generated::kernel::term::Term,
@@ -3123,14 +3194,14 @@ pub fn namesArms(
     }
 }
 
-/// The given at the matched place, and the other givens among the arguments that vary with it, each at the first place it appears.
+/// The given at the matched place, and the other givens among the arguments that vary with it: each given an argument is at the first place it appears, then each given read inside an argument at no place (-1), which a recursive call's own hypothesis keeps as it is and an induction may state at any value.
 pub fn varied(
-    xs @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::term::Term>,
+    mut xs @ _: aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::term::Term>,
     j @ _: aver_rt::AverInt,
-    mut givens @ _: aver_rt::AverList<AverStr>,
+    givens @ _: &aver_rt::AverList<AverStr>,
 ) -> Result<Varied, AverStr> {
     crate::proof_kernel::cancel_checkpoint();
-    match crate::proof_kernel::aver_generated::kernel::induct::nthTerm(xs, j.clone()) {
+    match crate::proof_kernel::aver_generated::kernel::induct::nthTerm(&xs, j.clone()) {
         Some(__pat0) => {
             let __t = __pat0;
             match __t.view() {
@@ -3151,14 +3222,12 @@ pub fn varied(
                             crate::proof_kernel::aver_generated::kernel::induct::Varied {
                                 v: v.clone(),
                                 general: {
-                                    let __arg5 @ _ = <aver_rt::AverList<AverStr>>::empty();
-                                    crate::proof_kernel::aver_generated::kernel::induct::generalised(
-                                        xs,
-                                        aver_rt::AverInt::from_i64(0),
-                                        j,
-                                        &v,
-                                        givens,
-                                        __arg5,
+                                    let __arg6 @ _ = {
+                                        let __arg5 @ _ = <aver_rt::AverList<AverStr>>::empty();
+                                        crate::proof_kernel::aver_generated::kernel::induct::generalised(&xs, aver_rt::AverInt::from_i64(0), j.clone(), &v, givens.clone(), __arg5)
+                                    };
+                                    crate::proof_kernel::aver_generated::kernel::induct::withInside(
+                                        __arg6, xs, j, v, givens,
                                     )
                                 },
                             },
@@ -3178,6 +3247,38 @@ pub fn varied(
             "the argument at the matched place must be a given"
         )),
     }
+}
+
+/// The places, then the givens read inside the arguments other than the one at j that no place names.
+#[inline(always)]
+pub fn withInside(
+    mut ps @ _: aver_rt::AverList<Place>,
+    mut xs @ _: aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::term::Term>,
+    j @ _: aver_rt::AverInt,
+    v @ _: AverStr,
+    givens @ _: &aver_rt::AverList<AverStr>,
+) -> aver_rt::AverList<Place> {
+    crate::proof_kernel::cancel_checkpoint();
+    aver_rt::AverList::concat(&ps.clone(), &{
+        let __arg5 @ _ = aver_rt::AverList::prepend_owned(
+            v,
+            crate::proof_kernel::aver_generated::kernel::induct::placeNamesOf(ps),
+        );
+        crate::proof_kernel::aver_generated::kernel::induct::inside(
+            xs,
+            aver_rt::AverInt::from_i64(0),
+            j,
+            givens,
+            __arg5,
+        )
+    })
+}
+
+/// The names of the places.
+#[inline(always)]
+pub fn placeNamesOf(mut ps @ _: aver_rt::AverList<Place>) -> aver_rt::AverList<AverStr> {
+    crate::proof_kernel::cancel_checkpoint();
+    aver_list_match!(ps, [] => aver_rt::AverList::empty(), [p, rest] => aver_rt::AverList::prepend_owned(p.name, crate::proof_kernel::aver_generated::kernel::induct::placeNamesOf(rest)))
 }
 
 /// Places other than j holding a given other than v not seen before.

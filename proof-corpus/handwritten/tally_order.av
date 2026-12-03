@@ -1,0 +1,47 @@
+module TallyOrder
+    intent = "Counting into a map does not depend on the order of the items: one more count commutes with another, so it carries through the rest of a tally."
+    exposes [bump, tally]
+    effects []
+
+fn bump(counts: Map<Int, Int>, item: Int) -> Map<Int, Int>
+    ? "One more count of item."
+    Map.set(counts, item, Option.withDefault(Map.get(counts, item), 0) + 1)
+
+verify bump
+    bump({}, 3) => {3 => 1}
+    bump({3 => 1}, 3) => {3 => 2}
+
+verify bump law commutes
+    given counts: Map<Int, Int> = [{}, {1 => 2}, {1 => 1, 2 => 5}]
+    given a: Int = [1, 2, 3]
+    given b: Int = [1, 2, 3]
+    bump(bump(counts, a), b) => bump(bump(counts, b), a)
+
+fn tally(items: List<Int>, counts: Map<Int, Int>) -> Map<Int, Int>
+    ? "Counts each item on top of counts."
+    match items
+        [] -> counts
+        [item, ..rest] -> tally(rest, bump(counts, item))
+
+verify tally
+    tally([], {}) => {}
+    tally([5, 4, 5], {}) => {4 => 1, 5 => 2}
+
+verify tally law bumpCarriesThrough
+    given items: List<Int> = [[], [1, 4, 4], [5, 0, 5]]
+    given counts: Map<Int, Int> = [{}, {4 => 1}]
+    given item: Int = [0, 4, 7]
+    using [bump.commutes]
+    tally(items, bump(counts, item)) => bump(tally(items, counts), item)
+
+verify tally law lastItemIsOneBump
+    given items: List<Int> = [[], [1, 4, 4], [5, 0, 5]]
+    given counts: Map<Int, Int> = [{}, {4 => 1}]
+    given item: Int = [0, 4, 7]
+    tally(List.concat(items, [item]), counts) => bump(tally(items, counts), item)
+
+verify tally law reversedCountsTheSame
+    given items: List<Int> = [[], [1, 4, 4], [5, 0, 5, 4, 5, 3]]
+    given counts: Map<Int, Int> = [{}, {4 => 1}]
+    using [tally.lastItemIsOneBump, tally.bumpCarriesThrough]
+    tally(List.reverse(items), counts) => tally(items, counts)

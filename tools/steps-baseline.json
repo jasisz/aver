@@ -1187,6 +1187,14 @@
    "sumTR.accGeneralizes"
   ]
  },
+ "proof-corpus/handwritten/tally_order.av": {
+  "steps": [
+   "bump.commutes",
+   "tally.bumpCarriesThrough",
+   "tally.lastItemIsOneBump",
+   "tally.reversedCountsTheSame"
+  ]
+ },
  "proof-corpus/tip/isaplanner-mono/prop_12.av": {
   "tactic": [
    "drop.dropMapCommute"

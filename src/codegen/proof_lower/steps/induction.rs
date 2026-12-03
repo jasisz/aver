@@ -661,6 +661,78 @@ impl Env<'_> {
         })
     }
 
+    /// The arguments of the claim's call, other than the one at `j` and a
+    /// bare given, that read a varied given at no place
+    /// ([`induct::NO_PLACE`]), each as written and as it evaluates: a call
+    /// the case stops at holds them evaluated.
+    fn inside_patterns(
+        &mut self,
+        args: &[Term],
+        j: usize,
+        general: &[(usize, String)],
+    ) -> Vec<(usize, Vec<Term>)> {
+        if !general.iter().any(|(k, _)| *k == induct::NO_PLACE) {
+            return Vec::new();
+        }
+        let mut out = Vec::new();
+        for (k, a) in args.iter().enumerate() {
+            if k == j || matches!(a.node, ResolvedExpr::Ident(_)) {
+                continue;
+            }
+            let mut forms = vec![canon(a)];
+            if let Ok(chain) = self.normalize(a, 8) {
+                let to = canon(chain.cur());
+                if !forms.contains(&to) {
+                    forms.push(to);
+                }
+            }
+            out.push((k, forms));
+        }
+        out
+    }
+
+    /// The values of the varied givens at a call of the function inducted
+    /// along: at a place, the call's argument there; at no place, what
+    /// matching the claim's argument that reads it ([`Self::inside_patterns`])
+    /// against the call's gives. `None` where an argument does not match.
+    fn values_at_call(
+        &self,
+        general: &[(usize, String)],
+        call: &[Term],
+        inside: &[(usize, Vec<Term>)],
+    ) -> Option<Vec<Term>> {
+        let free: Vec<String> = general
+            .iter()
+            .filter(|(k, _)| *k == induct::NO_PLACE)
+            .map(|(_, g)| g.clone())
+            .collect();
+        let mut found: Vec<(String, Term)> = Vec::new();
+        for (k, forms) in inside {
+            let at = canon(call.get(*k)?);
+            let mut m = None;
+            for form in forms {
+                let mut out = found.clone();
+                if super::rewrite::matches(form, &at, &free, &mut out) {
+                    m = Some(out);
+                    break;
+                }
+            }
+            found = m?;
+        }
+        Some(
+            general
+                .iter()
+                .map(|(k, g)| match *k {
+                    induct::NO_PLACE => found
+                        .iter()
+                        .find(|(n, _)| n == g)
+                        .map_or_else(|| term::var(g), |(_, x)| canon(x)),
+                    _ => canon(&call[*k]),
+                })
+                .collect(),
+        )
+    }
+
     /// Induction along `f` (see [`Self::prove_by_induction`]).
     fn induction_along(
         &mut self,
@@ -928,6 +1000,10 @@ impl Env<'_> {
                 // varied givens, the claim there is a hypothesis too: the
                 // induction holds it for every value of them.
                 let mut more: Vec<(usize, IhAt)> = Vec::new();
+                // The claim's arguments that read a given at no place, each
+                // also as it evaluates, to read those givens' values at a
+                // call off.
+                let inside = self.inside_patterns(&args, j, &general);
                 let mut stated: Vec<(String, Eqn)> = Vec::new();
                 let mut rounds = 0;
                 // While the claim at other values of the varied givens may
@@ -977,7 +1053,9 @@ impl Env<'_> {
                         else {
                             continue;
                         };
-                        let at: Vec<Term> = general.iter().map(|(p, _)| canon(&call[*p])).collect();
+                        let Some(at) = self.values_at_call(&general, &call, &inside) else {
+                            continue;
+                        };
                         let own: Vec<Term> =
                             case.at[k][1..].iter().map(|(_, t)| canon(t)).collect();
                         if at == own || more.iter().any(|(m, ih)| *m == k && ih.at == at) {
