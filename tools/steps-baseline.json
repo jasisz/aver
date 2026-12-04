@@ -795,7 +795,7 @@
   ]
  },
  "proof-corpus/decomposed/isaplanner/prop_19.av": {
-  "tactic": [
+  "steps": [
    "drop.lenDropSubGen",
    "len.lenDropSub"
   ]
@@ -1123,7 +1123,8 @@
  "proof-corpus/decomposed/prod/prop_39.av": {
   "steps": [
    "barbar.barbarTrueRight",
-   "elem.elemConcatSingleton"
+   "elem.elemConcatSingleton",
+   "elem.elemDrop"
   ]
  },
  "proof-corpus/decomposed/prod/prop_42.av": {
@@ -1311,6 +1312,11 @@
  "proof-corpus/tip/isaplanner/prop_18.av": {
   "steps": [
    "lt.ltSuccAdd"
+  ]
+ },
+ "proof-corpus/tip/isaplanner/prop_19.av": {
+  "steps": [
+   "len.lenDropSub"
   ]
  },
  "proof-corpus/tip/isaplanner/prop_21.av": {
@@ -1665,6 +1671,11 @@
  "proof-corpus/tip/prod/prop_38.av": {
   "tactic": [
    "elem.elemAppend"
+  ]
+ },
+ "proof-corpus/tip/prod/prop_39.av": {
+  "steps": [
+   "elem.elemDrop"
   ]
  },
  "proof-corpus/tip/prod/prop_40.av": {

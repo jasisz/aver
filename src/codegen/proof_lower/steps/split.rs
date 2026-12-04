@@ -903,8 +903,41 @@ impl Env<'_> {
     ) -> Option<Proof> {
         let v = stopped
             .iter()
-            .find_map(|t| list_var_under_match(t, &self.split_binders, &self.varied_lists))?;
+            .find_map(|t| list_var_under_match(t, &self.split_binders, &self.varied_lists))
+            .or_else(|| stopped.iter().find_map(|t| self.varied_list_under_call(t)))?;
         self.split_list_var(&v, lhs, rhs, depth, true)
+    }
+
+    /// A call of a definition whose `match` reads, at the call's arguments,
+    /// a list variable an induction in progress varies
+    /// ([`Env::varied_lists`]): the call opens once that variable is `[]`
+    /// or a cell, which a recursive definition does not do at a variable.
+    fn varied_list_under_call(&mut self, t: &Term) -> Option<Term> {
+        if let ResolvedExpr::Call(ResolvedCallee::Fn(id), args) = &t.node
+            && let Some(def) = self.def(*id)
+            && let ResolvedExpr::Match { subject, arms } = &def.body.node
+            && arms.iter().any(|a| {
+                matches!(
+                    a.pattern,
+                    ResolvedPattern::EmptyList | ResolvedPattern::Cons(..)
+                )
+            })
+            && let Ok(outer) = def.outer(args)
+            && let Ok(on) = term::subst(subject, &outer)
+            && let ResolvedExpr::Ident(n) = &canon(&on).node
+            && self.varied_lists.contains(n)
+            && !self.split_binders.contains(n)
+        {
+            let v = term::var(n);
+            v.set_ty(subject.ty()?.clone());
+            return Some(v);
+        }
+        for c in term::children(t) {
+            if let Some(v) = self.varied_list_under_call(c) {
+                return Some(v);
+            }
+        }
+        None
     }
 
     /// Where a hypothesis states whether a list variable `v` is empty

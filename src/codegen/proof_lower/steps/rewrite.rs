@@ -839,6 +839,23 @@ pub(crate) fn loops(law: &LawRef) -> Option<String> {
     })
 }
 
+/// Whether `law` only reorders its givens: its right side is its left
+/// side with the givens renamed among themselves (`f(a, b) => f(b, a)`).
+/// Such a law loops as a rewrite rule, but taken only where its result
+/// comes first in a fixed order of terms ([`Env::rewrite_with_cited`]) it
+/// brings every reordering of one term to the same one.
+pub(crate) fn permutes(law: &LawRef) -> bool {
+    let mut found = Vec::new();
+    law.when().is_none()
+        && matches(&law.lhs, &law.rhs, &law.givens, &mut found)
+        && found
+            .iter()
+            .all(|(_, v)| matches!(&v.node, ResolvedExpr::Ident(n) if law.givens.contains(n)))
+        && found
+            .iter()
+            .any(|(n, v)| !matches!(&v.node, ResolvedExpr::Ident(m) if m == n))
+}
+
 /// The number of nodes of `t`.
 fn size(t: &Term) -> usize {
     1 + term::children(t).into_iter().map(size).sum::<usize>()
