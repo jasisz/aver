@@ -4037,6 +4037,86 @@ fn lean_closes_a_split_on_the_arms_of_a_match() {
     let _ = fs::remove_dir_all(out);
 }
 
+const REORDERING_LAWS: [&str; 3] = ["both.swap", "unify.isSymmetric", "wrap.swap"];
+
+/// A cited law that only swaps its givens rewrites a call where the result
+/// comes first in a fixed order, so both sides reach one reordering; a
+/// `match` stopped before a text literal arm splits on whether its subject
+/// is that literal; and in an induction, a list the induction varies is
+/// split where a recursive call waits on it. The kernel refuses the
+/// symmetric law instantiated the other way round and a literal split on
+/// a literal no arm reads.
+#[test]
+fn both_kernels_reorder_by_a_symmetric_law_and_refuse_mutations() {
+    let out = scratch("reorderings");
+    let files: std::collections::BTreeMap<String, PathBuf> =
+        export_steps("reorderings.av", &out).into_iter().collect();
+    assert_eq!(files.keys().cloned().collect::<Vec<_>>(), REORDERING_LAWS);
+    let read = |law: &str| fs::read_to_string(&files[law]).unwrap();
+    for law in files.keys() {
+        assert_eq!(aver::proof_kernel::verdict(&read(law)), Ok(law.clone()));
+    }
+    let paths: Vec<PathBuf> = files.values().cloned().collect();
+    let result = replay(&paths);
+    assert!(result.status.success(), "{}", format_output(&result));
+
+    let wrap = read("wrap.swap");
+    let swapped = "(law unify.isSymmetric ((a (v f)) (b (v c)))";
+    let literal = "(cases (op == (v c) (s \"?\"))";
+    assert!(wrap.contains(swapped), "{wrap}");
+    assert!(wrap.contains(literal), "{wrap}");
+    let mutants = [
+        // The symmetric law at the other order of its givens.
+        wrap.replacen(swapped, "(law unify.isSymmetric ((a (v c)) (b (v f)))", 1),
+        // The split on a literal the arm does not read.
+        wrap.replacen(literal, "(cases (op == (v c) (s \"r\"))", 1),
+    ];
+    for (i, mutant) in mutants.iter().enumerate() {
+        assert_ne!(*mutant, wrap, "mutant {i} changed nothing");
+        let verdict = aver::proof_kernel::verdict(mutant);
+        assert!(verdict.is_err(), "mutant {i}: {verdict:?}\n{mutant}");
+        let path = out.join(format!("mutant{i}.steps"));
+        fs::write(&path, mutant).unwrap();
+        let result = replay(std::slice::from_ref(&path));
+        assert!(!result.status.success(), "{}", format_output(&result));
+    }
+    let _ = fs::remove_dir_all(out);
+}
+
+#[test]
+fn lean_closes_reorderings_by_a_symmetric_law() {
+    if !lean_required::lake_available() {
+        eprintln!("skipping the Lean half: `lake` is not available");
+        return;
+    }
+    let out = scratch("reorderings-lean");
+    let result = aver_in(
+        &repo_root().join(FIXTURES),
+        &[
+            "proof",
+            "reorderings.av",
+            "-o",
+            out.to_str().unwrap(),
+            "--check-json",
+            "--sorry-budget",
+            "0",
+        ],
+    );
+    assert!(result.status.success(), "{}", format_output(&result));
+    let summary: serde_json::Value = serde_json::from_str(
+        String::from_utf8_lossy(&result.stdout)
+            .lines()
+            .rev()
+            .find(|l| l.starts_with('{'))
+            .unwrap(),
+    )
+    .unwrap();
+    for law in REORDERING_LAWS {
+        assert_eq!(summary["closed_by"][law], "steps", "{law}: {summary}");
+    }
+    let _ = fs::remove_dir_all(out);
+}
+
 const COMPARISON_CALLS_LAWS: [&str; 2] = ["inBand.sumOfTwo", "widthFits.always"];
 
 /// The calls inside an Int comparison in scope open: `maxInt(8, 8)` is

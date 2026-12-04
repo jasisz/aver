@@ -1,0 +1,75 @@
+module Reorderings
+    intent =
+        "Steps that reorder a symmetric call to meet the other side, split on a text literal arm,"
+        "and split a list an induction varies where a recursive call waits on it."
+    exposes [unify, wrap, both]
+
+fn unify(a: String, b: String) -> Option<String>
+    ? "One mark matching both, '?' matching anything."
+    match a == b
+        true -> Option.Some(a)
+        false -> unifyApart(a, b)
+
+fn unifyApart(a: String, b: String) -> Option<String>
+    ? "Two different marks unify only when one is '?'."
+    match a
+        "?" -> Option.Some(b)
+        _ -> unifyKnown(a, b)
+
+verify unifyApart
+    unifyApart("?", "r") => Option.Some("r")
+
+fn unifyKnown(a: String, b: String) -> Option<String>
+    ? "A known mark unifies with a different one only when that one is '?'."
+    match b
+        "?" -> Option.Some(a)
+        _ -> Option.None
+
+verify unifyKnown
+    unifyKnown("r", "?") => Option.Some("r")
+
+verify unify
+    unify("?", "r") => Option.Some("r")
+
+verify unify law isSymmetric
+    given a: String = ["?", "r", "g"]
+    given b: String = ["?", "r", "g"]
+    unify(a, b) => unify(b, a)
+
+fn wrap(f: String, c: String, d: List<String>) -> Option<List<String>>
+    ? "The unified mark pushed onto a list."
+    match unify(f, c)
+        Option.None -> Option.None
+        Option.Some(z) -> Option.Some(List.prepend(z, d))
+
+verify wrap
+    wrap("?", "r", []) => Option.Some(["r"])
+
+verify wrap law swap
+    given f: String = ["?", "r"]
+    given c: String = ["?", "g"]
+    given d: List<String> = [[], ["v"]]
+    using [unify.isSymmetric]
+    wrap(f, c, d) => wrap(c, f, d)
+
+fn both(a: List<String>, b: List<String>, done: List<String>) -> Option<List<String>>
+    ? "Two rows unified mark by mark."
+    match a
+        [] -> Option.Some(List.reverse(done))
+        [x, ..xs] -> match b
+            [] -> Option.Some(List.concat(List.reverse(done), a))
+            [y, ..ys] -> match unify(x, y)
+                Option.None -> Option.None
+                Option.Some(z) -> both(xs, ys, List.prepend(z, done))
+
+verify both
+    both(["?"], ["r"], []) => Option.Some(["r"])
+
+verify both law swap
+    given a: List<String> = [[], ["?"], ["r", "?"]]
+    given b: List<String> = [[], ["g"], ["?", "g"]]
+    given done: List<String> = [[], ["v"]]
+    when List.len(a) == List.len(b)
+    induction a
+    using [unify.isSymmetric]
+    both(a, b, done) => both(b, a, done)
