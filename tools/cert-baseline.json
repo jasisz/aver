@@ -1376,7 +1376,8 @@
   "certified": {},
   "laws": [
    "barbar.barbarTrueRight",
-   "elem.elemConcatSingleton"
+   "elem.elemConcatSingleton",
+   "elem.elemDrop"
   ]
  },
  "proof-corpus/decomposed/prod/prop_42.av": {

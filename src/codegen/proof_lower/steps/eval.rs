@@ -1532,18 +1532,23 @@ impl Env<'_> {
         let reads_bool = arms
             .iter()
             .any(|a| matches!(a.pattern, ResolvedPattern::Literal(Literal::Bool(_))));
-        // A text or Int literal arm the value is not yet known to match or
-        // miss, the first one: the split is on whether the value is that
-        // literal. Where it is, the value is the literal and the arm is
-        // taken; where it is not, the arm is passed over (see
-        // [`ruled_out`]).
+        // A text literal arm the value is not yet known to match or miss,
+        // the first one: the split is on whether the value is that literal.
+        // Where it is, the value is the literal and the arm is taken; where
+        // it is not, the arm is passed over (see [`ruled_out`]). Int arms
+        // have their own split, by the orders around each literal; a value
+        // a call computes is split by that call's own arms instead.
+        let mut root = value;
+        while let ResolvedExpr::Attr(o, _) = &root.node {
+            root = o;
+        }
         if !reads_bool
             && found.is_none()
-            && !matches!(value.node, ResolvedExpr::Literal(_))
-            && (is_text(value) || is_int(value))
+            && matches!(root.node, ResolvedExpr::Ident(_))
+            && is_text(value)
         {
             return arms.iter().find_map(|a| match &a.pattern {
-                ResolvedPattern::Literal(l @ (Literal::Str(_) | Literal::Int(_)))
+                ResolvedPattern::Literal(l @ Literal::Str(_))
                     if !ruled_out(&a.pattern, value, &self.hyps) =>
                 {
                     let k = crate::ast::Spanned::bare(ResolvedExpr::Literal(l.clone()));
@@ -4174,8 +4179,14 @@ impl Env<'_> {
         }
         // A cited law that only reorders its givens, where the reordered
         // term comes first in a fixed order of terms: both sides of a claim
-        // then reach the one reordering that comes first.
-        if found.is_empty() {
+        // then reach the one reordering that comes first. Only at a call
+        // whose definition is a `match`, which may stop where its subject
+        // is not known; a call whose body opens whatever its arguments
+        // needs no reordering.
+        let opens_by_match = matches!(&cur.node,
+            ResolvedExpr::Call(ResolvedCallee::Fn(id), _)
+                if self.def(*id).is_some_and(|d| matches!(d.body.node, ResolvedExpr::Match { .. })));
+        if found.is_empty() && opens_by_match {
             let names = self.inputs.symbol_table;
             let key = |t: &Term| crate::ir::proof_steps::show::term(t, names);
             for law in self.cited_all.clone() {
