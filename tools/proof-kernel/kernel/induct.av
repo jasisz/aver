@@ -213,7 +213,7 @@ verify recursion
     recursion(Def(name = "f", params = [Kernel.Term.typed("x", Ty.TyAny)], ret = Ty.TyAny, lets = [], body = Term.TMatch(Term.TVar("x"), [Arm(pattern = Pat.PCons("h", "t"), body = Term.TCall("f", [Term.TVar("x")]))])), []) => Result.Err("f recurses on something that is not a part of the value it matches")
     recursion(Def(name = "f", params = [Kernel.Term.typed("x", Ty.TyAny)], ret = Ty.TyAny, lets = [], body = Term.TCall("f", [Term.TVar("x")])), []) => Result.Err("f recurses outside a match on a parameter")
     recursion(Def(name = "f", params = [Kernel.Term.typed("n", Ty.TyAny)], ret = Ty.TyAny, lets = [], body = Term.TMatch(Term.TOp("<=", Term.TVar("n"), Term.TInt(0)), [Arm(pattern = Pat.PLit(Term.TBool(true)), body = Term.TInt(1)), Arm(pattern = Pat.PLit(Term.TBool(false)), body = Term.TCall("f", [Term.TOp("-", Term.TVar("n"), Term.TInt(1))]))])), []) => Result.Ok(Option.Some(Recursion(at = 0, guard = Option.Some(Term.TOp("<=", Term.TVar("n"), Term.TInt(0))), arms = [ArmCalls(arm = Arm(pattern = Pat.PLit(Term.TBool(true)), body = Term.TInt(1)), calls = []), ArmCalls(arm = Arm(pattern = Pat.PLit(Term.TBool(false)), body = Term.TCall("f", [Term.TOp("-", Term.TVar("n"), Term.TInt(1))])), calls = [Call(args = [Term.TOp("-", Term.TVar("n"), Term.TInt(1))], inner = [])])])))
-    recursion(Def(name = "f", params = [Kernel.Term.typed("n", Ty.TyAny)], ret = Ty.TyAny, lets = [], body = Term.TMatch(Term.TOp("<=", Term.TVar("n"), Term.TInt(1)), [Arm(pattern = Pat.PLit(Term.TBool(true)), body = Term.TInt(1)), Arm(pattern = Pat.PLit(Term.TBool(false)), body = Term.TCall("f", [Term.TOp("-", Term.TVar("n"), Term.TInt(1))]))])), []) => Result.Err("f recurses outside a match on a parameter")
+    recursion(Def(name = "f", params = [Kernel.Term.typed("n", Ty.TyAny)], ret = Ty.TyAny, lets = [], body = Term.TMatch(Term.TOp("<=", Term.TVar("n"), Term.TInt(1)), [Arm(pattern = Pat.PLit(Term.TBool(true)), body = Term.TInt(1)), Arm(pattern = Pat.PLit(Term.TBool(false)), body = Term.TCall("f", [Term.TOp("-", Term.TVar("n"), Term.TInt(1))]))])), []) => Result.Ok(Option.Some(Recursion(at = 0, guard = Option.Some(Term.TOp("<=", Term.TVar("n"), Term.TInt(1))), arms = [ArmCalls(arm = Arm(pattern = Pat.PLit(Term.TBool(true)), body = Term.TInt(1)), calls = []), ArmCalls(arm = Arm(pattern = Pat.PLit(Term.TBool(false)), body = Term.TCall("f", [Term.TOp("-", Term.TVar("n"), Term.TInt(1))])), calls = [Call(args = [Term.TOp("-", Term.TVar("n"), Term.TInt(1))], inner = [])])])))
     recursion(Def(name = "f", params = [], ret = Ty.TyAny, lets = [Kernel.Term.bind("y", Term.TInt(1))], body = Term.TCall("f", [])), []) => Result.Err("f recurses from a local binding")
     recursion(listAny(), [listAny(), orOn(Term.TCall("any", [Term.TVar("rest")]))]) => Result.Ok(Option.Some(Recursion(at = 0, guard = Option.None, arms = [ArmCalls(arm = Arm(pattern = Pat.PNil, body = Term.TBool(false)), calls = []), ArmCalls(arm = Arm(pattern = Pat.PCons("h", "t"), body = Term.TCall("orOn", [Term.TVar("h"), Term.TVar("t")])), calls = [Call(args = [Term.TVar("t")], inner = [])])])))
     recursion(listAny(), [listAny(), orOn(Term.TCall("any", [Term.TList([Term.TVar("first")])]))]) => Result.Err("any recurses on something that is not a part of the value it matches")
@@ -229,10 +229,10 @@ verify recursion
     recursion(walks(), [walks(), skipping([Kernel.Term.bind("r", Term.TCall("walk", [Term.TVar("rest")]))], Term.TInt(0))]) => Result.Err("walk recurses from a local binding of skip")
 
 fn recursive(d: Def, ds: List<Def>) -> Result<Recursion, String>
-    ? "The gate for a definition that does call itself: no local bindings, and a body that matches a parameter, compares one with zero, or matches something else first and a parameter in the one arm that recurses (guarded)."
+    ? "The gate for a definition that does call itself: no local bindings, and a body that matches a parameter, compares one with a literal (countsDown), or matches something else first and a parameter in the one arm that recurses (guarded)."
     match (d.lets, d.body)
         ([], Term.TMatch(Term.TVar(p), arms)) -> onParts(d, ds, indexOf(Kernel.Proof.givenNames(d.params), p, 0), arms)
-        ([], Term.TMatch(Term.TOp(op, Term.TVar(p), Term.TInt(0)), arms)) -> towardZero(d, ds, Term.TOp(op, Term.TVar(p), Term.TInt(0)), p, indexOf(Kernel.Proof.givenNames(d.params), p, 0), arms)
+        ([], Term.TMatch(Term.TOp(op, Term.TVar(p), Term.TInt(c)), arms)) -> countsDown(d, ds, Term.TOp(op, Term.TVar(p), Term.TInt(c)), p, c, arms)
         ([], Term.TMatch(s, arms)) -> guarded(d, ds, s, arms)
         ([], _) -> Result.Err("{d.name} recurses outside a match on a parameter")
         _ -> Result.Err("{d.name} recurses from a local binding")
@@ -295,8 +295,21 @@ fn armCalls(arms: List<Arm>, d: Def, ds: List<Def>) -> Result<List<ArmCalls>, St
 verify armCalls
     armCalls([Arm(pattern = Pat.PWild, body = Term.TCall("f", []))], Def(name = "f", params = [], ret = Ty.TyAny, lets = [], body = Term.TUnit), []) => Result.Ok([ArmCalls(arm = Arm(pattern = Pat.PWild, body = Term.TCall("f", [])), calls = [Call(args = [], inner = [])])])
 
+fn countsDown(d: Def, ds: List<Def>, guard: Term, p: String, c: Int, arms: List<Arm>) -> Result<Recursion, String>
+    ? "A match comparing parameter p with a literal c: a count toward zero (towardZero). Where it is not one and c is not 0, the comparison is read as any other subject of a match (guarded)."
+    match towardZero(d, ds, guard, p, indexOf(Kernel.Proof.givenNames(d.params), p, 0), arms)
+        Result.Ok(r) -> Result.Ok(r)
+        Result.Err(why) -> match c == 0
+            true -> Result.Err(why)
+            false -> guarded(d, ds, guard, arms)
+
+verify countsDown
+    countsDown(Def(name = "f", params = [Kernel.Term.typed("n", Ty.TyAny)], ret = Ty.TyAny, lets = [], body = Term.TUnit), [], Term.TOp("<", Term.TVar("n"), Term.TInt(8)), "n", 8, [Arm(pattern = Pat.PLit(Term.TBool(true)), body = Term.TInt(0)), Arm(pattern = Pat.PLit(Term.TBool(false)), body = Term.TCall("f", [Term.TBi("__int_div_euclid", [Term.TVar("n"), Term.TInt(8)])]))]) => Result.Ok(Recursion(at = 0, guard = Option.Some(Term.TOp("<", Term.TVar("n"), Term.TInt(8))), arms = [ArmCalls(arm = Arm(pattern = Pat.PLit(Term.TBool(true)), body = Term.TInt(0)), calls = []), ArmCalls(arm = Arm(pattern = Pat.PLit(Term.TBool(false)), body = Term.TCall("f", [Term.TBi("__int_div_euclid", [Term.TVar("n"), Term.TInt(8)])])), calls = [Call(args = [Term.TBi("__int_div_euclid", [Term.TVar("n"), Term.TInt(8)])], inner = [])])]))
+    countsDown(Def(name = "f", params = [Kernel.Term.typed("n", Ty.TyAny)], ret = Ty.TyAny, lets = [], body = Term.TUnit), [], Term.TOp("<", Term.TVar("n"), Term.TInt(0)), "n", 0, [Arm(pattern = Pat.PLit(Term.TBool(true)), body = Term.TInt(0)), Arm(pattern = Pat.PLit(Term.TBool(false)), body = Term.TCall("f", [Term.TOp("-", Term.TVar("n"), Term.TInt(1))]))]) => Result.Err("f does not count n down to zero")
+    countsDown(Def(name = "f", params = [Kernel.Term.typed("n", Ty.TyAny)], ret = Ty.TyAny, lets = [], body = Term.TUnit), [], Term.TOp("<", Term.TVar("n"), Term.TInt(0 - 3)), "n", 0 - 3, [Arm(pattern = Pat.PLit(Term.TBool(true)), body = Term.TInt(0)), Arm(pattern = Pat.PLit(Term.TBool(false)), body = Term.TCall("f", [Term.TOp("-", Term.TVar("n"), Term.TInt(1))]))]) => Result.Err("f recurses outside a match on a parameter")
+
 fn towardZero(d: Def, ds: List<Def>, guard: Term, p: String, j: Int, arms: List<Arm>) -> Result<Recursion, String>
-    ? "match p <= 0 or match p > 0, one arm per truth value: the arm where the comparison says p is at most 0 makes no recursive call, and every call in the other passes p - 1 or p / k at p's place, for a literal k of at least 2, p not rebound around it. Where p > 0 both are at least 0 and below p, so the recursion stops for every Int."
+    ? "match p against a literal, one arm per truth value: the arm where the comparison says p is at most m (stopsAt), for an m of at least 0, makes no recursive call, and every call in the other passes p - 1 or p / k at p's place, for a literal k of at least 2, p not rebound around it. Where p > m both are at least 0 and below p, so the recursion stops for every Int."
     match (j < 0, stopsAt(guard), arms)
         (true, _, _) -> Result.Err("{d.name} recurses on a match whose subject is not a parameter")
         (false, Option.Some(stop), [a, b]) -> match Bool.and(oneEach(a.pattern, b.pattern), Bool.and(armDescends(a, stop, d, ds, p, j)?, armDescends(b, stop, d, ds, p, j)?))
@@ -313,16 +326,34 @@ verify towardZero
     towardZero(Def(name = "f", params = [Kernel.Term.typed("n", Ty.TyAny)], ret = Ty.TyAny, lets = [], body = Term.TUnit), [], Term.TOp("<=", Term.TVar("n"), Term.TInt(0)), "n", 0 - 1, []) => Result.Err("f recurses on a match whose subject is not a parameter")
 
 fn stopsAt(guard: Term) -> Option<Bool>
-    ? "The value of the comparison where p is at most 0: true for p <= 0, false for p > 0; none for any other comparison."
+    ? "The value of the comparison where p is at most m, for the literal m it compares p with (p <= m, p > m) or one below it (p < m + 1, p >= m + 1): true for <= and <, false for > and >=; none for any other comparison, or where m is below 0, since only where p is at least 1 are p - 1 and p / k both at least 0 and below p."
     match guard
-        Term.TOp("<=", _, _) -> Option.Some(true)
-        Term.TOp(">", _, _) -> Option.Some(false)
+        Term.TOp("<=", _, Term.TInt(c)) -> fromFloor(c, true)
+        Term.TOp(">", _, Term.TInt(c)) -> fromFloor(c, false)
+        Term.TOp("<", _, Term.TInt(c)) -> fromFloor(c - 1, true)
+        Term.TOp(">=", _, Term.TInt(c)) -> fromFloor(c - 1, false)
         _ -> Option.None
 
 verify stopsAt
     stopsAt(Term.TOp("<=", Term.TVar("n"), Term.TInt(0))) => Option.Some(true)
     stopsAt(Term.TOp(">", Term.TVar("n"), Term.TInt(0))) => Option.Some(false)
     stopsAt(Term.TOp("<", Term.TVar("n"), Term.TInt(0))) => Option.None
+    stopsAt(Term.TOp("<", Term.TVar("n"), Term.TInt(8))) => Option.Some(true)
+    stopsAt(Term.TOp(">=", Term.TVar("n"), Term.TInt(1))) => Option.Some(false)
+    stopsAt(Term.TOp(">=", Term.TVar("n"), Term.TInt(0))) => Option.None
+    stopsAt(Term.TOp("<=", Term.TVar("n"), Term.TInt(0 - 1))) => Option.None
+    stopsAt(Term.TOp("==", Term.TVar("n"), Term.TInt(0))) => Option.None
+
+fn fromFloor(m: Int, stop: Bool) -> Option<Bool>
+    ? "stop, where the arm that recurses has p above m and m is at least 0."
+    match m >= 0
+        true -> Option.Some(stop)
+        false -> Option.None
+
+verify fromFloor
+    fromFloor(0, true) => Option.Some(true)
+    fromFloor(7, false) => Option.Some(false)
+    fromFloor(0 - 1, true) => Option.None
 
 fn oneEach(a: Pat, b: Pat) -> Bool
     ? "One arm true, the other false."

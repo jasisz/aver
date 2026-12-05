@@ -6802,3 +6802,26 @@ fn lazy_refuses_constructors_builtins_and_function_values() {
         "`f` is a function passed in as a value",
     );
 }
+
+/// A wrong `given` sample is checked once per expanded case: each mistake
+/// is reported once, not once per case.
+#[test]
+fn a_wrong_law_given_reports_each_mistake_once() {
+    let errs = errors(
+        "fn add(a: Int, b: Int) -> Int\n\
+         \x20   a + b\n\
+         \n\
+         verify add law commutes\n\
+         \x20   given a: Int = [Result.Ok(\"1\"), 2, 3]\n\
+         \x20   given b: Int = 0..9\n\
+         \x20   add(a, b) => add(b, a)\n",
+    );
+    let mut seen = std::collections::HashSet::new();
+    for e in &errs {
+        assert!(seen.insert(e), "reported twice: {e}\nall: {errs:?}");
+    }
+    assert!(
+        errs.iter().any(|e| e.contains("Verify law given 'a: Int'")),
+        "{errs:?}"
+    );
+}

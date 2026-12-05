@@ -5,12 +5,12 @@
 //! parameter and every recursive call passes, at that parameter's place, a
 //! name the enclosing arm's pattern binds, or `List.drop` of one: a value
 //! smaller than the one matched, so the recursion stops. Or it counts an
-//! Int parameter `p` toward zero: a `match` on `p <= 0` or `p > 0`, the
-//! arm where `p` is at
-//! most 0 without a recursive call, and every call in the other passing
-//! `p - 1` or `p / k` (a literal `k` of at least 2) in `p`'s place, which
-//! for `p > 0` is at least 0 and below `p`; it stops for every Int, a
-//! negative one included. The match on a parameter may also stand in
+//! Int parameter `p` toward zero: a `match` comparing `p` with a literal,
+//! `p <= m` or `p > m` (or `p < m + 1`, `p >= m + 1`) for an `m` of at
+//! least 0, the arm where `p` is at most `m` without a recursive call, and
+//! every call in the other passing `p - 1` or `p / k` (a literal `k` of at
+//! least 2) in `p`'s place, which for `p > m` is at least 0 and below `p`;
+//! it stops for every Int, a negative one included. The match on a parameter may also stand in
 //! the one arm with recursive calls of a match on something else, an arm
 //! that binds no name (`match hasParam(l)` then `true -> match l`); its
 //! arms are then the recursion's ([`recursion_arms`]), and the recursion
@@ -442,7 +442,8 @@ pub struct Recursion {
 }
 
 /// The comparison a definition that counts an Int toward zero matches on:
-/// `p <= 0` (it stops where it is `true`) or `p > 0` (where it is `false`).
+/// `p <= m` or `p < m + 1` (it stops where it is `true`), or `p > m` or
+/// `p >= m + 1` (where it is `false`), for a literal `m` of at least 0.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Guard {
     /// The comparison, over the definition's parameters.
@@ -464,16 +465,12 @@ pub enum Descent {
 /// passes ([`Recursion`]); why not otherwise. The gate: no local
 /// bindings, and a body that is a `match` either on a parameter, every
 /// recursive call passing at its place a name the arm's pattern binds and
-/// no inner arm rebinds, or on `p <= 0` / `p > 0` for a parameter `p`, one
-/// arm per truth value, the arm where `p` is at most 0 without a recursive
-/// call and every call in the other descending ([`descent`]) at `p`'s
-/// place, `p` not rebound around it; or on something else, with the match
+/// no inner arm rebinds, or on a comparison of a parameter `p` with a
+/// literal that counts it toward zero ([`toward_zero`]); or on something else, with the match
 /// on a parameter in its one arm that recurses ([`guarded`]). The recursive calls are those
 /// [`self_calls`] lists, a recursion through other definitions of `ds`
 /// included.
 pub fn recursion(def: &Def, ds: &[Def]) -> Result<Option<Recursion>, String> {
-    use crate::ast::{BinOp, Literal};
-    use crate::ir::hir::ResolvedPattern;
     let f = def.fn_id;
     let mut in_lets = 0;
     for (_, v) in &def.lets {
@@ -491,23 +488,73 @@ pub fn recursion(def: &Def, ds: &[Def]) -> Result<Option<Recursion>, String> {
         return refuse("outside a match on a parameter");
     };
     let place = |p: &str| def.params.iter().position(|n| n == p);
-    if let ResolvedExpr::BinOp(op, p, zero) = &subject.node
+    if let ResolvedExpr::BinOp(op, p, c) = &subject.node
         && let ResolvedExpr::Ident(p) = &p.node
-        && term::int_value(zero) == Some(0.into())
+        && let Some(c) = term::int_value(c)
     {
-        let Some(j) = place(p) else {
-            return refuse("on a match whose subject is not a parameter");
+        let counted = match place(p) {
+            Some(j) => toward_zero(def, ds, f, *op, p, &c, j, arms).map(|stop| (j, stop)),
+            None => Err(format!(
+                "{} recurses on a match whose subject is not a parameter",
+                def.name
+            )),
         };
-        let stop = match op {
-            BinOp::Lte => true,
-            BinOp::Gt => false,
+        return match counted {
+            Ok((j, guard)) => Ok(Some(Recursion {
+                at: j,
+                guard: Some(Guard {
+                    subject: (**subject).clone(),
+                    stop: guard,
+                }),
+            })),
+            // Not a count: the comparison is read as any other subject.
+            Err(_) if c != 0.into() => guarded(def, ds, subject, arms).map(Some),
+            Err(why) => Err(why),
+        };
+    }
+    let ResolvedExpr::Ident(p) = &subject.node else {
+        return guarded(def, ds, subject, arms).map(Some);
+    };
+    on_parts(def, ds, p, arms).map(Some)
+}
+
+/// The arm value where `p` is at most `m` when `def`'s match compares
+/// parameter `p` (at place `j`) with literal `c` by `op` and counts it down
+/// (the kernel's `towardZero`): `p <= m` or `p > m`, or `p < m + 1` or
+/// `p >= m + 1`, for an `m` of at least 0, one arm per truth value, the
+/// arm where `p` is at most `m` without a recursive call and every call in
+/// the other descending ([`descent`]) at `p`'s place, `p` not rebound
+/// around it. Where `p > m`, `p` is at least 1, so `p - 1` and `p / k` are
+/// at least 0 and below it.
+#[allow(clippy::too_many_arguments)]
+fn toward_zero(
+    def: &Def,
+    ds: &[Def],
+    f: FnId,
+    op: crate::ast::BinOp,
+    p: &String,
+    c: &num_bigint::BigInt,
+    j: usize,
+    arms: &[ResolvedMatchArm],
+) -> Result<bool, String> {
+    use crate::ast::{BinOp, Literal};
+    use crate::ir::hir::ResolvedPattern;
+    {
+        let (stop, floor) = match op {
+            BinOp::Lte => (true, c.clone()),
+            BinOp::Gt => (false, c.clone()),
+            BinOp::Lt => (true, c - 1),
+            BinOp::Gte => (false, c - 1),
             _ => return Err(format!("{} does not count {p} down to zero", def.name)),
         };
+        if floor < 0.into() {
+            return Err(format!("{} does not count {p} down to zero", def.name));
+        }
         let value = |arm: &ResolvedMatchArm| match arm.pattern {
             ResolvedPattern::Literal(Literal::Bool(b)) => Some(b),
             _ => None,
         };
-        let mut counts = matches!(arms.as_slice(),
+        let mut counts = matches!(arms,
             [a, b] if value(a).is_some() && value(b).is_some() && value(a) != value(b));
         for arm in arms {
             let calls = self_calls(&arm.body, f, ds)?;
@@ -524,18 +571,8 @@ pub fn recursion(def: &Def, ds: &[Def]) -> Result<Option<Recursion>, String> {
         if !counts {
             return Err(format!("{} does not count {p} down to zero", def.name));
         }
-        return Ok(Some(Recursion {
-            at: j,
-            guard: Some(Guard {
-                subject: (**subject).clone(),
-                stop,
-            }),
-        }));
+        Ok(stop)
     }
-    let ResolvedExpr::Ident(p) = &subject.node else {
-        return guarded(def, ds, subject, arms).map(Some);
-    };
-    on_parts(def, ds, p, arms).map(Some)
 }
 
 /// The gate for a match on a parameter `p`: every recursive call passes,
@@ -615,11 +652,8 @@ pub fn guarded_recursion(def: &Def, ds: &[Def]) -> bool {
     let ResolvedExpr::Match { subject, .. } = &def.body.node else {
         return false;
     };
-    let counts = matches!(&subject.node, ResolvedExpr::BinOp(_, p, zero)
-        if matches!(p.node, ResolvedExpr::Ident(_)) && term::int_value(zero) == Some(0.into()));
-    !counts
-        && !matches!(subject.node, ResolvedExpr::Ident(_))
-        && matches!(recursion(def, ds), Ok(Some(_)))
+    !matches!(subject.node, ResolvedExpr::Ident(_))
+        && matches!(recursion(def, ds), Ok(Some(r)) if r.guard.is_none())
 }
 
 /// The arms of the match an induction along `def` follows, one case each:
@@ -630,8 +664,7 @@ pub fn recursion_arms<'a>(def: &'a Def, ds: &[Def]) -> Option<&'a [ResolvedMatch
     let ResolvedExpr::Match { subject, arms } = &def.body.node else {
         return None;
     };
-    let counts = matches!(&subject.node, ResolvedExpr::BinOp(_, p, zero)
-        if matches!(p.node, ResolvedExpr::Ident(_)) && term::int_value(zero) == Some(0.into()));
+    let counts = matches!(recursion(def, ds), Ok(Some(r)) if r.guard.is_some());
     if counts || matches!(subject.node, ResolvedExpr::Ident(_)) {
         return Some(arms);
     }

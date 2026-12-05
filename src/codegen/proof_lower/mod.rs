@@ -2449,13 +2449,16 @@ pub fn populate_law_theorems(inputs: &ProofLowerInputs, ir: &mut ProofIR) {
         let reason_inductions = law_induction::reason_plans(law, inputs, ir, law_scope_ref);
         let function_cone = law_dependencies::collect(law, inputs, law_scope_ref);
 
+        // A `?` on the left side is read as the Lean export reads it.
+        let sides = try_match::law_sides(&law.lhs, &law.rhs);
+        let (lhs, rhs) = sides.as_ref().map_or((&law.lhs, &law.rhs), |(l, r)| (l, r));
         ir.law_theorems.push(LawTheorem {
             fn_id,
             law_name: law.name.clone(),
             quantifiers,
             premises,
-            claim_lhs: inputs.resolve_expr(&law.lhs, law_scope_ref),
-            claim_rhs: inputs.resolve_expr(&law.rhs, law_scope_ref),
+            claim_lhs: inputs.resolve_expr(lhs, law_scope_ref),
+            claim_rhs: inputs.resolve_expr(rhs, law_scope_ref),
             strategy,
             induction,
             reasons: law

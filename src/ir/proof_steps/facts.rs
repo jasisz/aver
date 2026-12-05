@@ -185,6 +185,7 @@ pub const NORMALIZING: &[&str] = &[
     "List.len.nonneg",
     "List.take.ofConcat",
     "List.drop.ofConcat",
+    "List.drop.ofLen",
     "List.take.nonPositive",
     "List.drop.nonPositive",
     "List.concat.takeDrop",
@@ -229,6 +230,7 @@ fn build_all() -> Vec<Fact> {
         len_nonneg(),
         take_of_concat(),
         drop_of_concat(),
+        drop_of_len(),
         take_non_positive(),
         drop_non_positive(),
         concat_take_drop(),
@@ -813,6 +815,36 @@ fn drop_of_concat() -> Fact {
         base,
         sliced_cell(drop, WallRule::DropConsGt, |_, rest| rest, b()),
         &[len_nonneg()],
+    )
+}
+
+/// `List.drop(a, List.len(a)) = []`: `List.drop.ofConcat` at `b = []`,
+/// `a` read as `List.concat(a, [])`.
+fn drop_of_len() -> Fact {
+    let a = || var("a");
+    let nil = term::nil;
+    let (right_identity, of_concat) = (concat_right_identity(), drop_of_concat());
+    vector_fact(
+        "List.drop.ofLen",
+        "list_drop_ofLen",
+        &[("a", Sort::List)],
+        None,
+        (drop(a(), len(a())), nil()),
+        trans(
+            vec![
+                drop(a(), len(a())),
+                drop(concat(a(), nil()), len(a())),
+                nil(),
+            ],
+            vec![
+                congr(
+                    drop(term::hole(), len(a())),
+                    symm(cite(&right_identity, vec![a()])),
+                ),
+                cite(&of_concat, vec![a(), nil()]),
+            ],
+        ),
+        &[right_identity, of_concat],
     )
 }
 

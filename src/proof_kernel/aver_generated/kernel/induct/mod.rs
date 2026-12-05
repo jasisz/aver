@@ -1010,7 +1010,7 @@ pub fn recursion(
     }
 }
 
-/// The gate for a definition that does call itself: no local bindings, and a body that matches a parameter, compares one with zero, or matches something else first and a parameter in the one arm that recurses (guarded).
+/// The gate for a definition that does call itself: no local bindings, and a body that matches a parameter, compares one with a literal (countsDown), or matches something else first and a parameter in the one arm that recurses (guarded).
 pub fn recursive(
     d @ _: &crate::proof_kernel::aver_generated::kernel::proof::Def,
     ds @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Def>,
@@ -1034,7 +1034,7 @@ pub fn recursive(
                                 match __t.view() {
         crate::proof_kernel::aver_generated::kernel::term::Term__view::TVar(____pat2_fields) => {
             let __pat2 = &____pat2_fields.0;
-            crate::proof_kernel::aver_generated::kernel::induct::onParts(d, ds, { let __arg16 @ _ = crate::proof_kernel::aver_generated::kernel::proof::givenNames(&d.params); crate::proof_kernel::aver_generated::kernel::induct::indexOf(__arg16, __pat2, aver_rt::AverInt::from_i64(0)) }, arms)
+            crate::proof_kernel::aver_generated::kernel::induct::onParts(d, ds, { let __arg15 @ _ = crate::proof_kernel::aver_generated::kernel::proof::givenNames(&d.params); crate::proof_kernel::aver_generated::kernel::induct::indexOf(__arg15, __pat2, aver_rt::AverInt::from_i64(0)) }, arms)
         },
         crate::proof_kernel::aver_generated::kernel::term::Term__view::TOp(____pat3_fields) => {
             let __pat3 = ____pat3_fields.0.clone();
@@ -1044,9 +1044,9 @@ pub fn recursive(
         crate::proof_kernel::aver_generated::kernel::term::Term__view::TVar(__p_fields) => {
             let p = __p_fields.0.clone();
             { let __t = __pat5; match __t.view() {
-        crate::proof_kernel::aver_generated::kernel::term::Term__view::TInt(____pat6_fields) => {
-            let __pat6 = ____pat6_fields.0.clone();
-            { let __int_match_subject = __pat6; if __int_match_subject == aver_rt::AverInt::from_i64(0) { { let __arg18 @ _ = crate::proof_kernel::aver_generated::kernel::term::Term::TOp(crate::proof_kernel::aver_generated::kernel::term::Term__TOp(__pat3, crate::proof_kernel::aver_generated::kernel::term::Term::TVar(crate::proof_kernel::aver_generated::kernel::term::Term__TVar(p.clone())), crate::proof_kernel::aver_generated::kernel::term::Term::TInt(crate::proof_kernel::aver_generated::kernel::term::Term__TInt(aver_rt::AverInt::from_i64(0))))); crate::proof_kernel::aver_generated::kernel::induct::towardZero(d, ds, __arg18, p.clone(), { let __arg17 @ _ = crate::proof_kernel::aver_generated::kernel::proof::givenNames(&d.params); crate::proof_kernel::aver_generated::kernel::induct::indexOf(__arg17, &p, aver_rt::AverInt::from_i64(0)) }, arms) } } else { { let s = crate::proof_kernel::aver_generated::kernel::term::Term::TOp(crate::proof_kernel::aver_generated::kernel::term::Term__TOp(__pat3, __pat4.clone(), __pat5.clone())); crate::proof_kernel::aver_generated::kernel::induct::guarded(d, ds, &s, arms) } } }
+        crate::proof_kernel::aver_generated::kernel::term::Term__view::TInt(__c_fields) => {
+            let c = __c_fields.0.clone();
+            { let __arg16 @ _ = crate::proof_kernel::aver_generated::kernel::term::Term::TOp(crate::proof_kernel::aver_generated::kernel::term::Term__TOp(__pat3, crate::proof_kernel::aver_generated::kernel::term::Term::TVar(crate::proof_kernel::aver_generated::kernel::term::Term__TVar(p.clone())), crate::proof_kernel::aver_generated::kernel::term::Term::TInt(crate::proof_kernel::aver_generated::kernel::term::Term__TInt(c.clone())))); crate::proof_kernel::aver_generated::kernel::induct::countsDown(d, ds, &__arg16, p, c, arms) }
         },
         _ => {
             { let s = crate::proof_kernel::aver_generated::kernel::term::Term::TOp(crate::proof_kernel::aver_generated::kernel::term::Term__TOp(__pat3, __pat4.clone(), __pat5.clone())); crate::proof_kernel::aver_generated::kernel::induct::guarded(d, ds, &s, arms) }
@@ -1059,8 +1059,8 @@ pub fn recursive(
     } }
         },
         _ => {
-            let __pat7 = __t.clone();
-            crate::proof_kernel::aver_generated::kernel::induct::guarded(d, ds, &__pat7, arms)
+            let __pat6 = __t.clone();
+            crate::proof_kernel::aver_generated::kernel::induct::guarded(d, ds, &__pat6, arms)
         }
     }
                             }
@@ -1347,7 +1347,48 @@ pub fn armCalls(
     }
 }
 
-/// match p <= 0 or match p > 0, one arm per truth value: the arm where the comparison says p is at most 0 makes no recursive call, and every call in the other passes p - 1 or p / k at p's place, for a literal k of at least 2, p not rebound around it. Where p > 0 both are at least 0 and below p, so the recursion stops for every Int.
+/// A match comparing parameter p with a literal c: a count toward zero (towardZero). Where it is not one and c is not 0, the comparison is read as any other subject of a match (guarded).
+#[inline(always)]
+pub fn countsDown(
+    d @ _: &crate::proof_kernel::aver_generated::kernel::proof::Def,
+    ds @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Def>,
+    guard @ _: &crate::proof_kernel::aver_generated::kernel::term::Term,
+    p @ _: AverStr,
+    c @ _: aver_rt::AverInt,
+    arms @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::term::Arm>,
+) -> Result<Recursion, AverStr> {
+    crate::proof_kernel::cancel_checkpoint();
+    {
+        let __subject = crate::proof_kernel::aver_generated::kernel::induct::towardZero(
+            d,
+            ds,
+            guard.clone(),
+            p.clone(),
+            {
+                let __arg8 @ _ =
+                    crate::proof_kernel::aver_generated::kernel::proof::givenNames(&d.params);
+                crate::proof_kernel::aver_generated::kernel::induct::indexOf(
+                    __arg8,
+                    &p,
+                    aver_rt::AverInt::from_i64(0),
+                )
+            },
+            arms,
+        );
+        match __subject {
+            Ok(r @ _) => Ok(r),
+            Err(why @ _) => {
+                if (c == aver_rt::AverInt::from_i64(0)) {
+                    Err(why)
+                } else {
+                    crate::proof_kernel::aver_generated::kernel::induct::guarded(d, ds, guard, arms)
+                }
+            }
+        }
+    }
+}
+
+/// match p against a literal, one arm per truth value: the arm where the comparison says p is at most m (stopsAt), for an m of at least 0, makes no recursive call, and every call in the other passes p - 1 or p / k at p's place, for a literal k of at least 2, p not rebound around it. Where p > m both are at least 0 and below p, so the recursion stops for every Int.
 pub fn towardZero(
     d @ _: &crate::proof_kernel::aver_generated::kernel::proof::Def,
     ds @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Def>,
@@ -1471,7 +1512,7 @@ pub fn towardZero(
     }
 }
 
-/// The value of the comparison where p is at most 0: true for p <= 0, false for p > 0; none for any other comparison.
+/// The value of the comparison where p is at most m, for the literal m it compares p with (p <= m, p > m) or one below it (p < m + 1, p >= m + 1): true for <= and <, false for > and >=; none for any other comparison, or where m is below 0, since only where p is at least 1 are p - 1 and p / k both at least 0 and below p.
 pub fn stopsAt(
     guard @ _: &crate::proof_kernel::aver_generated::kernel::term::Term,
 ) -> Option<bool> {
@@ -1481,21 +1522,85 @@ pub fn stopsAt(
         match __t.view() {
             crate::proof_kernel::aver_generated::kernel::term::Term__view::TOp(____pat0_fields) => {
                 let __pat0 = &____pat0_fields.0;
+                let __pat1 = &____pat0_fields.2;
                 {
                     let __dispatch_subject = &**__pat0;
                     if &*__dispatch_subject == "<=" {
-                        Some(true)
+                        {
+                            let __t = __pat1;
+                            match __t.view() {
+        crate::proof_kernel::aver_generated::kernel::term::Term__view::TInt(__c_fields) => {
+            let c = __c_fields.0.clone();
+            crate::proof_kernel::aver_generated::kernel::induct::fromFloor(c, true)
+        },
+        _ => {
+            None
+        }
+    }
+                        }
                     } else {
                         if &*__dispatch_subject == ">" {
-                            Some(false)
+                            {
+                                let __t = __pat1;
+                                match __t.view() {
+        crate::proof_kernel::aver_generated::kernel::term::Term__view::TInt(__c_fields) => {
+            let c = __c_fields.0.clone();
+            crate::proof_kernel::aver_generated::kernel::induct::fromFloor(c, false)
+        },
+        _ => {
+            None
+        }
+    }
+                            }
                         } else {
-                            None
+                            if &*__dispatch_subject == "<" {
+                                {
+                                    let __t = __pat1;
+                                    match __t.view() {
+        crate::proof_kernel::aver_generated::kernel::term::Term__view::TInt(__c_fields) => {
+            let c = __c_fields.0.clone();
+            crate::proof_kernel::aver_generated::kernel::induct::fromFloor(c.sub_owned(&aver_rt::AverInt::from_i64(1)), true)
+        },
+        _ => {
+            None
+        }
+    }
+                                }
+                            } else {
+                                if &*__dispatch_subject == ">=" {
+                                    {
+                                        let __t = __pat1;
+                                        match __t.view() {
+        crate::proof_kernel::aver_generated::kernel::term::Term__view::TInt(__c_fields) => {
+            let c = __c_fields.0.clone();
+            crate::proof_kernel::aver_generated::kernel::induct::fromFloor(c.sub_owned(&aver_rt::AverInt::from_i64(1)), false)
+        },
+        _ => {
+            None
+        }
+    }
+                                    }
+                                } else {
+                                    None
+                                }
+                            }
                         }
                     }
                 }
             }
             _ => None,
         }
+    }
+}
+
+/// stop, where the arm that recurses has p above m and m is at least 0.
+#[inline(always)]
+pub fn fromFloor(m @ _: aver_rt::AverInt, stop @ _: bool) -> Option<bool> {
+    crate::proof_kernel::cancel_checkpoint();
+    if (m < aver_rt::AverInt::from_i64(0)) {
+        None
+    } else {
+        Some(stop)
     }
 }
 

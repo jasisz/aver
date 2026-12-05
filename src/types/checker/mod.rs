@@ -426,8 +426,16 @@ fn finalize_check_result(mut checker: TypeChecker, items: &[TopLevel]) -> TypeCh
             }
         }
     }
+    // One mistake checked once per expanded case (a law's `given` sample, say)
+    // reports the same diagnostic at the same place each time: keep the first.
+    let mut reported = HashSet::new();
+    let errors = checker
+        .errors
+        .into_iter()
+        .filter(|e| reported.insert((e.message.clone(), e.line, e.col)))
+        .collect();
     TypeCheckResult {
-        errors: checker.errors,
+        errors,
         fn_sigs,
         unused_bindings: checker.unused_warnings,
         capabilities: checker.capabilities,
