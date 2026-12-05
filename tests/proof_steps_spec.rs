@@ -1517,7 +1517,7 @@ fn a_closed_recursive_call_says_why_it_stays_closed() {
         "{count}"
     );
     assert!(
-        count.contains("each recursive call passes `n - 1` or `n / k`"),
+        count.contains("each recursive call passes `n - 1` or `Int.div(n, k)`"),
         "{count}"
     );
     let bytes = line("bytesOf.belowTheValue");
