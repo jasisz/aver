@@ -1,0 +1,66 @@
+module Digits
+    intent =
+        "Laws about the decimal and octal digits of a number: a `?` in a law, a recursion that divides its Int down past a literal, and dropping a whole list."
+    exposes [appendDigit, dropDigit, octalFrom, leftover, zeroTimesAQuotient]
+    effects []
+
+fn appendDigit(value: Int, digit: Int) -> Result<Int, String>
+    ? "The value with one more digit written after it."
+    Result.Ok(value * 10 + digit)
+
+verify appendDigit
+    appendDigit(12, 3) => Result.Ok(123)
+
+fn dropDigit(value: Int) -> Result<Int, String>
+    ? "The value without its last digit."
+    Result.Ok(Int.div(value, 10))
+
+verify dropDigit
+    dropDigit(123) => Result.Ok(12)
+
+verify dropDigit law undoesAppend
+    given value: Int = [0, 1, 9, 26, 4096]
+    given digit: Int = 0..9
+    when Bool.and(digit >= 0, digit <= 9)
+    dropDigit(appendDigit(value, digit)?) => Result.Ok(value)
+
+fn octalFrom(value: Int, place: Int, done: Int) -> Int
+    ? "Writes the octal digits of value from the right; done holds those already written, below place."
+    match value < 8
+        true -> done + value * place
+        false -> octalFrom(Int.div(value, 8), place * 10, done + Int.mod(value, 8) * place)
+
+verify octalFrom
+    octalFrom(15, 1, 0) => 17
+    octalFrom(1, 10, 7) => 17
+
+verify octalFrom law placeScales
+    given value: Int = [0, 1, 7, 8, 63, 123]
+    given place: Int = [1, 10]
+    given done: Int = [0, 3]
+    when value >= 0
+    octalFrom(value, place, done) => done + octalFrom(value, 1, 0) * place
+
+fn leftover(cells: List<String>) -> List<String>
+    ? "What is left after dropping as many cells as the list has."
+    List.drop(cells, List.len(cells))
+
+verify leftover
+    leftover(["r", "g"]) => []
+
+verify leftover law isAlwaysEmpty
+    given cells: List<String> = [[], ["r"], ["?", "r", "v"]]
+    leftover(cells) => []
+
+fn zeroTimesAQuotient(a: Int, b: Int) -> Result<Int, String>
+    ? "Zero times a quotient, which is an error where b is 0."
+    Result.Ok(Int.div(a, b)? * 0)
+
+verify zeroTimesAQuotient
+    zeroTimesAQuotient(7, 2) => Result.Ok(0)
+    zeroTimesAQuotient(7, 0) => Result.Err("division by zero")
+
+verify zeroTimesAQuotient law isZeroOnlyWhereItDivides
+    given a: Int = [0, 7]
+    given b: Int = [1, 2]
+    zeroTimesAQuotient(a, b)? => 0

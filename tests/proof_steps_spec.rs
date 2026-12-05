@@ -4117,6 +4117,96 @@ fn lean_closes_reorderings_by_a_symmetric_law() {
     let _ = fs::remove_dir_all(out);
 }
 
+const DIGIT_LAWS: [&str; 3] = [
+    "dropDigit.undoesAppend",
+    "leftover.isAlwaysEmpty",
+    "octalFrom.placeScales",
+];
+
+/// A `?` on a law's left side reads as the Lean export reads it, the left
+/// side a computation that stops at the first error and the law saying it
+/// returns the right side; a recursion that divides its Int down past a
+/// literal (`match value < 8`) opens and is inducted along; and
+/// `List.drop.ofLen` applies unasked. The law whose `?` meets an error
+/// where `b` is 0 stays open in both. The kernel refuses the count
+/// compared with 0, which `value - ...` could pass below, and a division
+/// by 1, which does not descend.
+#[test]
+fn both_kernels_read_digit_laws_and_refuse_mutations() {
+    let out = scratch("digits");
+    let files: std::collections::BTreeMap<String, PathBuf> =
+        export_steps("digits.av", &out).into_iter().collect();
+    assert_eq!(files.keys().cloned().collect::<Vec<_>>(), DIGIT_LAWS);
+    let read = |law: &str| fs::read_to_string(&files[law]).unwrap();
+    for law in files.keys() {
+        assert_eq!(aver::proof_kernel::verdict(&read(law)), Ok(law.clone()));
+    }
+    let paths: Vec<PathBuf> = files.values().cloned().collect();
+    let result = replay(&paths);
+    assert!(result.status.success(), "{}", format_output(&result));
+
+    let octal = read("octalFrom.placeScales");
+    let guard = "(match (op < (v value) (i 8))";
+    let divide = "(bi __int_div_euclid (v value) (i 8))";
+    assert!(octal.contains(guard), "{octal}");
+    assert!(octal.contains(divide), "{octal}");
+    let mutants = [
+        // The count compared with 0: the arm that recurses has value >= 0.
+        octal.replacen(guard, "(match (op < (v value) (i 0))", 1),
+        // A division that does not descend.
+        octal.replace(divide, "(bi __int_div_euclid (v value) (i 1))"),
+    ];
+    for (i, mutant) in mutants.iter().enumerate() {
+        assert_ne!(*mutant, octal, "mutant {i} changed nothing");
+        let verdict = aver::proof_kernel::verdict(mutant);
+        assert!(verdict.is_err(), "mutant {i}: {verdict:?}\n{mutant}");
+        let path = out.join(format!("mutant{i}.steps"));
+        fs::write(&path, mutant).unwrap();
+        let result = replay(std::slice::from_ref(&path));
+        assert!(!result.status.success(), "{}", format_output(&result));
+    }
+    let _ = fs::remove_dir_all(out);
+}
+
+#[test]
+fn lean_closes_digit_laws_and_leaves_the_law_an_error_can_break() {
+    if !lean_required::lake_available() {
+        eprintln!("skipping the Lean half: `lake` is not available");
+        return;
+    }
+    let out = scratch("digits-lean");
+    let result = aver_in(
+        &repo_root().join(FIXTURES),
+        &[
+            "proof",
+            "digits.av",
+            "-o",
+            out.to_str().unwrap(),
+            "--check-json",
+            "--sorry-budget",
+            "1",
+        ],
+    );
+    assert!(result.status.success(), "{}", format_output(&result));
+    let summary: serde_json::Value = serde_json::from_str(
+        String::from_utf8_lossy(&result.stdout)
+            .lines()
+            .rev()
+            .find(|l| l.starts_with('{'))
+            .unwrap(),
+    )
+    .unwrap();
+    for law in DIGIT_LAWS {
+        assert_eq!(summary["closed_by"][law], "steps", "{law}: {summary}");
+    }
+    assert_eq!(summary["sorries"], 1, "{summary}");
+    assert_eq!(
+        summary["closed_by"]["zeroTimesAQuotient.isZeroOnlyWhereItDivides"], "open",
+        "{summary}"
+    );
+    let _ = fs::remove_dir_all(out);
+}
+
 const COMPARISON_CALLS_LAWS: [&str; 2] = ["inBand.sumOfTwo", "widthFits.always"];
 
 /// The calls inside an Int comparison in scope open: `maxInt(8, 8)` is

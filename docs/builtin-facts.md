@@ -50,6 +50,15 @@ List.drop(List.concat(a, b), List.len(a)) => b
 
 Proved from `List.len.nonneg`.
 
+## `List.drop.ofLen`
+
+```aver
+given a
+List.drop(a, List.len(a)) => []
+```
+
+Proved from `List.concat.rightIdentity`, `List.drop.ofConcat`.
+
 ## `List.take.nonPositive`
 
 ```aver

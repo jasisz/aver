@@ -147,6 +147,26 @@ theorem pos_of_le_false {n : Int} (h : decide (n <= 0) = false) : 0 < n := by
   have := of_decide_eq_false h
   omega
 theorem pos_of_gt_true {n : Int} (h : decide (n > 0) = true) : 0 < n := of_decide_eq_true h
+theorem pos_of_le_lit_false {n : Int} (c : Int) (hc : decide (c >= 0) = true)
+    (h : decide (n <= c) = false) : 0 < n := by
+  have := of_decide_eq_true hc
+  have := of_decide_eq_false h
+  omega
+theorem pos_of_lt_lit_false {n : Int} (c : Int) (hc : decide (c >= 1) = true)
+    (h : decide (n < c) = false) : 0 < n := by
+  have := of_decide_eq_true hc
+  have := of_decide_eq_false h
+  omega
+theorem pos_of_gt_lit_true {n : Int} (c : Int) (hc : decide (c >= 0) = true)
+    (h : decide (n > c) = true) : 0 < n := by
+  have := of_decide_eq_true hc
+  have := of_decide_eq_true h
+  omega
+theorem pos_of_ge_lit_true {n : Int} (c : Int) (hc : decide (c >= 1) = true)
+    (h : decide (n >= c) = true) : 0 < n := by
+  have := of_decide_eq_true hc
+  have := of_decide_eq_true h
+  omega
 theorem sub_one_lt {n : Int} (h : 0 < n) : (n - 1).toNat < n.toNat := by omega
 theorem ediv_lt {n : Int} (k : Int) (hk : decide (k >= 2) = true) (h : 0 < n) :
     (n / k).toNat < n.toNat := by
@@ -1016,11 +1036,7 @@ impl Renderer<'_> {
                 scope.push((g.clone(), at.clone()));
                 scope.extend(stated.iter().cloned());
                 let g_name = self.hyp_name(&g);
-                let positive = if guard.stop {
-                    format!("(AverSteps.pos_of_le_false {g_name})")
-                } else {
-                    format!("(AverSteps.pos_of_gt_true {g_name})")
-                };
+                let positive = positive_from(&guard.subject, guard.stop, &g_name)?;
                 let calls = induct::self_calls(&arm.body, def.fn_id, &self.script.defs)?;
                 // The claim at the Int recursive call `k` passes and at
                 // `values` of the varied givens, under the name `name`.
@@ -3310,4 +3326,30 @@ pub(crate) fn step_files(ctx: &CodegenContext) -> Vec<(String, String)> {
         out.push((format!("proof_steps/{key}.{}.refused", t.law_name), text));
     }
     out
+}
+
+/// A proof that the Int a definition counts toward zero is positive in the
+/// arm that recurses, from `g`, the hypothesis that the comparison it
+/// matches on (`p <= c`, `p < c`, `p > c` or `p >= c` for a literal `c`)
+/// has its value there.
+fn positive_from(subject: &Term, stop: bool, g: &str) -> Result<String, String> {
+    use crate::ast::BinOp;
+    let ResolvedExpr::BinOp(op, _, c) = &subject.node else {
+        return Err("induct: the comparison is not one with a literal".into());
+    };
+    let c = term::int_value(c).ok_or("induct: the comparison is not one with a literal")?;
+    let zero = c == 0.into();
+    Ok(match (op, stop) {
+        (BinOp::Lte, true) if zero => format!("(AverSteps.pos_of_le_false {g})"),
+        (BinOp::Gt, false) if zero => format!("(AverSteps.pos_of_gt_true {g})"),
+        (BinOp::Lte, true) => {
+            format!("(AverSteps.pos_of_le_lit_false ({c} : Int) (by decide) {g})")
+        }
+        (BinOp::Lt, true) => format!("(AverSteps.pos_of_lt_lit_false ({c} : Int) (by decide) {g})"),
+        (BinOp::Gt, false) => format!("(AverSteps.pos_of_gt_lit_true ({c} : Int) (by decide) {g})"),
+        (BinOp::Gte, false) => {
+            format!("(AverSteps.pos_of_ge_lit_true ({c} : Int) (by decide) {g})")
+        }
+        _ => return Err("induct: not a count toward zero".into()),
+    })
 }

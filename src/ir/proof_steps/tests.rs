@@ -3051,3 +3051,36 @@ fn a_substitution_keeps_the_outermost_part_unless_it_is_a_variable() {
     assert!(term::may_become(&var("a"), &product));
     assert!(!term::may_become(&sum, &var("a")));
 }
+
+/// A count toward zero may compare its Int with any literal, as long as the
+/// arm that recurses has it at least 1: `n < 8` with `n / 8`, `n >= 1` with
+/// `n - 1`. Compared with 0 by `<` (or `n >= 0`), the arm that recurses
+/// starts at 0, where `n - 1` leaves the range, so the gate refuses.
+#[test]
+fn a_count_toward_zero_compares_with_any_literal_above_its_floor() {
+    use crate::ast::BinOp;
+    use crate::ir::proof_steps::term::{self, var};
+    use toward_zero::*;
+    let below = |c: i64| term::binop(BinOp::Lt, var("n"), i(c));
+    let octal = def(&["n"], below(8), i(0), call(vec![div(var("n"), i(8))]));
+    let rec = super::induct::recursion(&octal, &[]).unwrap().unwrap();
+    assert_eq!(rec.guard.map(|g| g.stop), Some(true));
+    let up = def(
+        &["n"],
+        term::binop(BinOp::Gte, var("n"), i(1)),
+        call(vec![less(var("n"), 1)]),
+        i(0),
+    );
+    let rec = super::induct::recursion(&up, &[]).unwrap().unwrap();
+    assert_eq!(rec.guard.map(|g| g.stop), Some(false));
+    for subject in [below(0), term::binop(BinOp::Gte, var("n"), i(0))] {
+        let (stop_arm, step_arm) = (i(0), call(vec![less(var("n"), 1)]));
+        let refused = match subject.node {
+            crate::ir::hir::ResolvedExpr::BinOp(BinOp::Lt, _, _) => {
+                def(&["n"], subject, stop_arm, step_arm)
+            }
+            _ => def(&["n"], subject, step_arm, stop_arm),
+        };
+        assert!(super::induct::recursion(&refused, &[]).is_err());
+    }
+}

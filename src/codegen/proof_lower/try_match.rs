@@ -39,6 +39,24 @@ pub(crate) fn expand(body: &FnBody) -> Option<FnBody> {
     Some(FnBody::Block(Expand(0).stmts(body.stmts())))
 }
 
+/// The two sides of a law whose left side has a `?`, read as the Lean export
+/// states such a law: the left side is a computation that stops at the first
+/// error (`do pure lhs`), and the law says it returns the right side
+/// (`= Except.ok rhs`). So the left side becomes `Result.Ok(lhs)` with every
+/// `?` written as a `match` whose `Result.Err` arm returns the error, and the
+/// right side `Result.Ok(rhs)`: a law whose `?` can meet an error is false
+/// there, as its sampled cases fail there. `None` when the left side has no
+/// `?`, or when the right side has one, which this reading does not cover.
+pub(crate) fn law_sides(
+    lhs: &Spanned<Expr>,
+    rhs: &Spanned<Expr>,
+) -> Option<(Spanned<Expr>, Spanned<Expr>)> {
+    if !has_try(lhs) || has_try(rhs) {
+        return None;
+    }
+    Some((Expand(0).tail(ok(lhs.clone())), ok(rhs.clone())))
+}
+
 fn value(s: &Stmt) -> &Spanned<Expr> {
     let (Stmt::Binding(_, _, e) | Stmt::Expr(e)) = s;
     e
@@ -242,6 +260,39 @@ mod tests {
             out.push('\n');
         }
         out
+    }
+
+    /// A law's sides as Lean states them: `do pure lhs = Except.ok rhs`.
+    #[test]
+    fn a_law_with_a_question_on_the_left_returns_its_right_side_as_ok() {
+        let items = crate::source::parse_source(
+            "fn f(x: Int) -> Int\n    x\n\nverify f law l\n    given x: Int = [1]\n    g(p(x)?) => x\n",
+        )
+        .expect("parses");
+        let law = items
+            .iter()
+            .find_map(|item| match item {
+                TopLevel::Verify(vb) => match &vb.kind {
+                    crate::ast::VerifyKind::Law(law) => Some(law.clone()),
+                    _ => None,
+                },
+                _ => None,
+            })
+            .expect("a law");
+        let (lhs, rhs) = super::law_sides(&law.lhs, &law.rhs).expect("has `?`");
+        let mut l = String::new();
+        crate::ast::unparse::write_expr_public(&mut l, &lhs, 0).expect("unparses");
+        let mut r = String::new();
+        crate::ast::unparse::write_expr_public(&mut r, &rhs, 0).expect("unparses");
+        assert!(l.starts_with("match p(x)"), "{l}");
+        assert!(l.contains("Result.Ok(g(__qm_value_0))"), "{l}");
+        assert!(
+            l.contains("Result.Err(__qm_err_0) -> Result.Err(__qm_err_0)"),
+            "{l}"
+        );
+        assert_eq!(r, "Result.Ok(x)");
+        assert!(super::law_sides(&law.rhs, &law.rhs).is_none());
+        assert!(super::law_sides(&law.rhs, &law.lhs).is_none());
     }
 
     #[test]
