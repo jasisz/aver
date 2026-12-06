@@ -891,8 +891,15 @@ impl TypeChecker {
                     .enumerate()
                     .map(|(i, a)| {
                         let formal = formal_params.as_ref().and_then(|p| p.get(i));
+                        let says_nothing = match &a.node {
+                            Expr::MapLiteral(entries) => entries.is_empty(),
+                            Expr::List(items) => items.is_empty(),
+                            _ => false,
+                        };
                         let instantiated = match (&default_key, formal) {
-                            (Some(key), Some(formal)) if !type_is_fully_concrete(formal) => {
+                            (Some(key), Some(formal))
+                                if says_nothing && !type_is_fully_concrete(formal) =>
+                            {
                                 Some(Self::instantiate_all_vars(formal, key))
                             }
                             _ => None,
