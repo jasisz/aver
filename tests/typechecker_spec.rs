@@ -928,6 +928,8 @@ fn error_map_literal_incompatible_key_types() {
         "fn bad() -> Map<String, Int>\n",
         "    {\"a\" => 1, 2 => 3}\n",
     );
+    assert_error_containing(src, "Map literal key: expected String, got Int");
+    let src = concat!("fn bad() -> Int\n", "    Map.len({\"a\" => 1, 2 => 3})\n",);
     assert_error_containing(src, "Map literal contains incompatible key types");
 }
 
@@ -6822,6 +6824,36 @@ fn a_wrong_law_given_reports_each_mistake_once() {
     }
     assert!(
         errs.iter().any(|e| e.contains("Verify law given 'a: Int'")),
+        "{errs:?}"
+    );
+}
+
+/// An empty map, list or `None` inside a map literal takes its type from
+/// the map's expected type, or from the other entries in either order.
+#[test]
+fn an_empty_entry_of_a_map_literal_takes_its_type_from_the_map() {
+    let errs = errors(
+        "fn size(m: Map<Int, Map<Int, Unit>>) -> Int\n\
+         \x20   Map.len(m)\n\
+         \n\
+         fn both() -> Int\n\
+         \x20   a = {5 => {1 => Unit}, 1 => {}}\n\
+         \x20   b = {1 => {}, 5 => {1 => Unit}}\n\
+         \x20   c = {1 => [], 2 => [Option.None], 3 => [Option.Some(4)]}\n\
+         \x20   size({7 => {}}) + size(a) + size(b) + Map.len(c)\n",
+    );
+    assert!(errs.is_empty(), "{errs:?}");
+
+    let errs = errors(
+        "fn size(m: Map<Int, Map<Int, Unit>>) -> Int\n\
+         \x20   Map.len(m)\n\
+         \n\
+         fn wrong() -> Int\n\
+         \x20   size({7 => {1 => 2}})\n",
+    );
+    assert!(
+        errs.iter()
+            .any(|e| e.contains("Map literal value: expected Unit, got Int")),
         "{errs:?}"
     );
 }

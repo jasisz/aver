@@ -204,7 +204,12 @@ fn equality_needs_context(expr: &Expr) -> bool {
             items.is_empty() || items.iter().any(|item| equality_needs_context(&item.node))
         }
         Expr::Tuple(items) => items.iter().any(|item| equality_needs_context(&item.node)),
-        Expr::MapLiteral(entries) => entries.is_empty(),
+        Expr::MapLiteral(entries) => {
+            entries.is_empty()
+                || entries.iter().any(|(k, v)| {
+                    equality_needs_context(&k.node) || equality_needs_context(&v.node)
+                })
+        }
         _ => match builtin_ctor_payload(expr) {
             // `Result.Ok(v)` fixes only the success type and `Result.Err(e)`
             // only the error type; the other position is the opposite
@@ -373,9 +378,26 @@ impl TypeChecker {
                 _ => None,
             },
 
-            // Empty map literal `{}` adopts expected `Map<K, V>`.
-            Expr::MapLiteral(entries) if entries.is_empty() => match expected {
-                Type::Map(_, _) => Some(expected.clone()),
+            // Map literals adopt expected `Map<K, V>`, so an entry that cannot
+            // type itself (`{}`, `[]`, `Option.None`) takes it from there:
+            // `{7 => {}}` under `Map<Int, Map<Int, Unit>>`.
+            Expr::MapLiteral(entries) => match expected {
+                Type::Map(key, value) => {
+                    for (key_expr, value_expr) in entries {
+                        for (part, want, what) in
+                            [(key_expr, key, "key"), (value_expr, value, "value")]
+                        {
+                            let got = self.infer_type_with_expected(part, Some(want));
+                            if !self.compatible(&got, want) {
+                                let (want, got) = self.describe_type_pair(want, &got);
+                                self.error(format!(
+                                    "Map literal {what}: expected {want}, got {got}"
+                                ));
+                            }
+                        }
+                    }
+                    Some(expected.clone())
+                }
                 _ => None,
             },
 
@@ -1516,11 +1538,20 @@ impl TypeChecker {
             Expr::MapLiteral(entries) => {
                 let mut key_ty = type_var("K");
                 let mut val_ty = type_var("V");
+                // An entry that cannot type itself (`{}`, `[]`) is typed last,
+                // against the types the others gave the map, in either order:
+                // `{1 => {}, 5 => {1 => Unit}}`. A stamp is set once, so it has
+                // to be right the first time.
+                let needs_context = |(k, v): &&(Spanned<Expr>, Spanned<Expr>)| {
+                    equality_needs_context(&k.node) || equality_needs_context(&v.node)
+                };
+                let (late, early): (Vec<_>, Vec<_>) = entries.iter().partition(needs_context);
 
-                for (key_expr, value_expr) in entries {
-                    let current_key = self.infer_type(key_expr);
-                    let current_val = self.infer_type(value_expr);
-
+                for (key_expr, value_expr) in early.into_iter().chain(late) {
+                    let known = |t: &Type| type_is_fully_concrete(t).then(|| t.clone());
+                    let (want_key, want_val) = (known(&key_ty), known(&val_ty));
+                    let current_key = self.infer_type_with_expected(key_expr, want_key.as_ref());
+                    let current_val = self.infer_type_with_expected(value_expr, want_val.as_ref());
                     if matches!(current_key, Type::Fn { .. } | Type::Unit)
                         || self.type_contains_capability_resource(&current_key)
                     {
@@ -1533,28 +1564,20 @@ impl TypeChecker {
                         self.require_ordered_map_key(&current_key, line, None);
                     }
 
-                    if matches!(key_ty, Type::Var(_)) {
-                        key_ty = current_key.clone();
-                    } else if !matches!(current_key, Type::Invalid)
-                        && !self.compatible(&current_key, &key_ty)
-                    {
-                        let (first, next) = self.describe_type_pair(&key_ty, &current_key);
-                        self.error(format!(
-                            "Map literal contains incompatible key types: {} vs {}",
-                            first, next
-                        ));
-                    }
-
-                    if matches!(val_ty, Type::Var(_)) {
-                        val_ty = current_val.clone();
-                    } else if !matches!(current_val, Type::Invalid)
-                        && !self.compatible(&current_val, &val_ty)
-                    {
-                        let (first, next) = self.describe_type_pair(&val_ty, &current_val);
-                        self.error(format!(
-                            "Map literal contains incompatible value types: {} vs {}",
-                            first, next
-                        ));
+                    for (ty, current, what) in [
+                        (&mut key_ty, current_key, "key"),
+                        (&mut val_ty, current_val, "value"),
+                    ] {
+                        if matches!(ty, Type::Var(_)) {
+                            *ty = current;
+                        } else if !matches!(current, Type::Invalid)
+                            && !self.compatible(&current, ty)
+                        {
+                            let (first, next) = self.describe_type_pair(ty, &current);
+                            self.error(format!(
+                                "Map literal contains incompatible {what} types: {first} vs {next}"
+                            ));
+                        }
                     }
                 }
 
