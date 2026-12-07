@@ -227,6 +227,56 @@ fn f(n: Int) -> Int
     );
 }
 
+/// A negative number is a pattern, down to the smallest 64-bit Int, whose
+/// magnitude alone is beyond 64 bits; one below it is the clean error.
+#[test]
+fn negative_literal_patterns_match_on_vm_and_wasm_gc() {
+    const SRC: &str = r#"module N
+    intent = "Negative literal patterns."
+    exposes [name]
+    effects [Console.print]
+
+fn name(n: Int) -> String
+    ? "Names a few numbers."
+    match n
+        -1 -> "minus one"
+        -9223372036854775808 -> "min"
+        1 -> "one"
+        _ -> "other"
+
+fn cold(t: Float) -> Bool
+    ? "A sentinel temperature."
+    match t
+        -273.15 -> true
+        _ -> false
+
+fn main() -> Unit
+    ! [Console.print]
+    Console.print("{name(-1)} {name(1)} {name(-2)} {name(-9223372036854775808)} {cold(-273.15)} {cold(273.15)}")
+"#;
+    let (vm_ok, vm_out, vm_err) = run("negpat-vm", SRC, &["run"]);
+    assert!(vm_ok, "VM run failed:\n{vm_err}");
+    assert_eq!(vm_out, "minus one one other min true false");
+    let (wg_ok, wg_out, wg_err) = run("negpat-wg", SRC, &["run", "--wasm-gc"]);
+    assert!(wg_ok, "wasm-gc run failed:\n{wg_err}");
+    assert_eq!(vm_out, wg_out);
+
+    const BELOW: &str = r#"module P
+    exposes [f]
+
+fn f(n: Int) -> Int
+    match n
+        -9223372036854775809 -> 1
+        _ -> 0
+"#;
+    let (ok, out, err) = run("negpat-below", BELOW, &["check"]);
+    assert!(
+        !ok,
+        "expected a pattern below the 64-bit range to be rejected"
+    );
+    assert!(format!("{out}\n{err}").contains("64 bits"), "{out}\n{err}");
+}
+
 #[test]
 fn limb_division_matches_euclidean_bigint_arithmetic() {
     use num_bigint::BigInt;

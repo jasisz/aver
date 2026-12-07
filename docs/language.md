@@ -191,9 +191,10 @@ fn varIntWidth(head: Int) -> Int
 
 `Int`, `String`, `Float` and `Bool` literals are all valid patterns. Only a `Bool` match can be exhausted by listing (`true` and `false`), so it is the only one that needs no catch-all. An `Int`, `String` or `Float` match must end in a wildcard `_` or an identifier arm, or the checker rejects it with `Non-exhaustive match: missing catch-all (_) pattern`. A repeated literal is rejected too. The later arm could never fire, and the error names the line that already covers it.
 
-Three things that look like literal patterns are parse errors:
+A negative number is a pattern too: `-1 -> …`, `-273.15 -> …`.
 
-- a negative number. `-1 -> …` does not parse, because the `-` is a separate token and a pattern is not an expression. Branch on a comparison instead (`match n < 0` with `true ->` / `false ->`), or normalize the subject before the match.
+Two things that look like literal patterns are parse errors:
+
 - an integer beyond 64 bits, even though `Int` itself is arbitrary-precision. The error points at the replacement: `match n == 1267650600228229401496703205376`.
 - an interpolated string. `"{x}" -> …` is rejected, because a pattern is a constant. Compare with `==` when the expected value is computed.
 
