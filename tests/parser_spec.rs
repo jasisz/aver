@@ -907,14 +907,18 @@ fn match_string_literal_pattern() {
 }
 
 #[test]
-fn negative_int_literal_pattern_is_rejected() {
-    let src =
-        "fn f(n: Int) -> String\n    match n\n        -1 -> \"neg\"\n        _ -> \"other\"\n";
-    let err = parse_error(src);
+fn negative_literal_pattern_is_a_literal() {
+    let src = "fn f(n: Int, t: Float) -> String\n    match n\n        -1 -> \"neg\"\n        _ -> match t\n            -0.5 -> \"half\"\n            _ -> \"other\"\n";
+    let arms = match_arms(src);
+    assert_eq!(arms[0].pattern, Pattern::Literal(Literal::Int(-1)));
+    let Expr::Match { arms: inner, .. } = &arms[1].body.node else {
+        panic!("expected a nested match");
+    };
+    assert_eq!(inner[0].pattern, Pattern::Literal(Literal::Float(-0.5)));
+    let err = parse_error("fn f(n: Int) -> Int\n    match n\n        -x -> 1\n        _ -> 0\n");
     assert!(
-        err.contains("Expected match pattern"),
-        "unexpected error: {}",
-        err
+        err.contains("must be followed by a number"),
+        "unexpected error: {err}"
     );
 }
 
@@ -929,6 +933,19 @@ fn fn_body_stmts(src: &str) -> Vec<Stmt> {
     };
     let FnBody::Block(stmts) = fd.body.as_ref();
     stmts.clone()
+}
+
+/// The arms of the one `match` a function's body is.
+fn match_arms(src: &str) -> Vec<MatchArm> {
+    match fn_body_stmts(src).as_slice() {
+        [
+            Stmt::Expr(Spanned {
+                node: Expr::Match { arms, .. },
+                ..
+            }),
+        ] => arms.to_vec(),
+        stmts => panic!("expected one match statement, got {stmts:?}"),
+    }
 }
 
 #[test]
@@ -952,16 +969,14 @@ fn tuple_arm_after_a_nested_match_is_the_next_arm() {
 }
 
 #[test]
-fn negative_literal_arm_after_a_nested_match_is_rejected_as_a_pattern() {
-    // `-1` is not a pattern anywhere; after a nested match it must get the
-    // same answer, not be read as `(match ...) - 1`.
+fn negative_literal_arm_after_a_nested_match_is_a_pattern() {
+    // After a nested match, `-1` starts the next arm of the outer one; it is
+    // not read as `(match ...) - 1`.
     let src = "fn f(a: Int, k: Int) -> Int\n    match a\n        0 -> match k\n            0 -> 1\n            _ -> 2\n        -1 -> 3\n        _ -> 4\n";
-    let err = parse_error(src);
-    assert!(
-        err.contains("Expected match pattern"),
-        "unexpected error: {}",
-        err
-    );
+    let arms = match_arms(src);
+    assert_eq!(arms.len(), 3, "arms: {arms:?}");
+    assert_eq!(arms[1].pattern, Pattern::Literal(Literal::Int(-1)));
+    assert!(matches!(arms[1].body.node, Expr::Literal(Literal::Int(3))));
 }
 
 #[test]

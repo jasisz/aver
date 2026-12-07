@@ -219,6 +219,39 @@ impl Parser {
                 self.advance();
                 Ok(Pattern::Literal(Literal::Float(f)))
             }
+            // A negative number: `-1 -> …`. The `-` is its own token, and
+            // only a number may follow it; `-9223372036854775808`, whose
+            // magnitude is beyond 64 bits, still fits.
+            TokenKind::Minus => {
+                let literal = match self.peek(1).kind.clone() {
+                    TokenKind::Int(i) => Some(Literal::Int(-i)),
+                    TokenKind::Float(f) => Some(Literal::Float(-f)),
+                    TokenKind::BigInt(digits) => digits
+                        .parse::<i128>()
+                        .ok()
+                        .and_then(|n| i64::try_from(-n).ok())
+                        .map(Literal::Int),
+                    _ => None,
+                };
+                match literal {
+                    Some(literal) => {
+                        self.advance();
+                        self.advance();
+                        Ok(Pattern::Literal(literal))
+                    }
+                    None if matches!(self.peek(1).kind, TokenKind::BigInt(_)) => {
+                        self.advance();
+                        Err(self.error(
+                            "integer literal patterns beyond 64 bits are not supported — \
+                             match on a comparison instead, e.g. `match n == -1267650600228229401496703205376`",
+                        ))
+                    }
+                    None => Err(self.error(format!(
+                        "A '-' in a pattern must be followed by a number, found {}",
+                        self.peek(1).kind
+                    ))),
+                }
+            }
             TokenKind::Str(s) => {
                 self.advance();
                 Ok(Pattern::Literal(Literal::Str(s)))
