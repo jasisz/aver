@@ -2,6 +2,24 @@
 
 All notable changes to Aver are documented here. Starting with 0.10.0, minor releases get a codename — short, evocative, and it tells you what the release was really about.
 
+## 0.39.0 "Advent" (unreleased)
+
+> _Twelve days of puzzles nobody had seen, and the gaps they found._
+
+Most of this release comes from writing Advent of Code 2026 in Aver, with laws for every day.
+
+- **Negative numbers as match patterns.** `-1 -> …` and `-273.15 -> …` now parse, down to the smallest 64-bit `Int`.
+- **Empty entries of a map literal take their type.** `{7 => {}}` passed where a `Map<Int, Map<Int, Unit>>` is expected, and `{1 => {}, 5 => {1 => Unit}}` on its own, now check; before, the inner `{}` stayed `Map<K, V>` and was refused.
+- **One type error per mistake.** A wrong sample in a law's `given` was reported once per expanded case, hundreds of times; it is reported once.
+- **More laws close in the Aver proof kernel.** Steps now read a `?` on a law's left side, recursions that count down to any non-negative literal (`match value < 8` with `Int.div(value, 8)`), two writes to one map (in either order under different keys, the second winning under the same key), tuple patterns in `match` arms, a record update of an update, a cited symmetry law (`f(a, b) => f(b, a)`), and induction over a function whose accumulator the law builds (`tally(items, bump(counts, item))`). `List.drop(xs, List.len(xs)) = []` is a builtin fact.
+- **Maps keyed by tuples in proofs.** A law that reads the keys, values or entries of a map keyed by a tuple of `Int`, `String` and `Bool` is exported by `aver proof` instead of declined.
+- **Faster compiled Rust.** Fewer clones of large values passed alongside scalar arguments or handed back from a function, and a refinement whose bound reaches `-9223372036854775808` is held as a machine integer. A wasm-gc interpreter written in Aver runs about 15% faster.
+
+### Fixed
+
+- wasm-gc: a constructor of a type named like a loaded module (`Gate.On(n)` beside a module `Gate`) no longer fails validation.
+- wasm-gc: a map whose values are records holding maps (`Map<Int, Facts>` with a `Map` field in `Facts`) compiles instead of being refused.
+
 ## 0.38.0 "Pool" — 2026-11-24
 
 > _Jobs keep their workers, and threads keep their classes._
