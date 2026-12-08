@@ -1029,6 +1029,12 @@ fn rewrite_dotted_module_ref(
 
     Some(match segments.len() - split {
         0 => return None,
+        // `Gate.On` spells a constructor (`dotted_name_spells_constructor`):
+        // a module path is never followed by a variant alone, so its head is
+        // a type that shares its name with a module, one the walked module
+        // declares or imports. Renaming it to a flat function `Gate_On` left
+        // a constructor that nothing declares.
+        1 if crate::ast::name_is_type_like(segments[split]) => return None,
         1 => Expr::Ident(prefixed(&segments[..split].join("."), segments[split])),
         // A field of a binding the module exposes (`Lib.bounds.high`): the
         // inner `Lib.bounds` is rewritten on its own, keeping its stamp.

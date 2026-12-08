@@ -1093,3 +1093,62 @@ fn main() -> Int
         .validate_all(&bytes)
         .expect("qualified dependency return must validate");
 }
+
+/// A dependency declares a type named like another module of the program
+/// (Pestka's `Check.State` type `Kompot` beside its `Kompot` capability).
+/// `Gate.On(n)` and `Gate.Off` spell constructors of that type, in a module
+/// that does not depend on the module `Gate` at all; flattening used to read
+/// `Gate` as the module path and rename them to a flat `Gate_On`, which no
+/// type declares, and validation failed.
+#[test]
+fn type_named_like_a_module_keeps_its_constructors() {
+    let root = tempfile::tempdir().expect("temporary module root");
+    fs::write(
+        root.path().join("gate.av"),
+        r#"module Gate
+    intent = "A module whose name a type elsewhere also has."
+    exposes [open]
+
+fn open(n: Int) -> Int
+    n + 1
+"#,
+    )
+    .expect("write module Gate");
+    fs::write(
+        root.path().join("box.av"),
+        r#"module Box
+    intent = "Declares a type named like the module Gate."
+    exposes [Gate, wrap, unwrap]
+
+type Gate
+    Off
+    On(Int)
+
+fn wrap(n: Int) -> Gate
+    match n > 0
+        true -> Gate.On(n)
+        false -> Gate.Off
+
+fn unwrap(g: Gate) -> Int
+    match g
+        Gate.Off -> 0
+        Gate.On(n) -> n
+"#,
+    )
+    .expect("write module Box");
+
+    let entry = r#"module Main
+    intent = "Loads the module Gate and the type Gate together."
+    depends [Gate, Box]
+
+fn main() -> Int
+    Box.unwrap(Box.wrap(Gate.open(41)))
+"#;
+    let root_str = root.path().to_str().expect("utf-8 module root");
+    let (items, type_aliases) =
+        parse_pipeline_with_module_root(entry, Some(root_str)).expect("pipeline");
+    let bytes = compile_flattened(&items, &type_aliases).expect("wasm-gc compile");
+    wasmparser::Validator::new()
+        .validate_all(&bytes)
+        .expect("constructors of a type named like a module must validate");
+}
