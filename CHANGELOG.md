@@ -4,7 +4,7 @@ All notable changes to Aver are documented here. Starting with 0.10.0, minor rel
 
 ## 0.39.0 "Advent" (unreleased)
 
-> _Twelve days of puzzles nobody had seen, and the gaps they found._
+> _Puzzles nobody had seen before, and the gaps they found._
 
 Most of this release comes from writing Advent of Code 2026 in Aver, with laws for every day.
 
