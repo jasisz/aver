@@ -2,7 +2,7 @@
 
 All notable changes to Aver are documented here. Starting with 0.10.0, minor releases get a codename — short, evocative, and it tells you what the release was really about.
 
-## 0.39.0 "Advent" (unreleased)
+## 0.39.0 "Advent" — 2026-12-08
 
 > _Puzzles nobody had seen before, and the gaps they found._
 
