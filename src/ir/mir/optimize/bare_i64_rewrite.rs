@@ -780,12 +780,29 @@ fn rewrite_tail_inner(
         // callee's per-param context (`rewrite_call_args`), but the call
         // itself is never `Box`/`Unbox`ed. Treating it as a value (and
         // unboxing it in a bare-return fn) was the spurious-`Unbox` bug.
+        //
+        // One exception: a fn that returns `AverInt` tail-calling another
+        // fn that returns a raw `i64`. A bare-return fn never tail-calls
+        // another fn (`tail_value_is_bare`), so this is the only way the two
+        // can differ, and it happens on Rust when only one of two fns that
+        // call each other makes a tail call (no mutual-TCO trampoline, so
+        // neither signature is forced boxed). That call is emitted as an
+        // ordinary call, so its raw result is `Box`ed like any other value.
+        // On wasm-gc every member of a cycle keeps a boxed signature, so the
+        // callee never returns raw there.
         MirExpr::TailCall(mut tc) => {
             let target = tc.node.target;
             let callee = MirCallee::Fn(target);
             let args = std::mem::take(&mut tc.node.args);
             tc.node.args = rewrite_call_args(args, &callee, target == ctx.self_fn, ctx);
-            Spanned::new(MirExpr::TailCall(tc), line)
+            let call = Spanned::new(MirExpr::TailCall(tc), line);
+            if let Some(t) = ty {
+                call.set_ty(t);
+            }
+            match !bare_return && target != ctx.self_fn && call_returns_raw(&call.node, ctx) {
+                true => box_node(call),
+                false => call,
+            }
         }
         // A base-case value (a literal, a bare `Local`, an arithmetic tree,
         // an ordinary `Call`): rewrite for the fn's return representation.

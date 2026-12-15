@@ -576,6 +576,37 @@ fn main() -> Unit
     Console.print("r={loopit(5, 0)}")
 "#,
     ),
+    // Two fns that call each other, only one of them in tail position: the
+    // bare-return `all` is tail-called by the boxed-return `one`.
+    (
+        "mutual_tail_call_into_bare_return",
+        r#"module MutualTail
+    intent = "a boxed-return fn tail-calls a bare-return fn of its cycle"
+    depends []
+    effects [Console.print]
+
+type Tree
+    Leaf(Int)
+    Many(List<Tree>)
+
+fn mix(so: Int, next: Int) -> Int
+    Int.mod(so * 1000003 + next + 1, 2147483647)
+
+fn all(so: Int, trees: List<Tree>) -> Int
+    match trees
+        [] -> mix(so, -7)
+        [first, ..rest] -> all(one(so, first), rest)
+
+fn one(so: Int, tree: Tree) -> Int
+    match tree
+        Tree.Leaf(n) -> mix(so, n)
+        Tree.Many(trees) -> all(mix(so, 4), trees)
+
+fn main() -> Unit
+    ! [Console.print]
+    Console.print("r={one(1, Tree.Many([Tree.Leaf(2)]))}")
+"#,
+    ),
 ];
 
 #[test]
