@@ -135,6 +135,13 @@ def BytesSpec {C : Nat} (S : CarrierSpec C) (M : MCtx) (r : BytesRole)
   | .drop => ∀ a c v, a.length < 2147483648 → g [bytesW M.bytesArr a, .i64v c] = some v →
       v = bytesW M.bytesArr (a.drop c.toNat)
 
+def MapSpec {C : Nat} (S : CarrierSpec C) (M : MCtx) (kt vt : Ty)
+    (g : List WVal → Option WVal) : Prop :=
+  ∀ m key wm wk r, HasTy M m (.map kt vt) → HasTy M key kt →
+    SRepr S M m wm → SRepr S M key wk → g [wm, wk] = some r →
+    ∃ sv, builtinEval .mapGet [m, key] = some sv ∧
+      HasTy M sv (.option vt) ∧ SRepr S M sv r
+
 /-- `__aint_divmod(a, b, want_mod)`: Euclidean division (`want_mod = 0`) or
     remainder (`want_mod = 1`) on a canonical pair with a nonzero divisor, with
     a canonical result. -/
@@ -179,6 +186,8 @@ structure XHost {C : Nat} (S : CarrierSpec C) (M : MCtx) (host : HostTbl) : Prop
   /-- Every declared `Bytes` helper, the wall's run of its pinned template. -/
   bytesHelper : ∀ r f, M.bytesHelper r = some f →
     ∃ g, host f = some (r.arity, g) ∧ BytesSpec S M r g
+  mapHelper : ∀ kt vt f, M.mapHelper kt vt = some f →
+    ∃ g, host f = some (2, g) ∧ MapSpec S M kt vt g
   /-- `String.fromInt`, the wall's run of its pinned template
       (`StringHelpers.fromIntSem_spec`): the decimal bytes of a represented
       Int. -/
@@ -525,8 +534,17 @@ macro "esc_simp" "[" ls:Lean.Parser.Tactic.simpLemma,* "]" : tactic =>
       escFreeL_nil, escFreeL_append, escFreeI, Bool.and_true, Bool.true_and, Bool.and_self,
       escFree_smallCmp, escFree_boolCmp, escFree_floatCmp, escFree_bigCmpArm, escFree_intCmpTail,
       escFree_dfltB, escFree_bindFieldB, escFree_extractB, escFree_builtinTail, escFree_strOpTail,
-      strLitB, concatB, cmpArmB, vecGetOrB, divOrB, tryB, tagTestB, List.map,
+strLitB, concatB, cmpArmB, vecGetB, vecGetCondB, vecGetSomeB, vecGetNoneB, vecGetOrB,
+divOrB, tryB, tagTestB, List.map,
       List.cons_append, List.nil_append, $ls,*])
+
+theorem escFree_builtinB (k : Nat) (M : MCtx) (X : LCtx) (bi : Builtin)
+    (ts : Option (List Ty)) : escFreeL k (eraseL (builtinB M X bi ts)) = true := by
+  unfold builtinB
+  split
+  · unfold vecGetB
+    (repeat' split) <;> esc_simp []
+  · exact escFree_builtinTail k M bi ts
 
 mutual
   theorem escFree_lowerB (M : MCtx) (X : LCtx) : ∀ (Γ : Nat → Option Ty) (tail : Bool)
@@ -538,7 +556,7 @@ mutual
     | Γ, _, .call (.fn f) args, k => by
         simp only [lowerB]; esc_simp [escFree_lowerArgsB M X _ args]
     | Γ, _, .call (.builtin bi) args, k => by
-        simp only [lowerB]; esc_simp [escFree_lowerArgsB M X _ args]
+        simp only [lowerB]; esc_simp [escFree_lowerArgsB M X _ args, escFree_builtinB k M X bi]
     | Γ, _, .tailCall f args, k => by
         simp only [lowerB]; esc_simp [escFree_lowerArgsB M X _ args]
     | Γ, _, .binOp op l r, k => by
@@ -709,6 +727,17 @@ theorem upd_same {α : Type} (f : Nat → Option α) (i : Nat) (a : α) : upd f 
 theorem upd_ne {α : Type} (f : Nat → Option α) {i j : Nat} (a : α) (h : j ≠ i) :
     upd f i a j = f j := by
   simp [upd, h]
+
+theorem list_set_stored {α : Type} {xs : List α} {i : Nat} {x : α}
+    (h : xs[i]? = some x) : xs.set i x = xs := by
+  apply List.ext_getElem?
+  intro j
+  by_cases hj : j = i
+  · subst j
+    obtain ⟨hi, _⟩ := List.getElem?_eq_some_iff.mp h
+    rw [List.getElem?_set_self hi]
+    exact h.symm
+  · rw [List.getElem?_set_ne (fun h' => hj h'.symm)]
 
 /-! ## Locals-relation maintenance -/
 
@@ -1071,7 +1100,8 @@ theorem hasTy_list {M : MCtx} {v : SVal} {t : Ty} (h : HasTy M v (.list t)) :
 theorem builtin_step (host : HostTbl) (ar : Nat → Option Nat) (callee : Callee)
     {C : Nat} {S : CarrierSpec C} {M : MCtx}
     (bi : Builtin) (hnl : bi.listRole = none) (hnb : bi.isBytes = false)
-    (hfi : bi ≠ .strFromInt) (ts : List Ty) (T : Ty)
+    (hfi : bi ≠ .strFromInt) (hvg : bi ≠ .vecGet) (hmg : bi ≠ .mapGet)
+    (ts : List Ty) (T : Ty)
     (hty : builtinTy M bi ts = some T)
     (svs : List SVal) (ws : List WVal) (hT : HasTyL M svs ts) (hr : SReprL S M svs ws)
     (wl st : List WVal) (out : Out)
@@ -1143,8 +1173,68 @@ theorem builtin_step (host : HostTbl) (ar : Nat → Option Nat) (callee : Callee
         ⟨wh, wt, rfl, hwh, hwt⟩, rfl⟩
       rcases hasTy_list htl with rfl | ⟨x, r, rfl, _, _⟩ <;> rfl
     · cases hty
-  all_goals first | (simp [Builtin.isBytes] at hnb; done) | exact absurd rfl hfi | cases hty |
+  all_goals first | (simp [Builtin.isBytes] at hnb; done) | exact absurd rfl hfi |
+    exact absurd rfl hvg | exact absurd rfl hmg | cases hty |
     (simp [Builtin.listRole] at hnl; done)
+
+theorem builtinTy_vecGet_inv {M : MCtx} {ts : List Ty} {T : Ty}
+    (h : builtinTy M .vecGet ts = some T) :
+    ∃ t, ts = [.vec t, .int] ∧ t.hasDefault = true ∧ T = .option t := by
+  rcases ts with _ | ⟨a, rest⟩
+  · simp [builtinTy] at h
+  rcases rest with _ | ⟨b, rest⟩
+  · simp [builtinTy] at h
+  rcases rest with _ | ⟨c, rest⟩
+  · cases a <;> try {simp [builtinTy] at h}
+    rename_i t
+    cases b <;> try {simp [builtinTy] at h}
+    simp only [builtinTy] at h
+    split at h
+    · rename_i hd
+      simp only [Option.some.injEq] at h
+      exact ⟨t, rfl, hd, h.symm⟩
+    · cases h
+  · simp [builtinTy] at h
+
+theorem builtinTy_mapGet_inv {M : MCtx} {ts : List Ty} {T : Ty}
+    (h : builtinTy M .mapGet ts = some T) :
+    ∃ k v f, ts = [.map k v, k] ∧ k.containsEq = true ∧ v.hasDefault = true ∧
+      M.mapHelper k v = some f ∧ T = .option v := by
+  rcases ts with _ | ⟨a, _ | ⟨b, _ | ⟨c, rest⟩⟩⟩
+  · simp [builtinTy] at h
+  · simp [builtinTy] at h
+  · cases a <;> try {simp [builtinTy] at h}
+    rename_i k v
+    simp only [builtinTy] at h
+    split at h
+    · rename_i hall
+      simp only [Option.some.injEq] at h
+      rcases hall with ⟨rfl, hk, hv, hh⟩
+      simp only [Option.isSome_iff_exists] at hh
+      obtain ⟨f, hf⟩ := hh
+      exact ⟨k, v, f, rfl, hk, hv, hf, h.symm⟩
+    · cases h
+  · simp [builtinTy] at h
+
+theorem mapGet_step (R : XHost S M host) (ar : Nat → Option Nat) (callee : Callee)
+    {f : Nat}
+    {kt vt : Ty} {m key : SVal} {wm wk : WVal} {wl st : List WVal} {out : Out}
+    (hf : M.mapHelper kt vt = some f)
+    (hm : HasTy M m (.map kt vt)) (hk : HasTy M key kt)
+    (hrm : SRepr S M m wm) (hrk : SRepr S M key wk)
+    (hrun : wRunF host ar callee (eraseL (builtinTail M .mapGet (some [.map kt vt, kt])))
+      wl (wk :: wm :: st) = some out) :
+    ∃ sv w, builtinEval .mapGet [m, key] = some sv ∧ HasTy M sv (.option vt) ∧
+      SRepr S M sv w ∧ out = .ok wl (w :: st) := by
+  obtain ⟨g, hg, hspec⟩ := R.mapHelper kt vt f hf
+  simp only [builtinTail, hf, eraseL, eraseI] at hrun
+  cases hr : g [wm, wk] with
+  | none => simp [wRunF, hg, popArgs_two, hr] at hrun
+  | some r =>
+      simp [wRunF, hg, popArgs_two, hr] at hrun
+      subst hrun
+      obtain ⟨sv, he, ht, hs⟩ := hspec m key wm wk r hm hk hrm hrk hr
+      exact ⟨sv, r, he, ht, hs, rfl⟩
 
 /-- An `Int` interpolation part: the `String.fromInt` helper returns the
     decimal bytes of the Int (`XHost.fromInt`). -/
@@ -1364,6 +1454,21 @@ theorem vecCond_run (host : HostTbl) (ar : Nat → Option Nat) (callee : Callee)
     simp [h1, h2]
   all_goals first | exact h2 | exact Int.not_lt.mp h2
 
+/-- The standalone Vector bounds test reads its array through the universal
+subject scratch, so its byte shape includes the checked `ref.cast`. -/
+theorem vecCondCast_run (host : HostTbl) (ar : Nat → Option Nat) (callee : Callee) (M : MCtx)
+    (X : LCtx) (g : List WVal → Option WVal) (hg : host M.toIndex = some (1, g))
+    (wl st : List WVal) (wi : WVal) (ws : List WVal) (a : Int) (t : Ty)
+    (hwi : wl[X.cmp]? = some wi) (hwv : wl[X.subj]? = some (.arr (M.vecStruct t) ws))
+    (hr : g [wi] = some (.i32v a)) :
+    wRunF host ar callee (eraseL (vecGetCondB M X t)) wl st =
+    some (.ok wl (.i32v (if 0 ≤ a ∧ a % 4294967296 < (ws.length : Int) % 4294967296 then 1 else 0)
+      :: st)) := by
+  simp [vecGetCondB, eraseL, eraseI, wRunF, hwi, hwv, hg, hr, popArgs_one, b32]
+  by_cases h1 : 0 ≤ a <;> by_cases h2 : a % 4294967296 < (ws.length : Int) % 4294967296 <;>
+    simp [h1, h2]
+  all_goals first | exact h2 | exact Int.not_lt.mp h2
+
 /-- The fused `Vector.get`-or-default: in range, the element; otherwise the
     default's code runs. -/
 theorem vecGetOr_step (R : XHost S M host) {v i : Nat} {t : Ty} {vs : List SVal} {n : Int}
@@ -1413,6 +1518,136 @@ theorem vecGetOr_step (R : XHost S M host) {v i : Nat} {t : Ty} {vs : List SVal}
           fun h => hin (by have := hc.mp h; rw [hwsl] at this; exact this)
         simp only [hC, ↓reduceIte] at hseq
         exact ⟨hin, hseq⟩
+
+/-- A successful continuation whose next instruction reads a just-written
+scratch proves that the write landed (the local may otherwise be absent). -/
+theorem stash_read {host : HostTbl} {ar : Nat → Option Nat} {callee : Callee}
+    {j : Nat} {w : WVal} {wl st : List WVal} {xs ys : List WInstr} {out : Out}
+    (hx : xs = .localGet j :: ys)
+    (h : wRunF host ar callee xs (wl.set j w) st = some out) :
+    (wl.set j w)[j]? = some w := by
+  by_cases hj : j < wl.length
+  · exact List.getElem?_set_self hj
+  · subst hx
+    have hn : (wl.set j w)[j]? = none := by
+      rw [List.getElem?_eq_none]
+      simp only [List.length_set]
+      omega
+    simp [wRunF, hn] at h
+
+/-- Three concrete stack values are restored in source argument order. -/
+theorem popArgs_three (a b c : WVal) (st : List WVal) :
+    popArgs 3 (c :: b :: a :: st) = some ([a, b, c], st) := by
+  unfold popArgs
+  split
+  · rename_i h; simp at h; omega
+  · simp
+
+/-- The default filler runs, pushes one value and touches no local. -/
+theorem dflt_run {M : MCtx} (host : HostTbl) (ar : Nat → Option Nat) (callee : Callee)
+    (t : Ty) (ht : t.hasDefault = true) (wl st : List WVal) :
+    ∃ d, wRunF host ar callee (eraseL (dfltB M t)) wl st = some (.ok wl (d :: st)) := by
+  cases t <;> simp_all [Ty.hasDefault, dfltB, eraseL, eraseI, wRunF, popArgs_three]
+  split <;> simp [eraseL, eraseI, wRunF]
+
+/-- Standalone `Vector.get`: its operands are evaluated once before this
+tail, then parked in the certificate scratches. The result is a represented
+`Some` exactly in range and a represented `None` otherwise. -/
+theorem vecGet_step (R : XHost S M host) (X : LCtx) {env : Nat → Option SVal}
+    {t : Ty} {vs : List SVal} {n : Int}
+    {wv wi : WVal} {wl st : List WVal} {out : Out}
+    (hdt : t.hasDefault = true) (hvs : HasTyAll M vs t)
+    (hrv : SRepr S M (.vec t vs) wv) (hri : SRepr S M (.i n) wi)
+    (hl : LRel S M X env wl)
+    (hrun : wRunF host ar callee (eraseL (vecGetB M X t)) wl (wi :: wv :: st) = some out) :
+    ∃ sv w wl', builtinEval .vecGet [.vec t vs, .i n] = some sv ∧
+      HasTy M sv (.option t) ∧ SRepr S M sv w ∧ out = .ok wl' (w :: st) ∧
+      LRel S M X env wl' := by
+  obtain ⟨g, hg, hgc⟩ := R.toIndex
+  simp only [SRepr] at hrv hri
+  obtain ⟨hlen, ws, rfl, hws⟩ := hrv
+  have hwsl : ws.length = vs.length := (sreprL_length hws).symm
+  by_cases hscratch : X.cmp = X.subj
+  · simp [vecGetB, hscratch, eraseL, eraseI, wRunF] at hrun
+  simp only [vecGetB, if_neg hscratch] at hrun
+  let wl0 := (wl.set X.cmp wi).set X.subj (.arr (M.vecStruct t) ws)
+  have hrun1 : wRunF host ar callee
+      (eraseL ([.op (.localGet X.subj), .op (.refCast (M.vecStruct t)),
+          .op (.localSet X.subj)] ++ vecGetCondB M X t ++
+        [.ifElse (some (.option t)) (vecGetSomeB M X t) (vecGetNoneB M t)]))
+      wl0 st = some out := by
+    simpa [eraseL, eraseI, wRunF, wl0] using hrun
+  have hsubj : wl0[X.subj]? = some (.arr (M.vecStruct t) ws) := stash_read rfl hrun1
+  have hrun2 : wRunF host ar callee
+      (eraseL (vecGetCondB M X t ++
+        [.ifElse (some (.option t)) (vecGetSomeB M X t) (vecGetNoneB M t)]))
+      wl0 st = some out := by
+    simpa [eraseL, eraseI, wRunF, hsubj, list_set_stored hsubj] using hrun1
+  have hread : ∃ w, wl0[X.cmp]? = some w := by
+    simp only [vecGetCondB, eraseL_append, eraseL, eraseI, List.cons_append,
+      List.nil_append] at hrun2
+    cases hg' : wl0[X.cmp]? with
+    | none => simp [wRunF, hg'] at hrun2
+    | some w => exact ⟨w, rfl⟩
+  have hwi : wl0[X.cmp]? = some wi := by
+    dsimp [wl0]
+    rw [List.getElem?_set_ne (fun h => hscratch h.symm)]
+    by_cases hi : X.cmp < wl.length
+    · exact List.getElem?_set_self hi
+    · obtain ⟨w, hw⟩ := hread
+      dsimp [wl0] at hw
+      rw [List.getElem?_set_ne (fun h => hscratch h.symm)] at hw
+      have hn : (wl.set X.cmp wi)[X.cmp]? = none := by
+        rw [List.getElem?_eq_none]
+        simp only [List.length_set]
+        omega
+      rw [hn] at hw
+      cases hw
+  cases hr : g [wi] with
+  | none =>
+      simp [vecGetCondB, eraseL, eraseI, wRunF, hwi, hg, popArgs_one, hr] at hrun2
+  | some r =>
+      have hr' := hgc n wi r hri.1 hr
+      subst hr'
+      have hc := toIndex_cond n ws.length (by omega)
+      have hpre := vecCondCast_run host ar callee M X g hg wl0 st wi ws (toIndexW n) t
+        hwi hsubj hr
+      rw [eraseL_append, wRunF_append, hpre] at hrun2
+      simp only [seqOut] at hrun2
+      simp only [eraseL, eraseI] at hrun2
+      rw_if at hrun2
+      have hl0 := lrel_set_free (.arr (M.vecStruct t) ws)
+        (lrel_set_free wi hl hl.1.1) hl.1.2.1
+      by_cases hin : 0 ≤ n ∧ n < vs.length
+      · have hC := hc.mpr (by rw [hwsl]; exact hin)
+        simp only [hC, and_self, ↓reduceIte, Int.reduceEq] at hrun2
+        have hti : toIndexW n = n := by unfold toIndexW; split <;> omega
+        obtain ⟨x, hx⟩ : ∃ x, vs[n.toNat]? = some x :=
+          ⟨vs[n.toNat]'(by omega), List.getElem?_eq_getElem (by omega)⟩
+        obtain ⟨hlt, hx'⟩ := List.getElem?_eq_some_iff.mp hx
+        obtain ⟨wx, hwx, hsx⟩ := sreprL_get hws hx
+        simp [vecGetSomeB, eraseL, eraseI, wRunF, hsubj, hwi, hg, hr, hti, hwx,
+          popArgs_one, popArgs_two] at hrun2
+        obtain ⟨_, hout⟩ := hrun2
+        subst out
+        refine ⟨.some t x, .structv (M.optStruct t) [.i32v 1, wx], wl0, ?_, ?_, ?_, rfl, hl0⟩
+        · simp [builtinEval, hin, List.getElem?_eq_getElem hlt, hx']
+        · exact ⟨rfl, hasTyAll_get hvs hx⟩
+        · exact ⟨wx, rfl, hsx⟩
+      · have hC : ¬(0 ≤ toIndexW n ∧
+            toIndexW n % 4294967296 < (ws.length : Int) % 4294967296) :=
+          fun h => hin (by have := hc.mp h; rw [hwsl] at this; exact this)
+        simp only [hC, ↓reduceIte] at hrun2
+        obtain ⟨d, hd⟩ := dflt_run host ar callee (M := M) t hdt wl0 (.i32v 0 :: st)
+        simp only [vecGetNoneB, eraseL_append, eraseL, eraseI, List.cons_append,
+          List.nil_append, wRunF] at hrun2
+        rw [wRunF_append, hd, seqOut] at hrun2
+        simp [eraseL, eraseI, wRunF, popArgs_two] at hrun2
+        subst hrun2
+        refine ⟨.none t, .structv (M.optStruct t) [.i32v 0, d], wl0, ?_, ?_, ?_, rfl, hl0⟩
+        · simp [builtinEval, hin]
+        · simp [HasTy]
+        · exact ⟨d, rfl⟩
 
 end StrHost
 
@@ -1515,13 +1750,6 @@ theorem hasTyL_nil_inv' {M : MCtx} {svs : List SVal} (h : HasTyL M svs []) : svs
   | nil => rfl
   | cons _ _ => simp [HasTyL] at h
 
-theorem popArgs_three (a b c : WVal) (st : List WVal) :
-    popArgs 3 (c :: b :: a :: st) = some ([a, b, c], st) := by
-  unfold popArgs
-  split
-  · rename_i h; simp at h; omega
-  · simp
-
 section Binders
 variable {C : Nat} {S : CarrierSpec C} {M : MCtx} {X : LCtx}
   (host : HostTbl) (ar : Nat → Option Nat) (callee : Callee)
@@ -1533,12 +1761,6 @@ theorem res_any_tail {tail : Bool} {env : Nat → Option SVal} {st : List WVal} 
   | ok wl' st' => exact h
   | ret w => exact absurd h.1 (by simp)
   | br _ _ _ => exact h.elim
-
-/-- The default filler runs, pushes one value and touches no local. -/
-theorem dflt_run (t : Ty) (ht : t.hasDefault = true) (wl st : List WVal) :
-    ∃ d, wRunF host ar callee (eraseL (dfltB M t)) wl st = some (.ok wl (d :: st)) := by
-  cases t <;> simp_all [Ty.hasDefault, dfltB, eraseL, eraseI, wRunF, popArgs_three]
-  split <;> simp [eraseL, eraseI, wRunF]
 
 /-- The Option / Result tag test on the struct in the subject scratch. -/
 theorem tagTest_run (ss idx : Nat) (tag : Int) (fs : List WVal) (wl st : List WVal)
@@ -2028,7 +2250,7 @@ theorem tyOf_match_inv {s : Expr} {arms : Arms} {T : Ty}
        (∃ t, Ts = .option t ∧ tyOptArms M n Γ tail t arms = some T) ∨
        (∃ t e, Ts = .result t e ∧ tyResArms M n Γ tail t e arms = some T) ∨
        (∃ tid, Ts = .sum tid ∧ sumOk M tid = true ∧ varExhaustive M tid arms = true ∧
-          2 ≤ arms.length ∧ tyVarArms M n Γ tail tid arms = some T) ∨
+          1 ≤ arms.length ∧ tyVarArms M n Γ tail tid arms = some T) ∨
        (Ts = .string ∧ tyStrArms M n Γ tail arms = some T) ∨
        (∃ tid, Ts = .record tid ∧ tyTupArms M n Γ tail tid arms = some T) ∨
        (∃ t, Ts = .list t ∧ tyListArms M n Γ tail t arms = some T)) := by
@@ -2104,8 +2326,8 @@ theorem sumOk_inj {M : MCtx} {tid a b : Nat} {fa fb : List Ty} (hok : sumOk M ti
   cases hcs'
   unfold sumOk at hok
   rw [hcs] at hok
-  simp only [Bool.and_eq_true, List.all_eq_true, List.mem_range] at hok
-  have := hok.2 a hal b hbl
+  simp only [List.all_eq_true, List.mem_range] at hok
+  have := hok a hal b hbl
   simpa [h] using this
 
 theorem varExhaustive_covers {M : MCtx} {tid c : Nat} {arms : Arms} {fts : List Ty}
@@ -2342,27 +2564,6 @@ theorem run_nullTest_struct (host : HostTbl) (ar : Nat → Option Nat) (callee :
       wRunF host ar callee ys wl (b32 false :: st) := by
   simp [wRunF, h]
 
-/-! ## Reading back a stashed scratch local
-
-A scratch local need not exist (`LRel` does not demand it). Every template
-that stashes a value reads the scratch back as its very next instruction, and
-that read fails on a missing local, so a successful run proves the stash
-landed. -/
-
-theorem stash_read {host : HostTbl} {ar : Nat → Option Nat} {callee : Callee}
-    {j : Nat} {w : WVal} {wl st : List WVal} {xs ys : List WInstr} {out : Out}
-    (hx : xs = .localGet j :: ys)
-    (h : wRunF host ar callee xs (wl.set j w) st = some out) :
-    (wl.set j w)[j]? = some w := by
-  by_cases hj : j < wl.length
-  · exact List.getElem?_set_self hj
-  · subst hx
-    have hn : (wl.set j w)[j]? = none := by
-      rw [List.getElem?_eq_none]
-      simp only [List.length_set]
-      omega
-    simp [wRunF, hn] at h
-
 theorem lowerOptArms_head {M : MCtx} {X : LCtx} {Γ : Nat → Option Ty} {tail : Bool}
     {bt : Option Ty} {t : Ty} {arms : Arms} {T : Ty}
     (h : tyOptArms M X.n Γ tail t arms = some T) :
@@ -2397,11 +2598,12 @@ theorem lowerResArms_head {M : MCtx} {X : LCtx} {Γ : Nat → Option Ty} {tail :
 
 theorem lowerVarArms_head {M : MCtx} {X : LCtx} {Γ : Nat → Option Ty} {tail : Bool}
     {bt : Option Ty} {tid : Nat} {arms : Arms} {T : Ty}
-    (h : tyVarArms M X.n Γ tail tid arms = some T) (hlen : 2 ≤ arms.length) :
+    (h : tyVarArms M X.n Γ tail tid arms = some T) (hlen : 1 ≤ arms.length) :
     ∃ ys, eraseL (lowerVarArms M X Γ tail bt tid arms) = .localGet X.subj :: ys := by
   match arms, h, hlen with
   | .nil, _, hlen => simp [Arms.length] at hlen
-  | .cons _ _ .nil, _, hlen => simp [Arms.length] at hlen
+  | .cons p b .nil, h, _ =>
+      simp [lowerVarArms, eraseL, eraseI]
   | .cons p b (.cons p' b' r), h, _ =>
       simp only [tyVarArms] at h
       cases p with
@@ -4999,6 +5201,33 @@ theorem agreement_step :
       · exact Or.inr (esc_up hE hseq (fun h => by simp [eval, h]) (fun x hx => by simp [escv, hx])
           (fun R hR => by simp [bareTries, hR]))
       simp only [seqOut] at hseq
+      by_cases hvg : bi = .vecGet
+      · subst hvg
+        obtain ⟨t, rfl, hdt, rfl⟩ := builtinTy_vecGet_inv hbt
+        obtain ⟨vv, svs1, rfl, hv, hT1⟩ := hasTyL_cons_inv hTs
+        obtain ⟨vi, svs2, rfl, hi, hT2⟩ := hasTyL_cons_inv hT1
+        have := hasTyL_nil_inv hT2; subst this
+        obtain ⟨wv, ws1, rfl, hwv, hr1⟩ := sreprL_cons_inv hrep
+        obtain ⟨wi, ws2, rfl, hwi, hr2⟩ := sreprL_cons_inv hr1
+        have := sreprL_nil_inv hr2; subst this
+        obtain ⟨vs, rfl, hvs⟩ := hasTy_vec hv
+        obtain ⟨z, rfl⟩ := hasTy_int hi
+        obtain ⟨sv, w, wl2, hbe, hT, hsw, rfl, hl2⟩ :=
+          vecGet_step R X hdt hvs hwv hwi hl1 hseq
+        exact Or.inl ⟨sv, by simp [eval, hevs, hbe], hT, res_ok hsw hl2⟩
+      simp [builtinB, hvg] at hseq
+      by_cases hmg : bi = .mapGet
+      · subst hmg
+        obtain ⟨k, v, f, rfl, _, _, hf, rfl⟩ := builtinTy_mapGet_inv hbt
+        obtain ⟨m, svs1, rfl, hm, hT1⟩ := hasTyL_cons_inv hTs
+        obtain ⟨key, svs2, rfl, hk, hT2⟩ := hasTyL_cons_inv hT1
+        have := hasTyL_nil_inv hT2; subst this
+        obtain ⟨wm, ws1, rfl, hwm, hr1⟩ := sreprL_cons_inv hrep
+        obtain ⟨wk, ws2, rfl, hwk, hr2⟩ := sreprL_cons_inv hr1
+        have := sreprL_nil_inv hr2; subst this
+        obtain ⟨sv, w, hbe, hT, hsw, rfl⟩ :=
+          mapGet_step R ar callee hf hm hk hwm hwk hseq
+        exact Or.inl ⟨sv, by simp [eval, hevs, hbe], hT, res_ok hsw hl1⟩
       by_cases hfi : bi = .strFromInt
       · subst hfi
         obtain ⟨sv, w, hbe, hT, hsw, rfl⟩ :=
@@ -5009,7 +5238,7 @@ theorem agreement_step :
           cases hib : bi.isBytes with
           | false =>
               obtain ⟨sv, w, hbe, hT, hsw, rfl⟩ :=
-                builtin_step host ar callee bi hlr hib hfi ts T hbt svs ws hTs hrep wl1 st out hseq
+                builtin_step host ar callee bi hlr hib hfi hvg hmg ts T hbt svs ws hTs hrep wl1 st out hseq
               exact Or.inl ⟨sv, by simp [eval, hevs, hbe], hT, res_ok hsw hl1⟩
           | true =>
               obtain ⟨sv, w, hbe, hT, hsw, rfl⟩ :=
@@ -5658,7 +5887,7 @@ theorem agreement_step :
           split at htd
           · assumption
           · cases htd
-        have htail : ∀ ts, builtinTail M (if m then .intMod else .intDiv) ts = [] := by
+        have htail : ∀ ts, builtinB M X (if m then .intMod else .intDiv) ts = [] := by
           intro ts; cases m <;> rfl
         simp only [lowerW, lowerB, hvg, hdg, lowerArgsB, htail, eraseL_append, List.append_nil,
           List.append_assoc] at hrun
@@ -5719,6 +5948,7 @@ theorem agreement_step :
           | float => simp [ctorTy] at hct
           | string => simp [ctorTy] at hct
           | vec _ => simp [ctorTy] at hct
+          | map _ _ => simp [ctorTy] at hct
           | list _ => simp [ctorTy] at hct
           | «opaque» _ => simp [ctorTy] at hct
           | bytes => simp [ctorTy] at hct
@@ -5759,6 +5989,7 @@ theorem agreement_step :
           | float => simp [ctorTy] at hct
           | string => simp [ctorTy] at hct
           | vec _ => simp [ctorTy] at hct
+          | map _ _ => simp [ctorTy] at hct
           | list _ => simp [ctorTy] at hct
           | «opaque» _ => simp [ctorTy] at hct
           | bytes => simp [ctorTy] at hct
@@ -5800,6 +6031,7 @@ theorem agreement_step :
           | float => simp [ctorTy] at hct
           | string => simp [ctorTy] at hct
           | vec _ => simp [ctorTy] at hct
+          | map _ _ => simp [ctorTy] at hct
           | list _ => simp [ctorTy] at hct
           | «opaque» _ => simp [ctorTy] at hct
           | bytes => simp [ctorTy] at hct
@@ -5841,6 +6073,7 @@ theorem agreement_step :
           | float => simp [ctorTy] at hct
           | string => simp [ctorTy] at hct
           | vec _ => simp [ctorTy] at hct
+          | map _ _ => simp [ctorTy] at hct
           | list _ => simp [ctorTy] at hct
           | «opaque» _ => simp [ctorTy] at hct
           | bytes => simp [ctorTy] at hct
@@ -5887,6 +6120,7 @@ theorem agreement_step :
           | float => simp [ctorTy] at hct
           | string => simp [ctorTy] at hct
           | vec _ => simp [ctorTy] at hct
+          | map _ _ => simp [ctorTy] at hct
           | list _ => simp [ctorTy] at hct
           | «opaque» _ => simp [ctorTy] at hct
           | bytes => simp [ctorTy] at hct
@@ -6827,6 +7061,12 @@ theorem agreementVarArms_step :
       simp [tyVarArms] at hty
   | .cons p b .nil, hsz, Γ, env, tail, T, wl, st, out, bt, tid, cv, fs, ws, fts, hss, hws, hcf, hfs,
       hcov, _, hty, henv, hl, hrun => by
+      simp only [lowerVarArms, eraseL_append] at hrun
+      have hnoop : wRunF host ar callee
+          (eraseL [.op (.localGet X.subj), .op (.localSet X.subj)]) wl st =
+          some (.ok wl st) := by
+        simp [eraseL, eraseI, wRunF, hss, list_set_stored hss]
+      rw [wRunF_append, hnoop, seqOut] at hrun
       simp only [tyVarArms] at hty
       cases hva : varArmΓ M X.n Γ tid p with
       | none => simp [hva] at hty

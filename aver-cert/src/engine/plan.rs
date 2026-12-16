@@ -19,6 +19,7 @@ pub enum PlanTy {
     Str,
     Vec(Box<PlanTy>),
     List(Box<PlanTy>),
+    Map(Box<PlanTy>, Box<PlanTy>),
     Opaque(u32),
     /// `Bytes`: the packed `(array (mut i8))` of its octets
     /// (`Schema.TypeTable.bytesArr`).
@@ -58,6 +59,7 @@ pub enum PlanBuiltin {
     BoolNot,
     ListPrepend,
     VecGet,
+    MapGet,
     /// `Int.div` / `Int.mod`, admitted only fused under `Result.withDefault`
     /// with an Int literal default.
     IntDiv,
@@ -467,6 +469,9 @@ pub struct PlanTypeTable {
     pub results: Vec<(PlanTy, PlanTy, u32)>,
     pub vecs: Vec<(PlanTy, u32)>,
     pub lists: Vec<(PlanTy, u32)>,
+    /// Readable maps: key type, value type, map heap type, and boxed-Option
+    /// lookup helper function.
+    pub maps: Vec<(PlanTy, PlanTy, u32, u32)>,
     pub opaques: Vec<(u32, u32)>,
     pub str_segs: Vec<(Vec<u8>, u32)>,
     /// The cons helper of each `List<T>` a non-empty literal builds
@@ -561,6 +566,7 @@ impl PlanTy {
             PlanTy::Str => ".string".into(),
             PlanTy::Vec(t) => format!("(.vec {})", t.lean()),
             PlanTy::List(t) => format!("(.list {})", t.lean()),
+            PlanTy::Map(k, v) => format!("(.map {} {})", k.lean(), v.lean()),
             PlanTy::Opaque(t) => format!("(.opaque {t})"),
             PlanTy::Bytes => ".bytes".into(),
             PlanTy::Word => ".word".into(),
@@ -614,6 +620,7 @@ impl PlanCallee {
                     PlanBuiltin::BoolNot => ".boolNot",
                     PlanBuiltin::ListPrepend => ".listPrepend",
                     PlanBuiltin::VecGet => ".vecGet",
+                    PlanBuiltin::MapGet => ".mapGet",
                     PlanBuiltin::IntDiv => ".intDiv",
                     PlanBuiltin::IntMod => ".intMod",
                     PlanBuiltin::ListLen => ".listLen",
@@ -1011,6 +1018,12 @@ impl PlanTypeTable {
         let results = field("results", "Ty × Ty × Nat", &results);
         let vecs = field("vecs", "Ty × Nat", &pairs(&self.vecs));
         let lists = field("lists", "Ty × Nat", &pairs(&self.lists));
+        let maps = self
+            .maps
+            .iter()
+            .map(|(k, v, ty, get)| format!("({}, {}, {ty}, {get})", k.lean(), v.lean()))
+            .collect::<Vec<_>>();
+        let maps = field("maps", "Ty × Ty × Nat × Nat", &maps);
         let opaques = field("opaques", "Nat × Nat", &opaques);
         let segs = field("strSegs", "List Nat × Nat", &segs);
         // Written only when present: the wall's default is the empty list,
@@ -1071,7 +1084,7 @@ impl PlanTypeTable {
             .filter_map(|rest| rest.split_once(" :").map(|(n, _)| n.to_string()))
             .collect();
         let text = format!(
-            "{decls}def {name} : TypeTable :=\n  {{ carrier := {}, mag := {}, str := {}, strVec := {},\n    records := {records},\n    sums := {sums},\n    options := {options}, results := {results},\n    vecs := {vecs}, lists := {lists}, opaques := {opaques},\n    strSegs := {segs}{cons}{helpers}{sat}{bytes} }}\n\n",
+            "{decls}def {name} : TypeTable :=\n  {{ carrier := {}, mag := {}, str := {}, strVec := {},\n    records := {records},\n    sums := {sums},\n    options := {options}, results := {results},\n    vecs := {vecs}, lists := {lists}, maps := {maps}, opaques := {opaques},\n    strSegs := {segs}{cons}{helpers}{sat}{bytes} }}\n\n",
             lean_opt_nat(self.carrier),
             lean_opt_nat(self.mag),
             lean_opt_nat(self.str_),

@@ -547,13 +547,12 @@ fn a_certified_build_certifies_single_constructor_sums() {
     }
 }
 
-/// A Vector a function only passes along (chooses, stores in a constructor or
-/// a record, matches or projects out, returns) is certified as an opaque
-/// value: the plan holds the emitter's own reference, the version struct over
-/// the Vector's array, and no plan operation reads it. A function that reads
-/// a Vector (`Vector.get`) or builds one (`Vector.new`) is declined.
+/// A read-only Vector is certified as the array the wall models, whether a
+/// function passes it along or reads it with total `Vector.get`. A function
+/// that builds or updates a Vector still uses the versioned representation
+/// and is declined until those operations have plan rules.
 #[test]
-fn a_certified_build_passes_vectors_along_as_opaque_values() {
+fn a_certified_build_certifies_read_only_vectors_and_get() {
     use wasmparser::{CompositeInnerType, HeapType, Parser, Payload, TypeRef, ValType};
     let repo_root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let entry = Entry {
@@ -568,10 +567,11 @@ fn a_certified_build_passes_vectors_along_as_opaque_values() {
         "sizeOf",
         "cellsOf",
         "withCells",
+        "cellAt",
     ] {
         assert!(names.iter().any(|n| n == name), "{name} not in {names:?}");
     }
-    for name in ["cellAt", "emptyCells"] {
+    for name in ["emptyCells"] {
         assert!(!names.iter().any(|n| n == name), "{name} in {names:?}");
     }
     let mut types = Vec::new();
@@ -618,10 +618,26 @@ fn a_certified_build_passes_vectors_along_as_opaque_values() {
         panic!("a Vector parameter has a concrete heap type: {r:?}");
     };
     let version = idx.as_module_index().expect("module type index") as usize;
-    let CompositeInnerType::Struct(st) = &types[version].composite_type.inner else {
-        panic!("a Vector value is a version struct, not a bare array");
+    let CompositeInnerType::Array(array) = &types[version].composite_type.inner else {
+        panic!("a read-only certified Vector value is a bare array");
     };
-    assert_eq!(st.fields.len(), 3, "arr, diff and held");
+    assert!(array.0.mutable, "the runtime Vector array remains mutable");
+}
+
+/// A read-only Map and its `get` helper are admitted as one total lookup:
+/// the plan result is `Option`, so a missing key is represented explicitly.
+#[test]
+fn a_certified_build_certifies_read_only_maps_and_get() {
+    let repo_root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let entry = Entry {
+        file: "tools/certkit/fixtures/mappass.av".into(),
+        module_root: None,
+    };
+    let (bytes, names) = compile(&repo_root, &entry, &["--certify", "--examples"], true).unwrap();
+    wasmparser::validate(&bytes).expect("certified read-only Map module validates");
+    for name in ["lookup", "lookupOr"] {
+        assert!(names.iter().any(|n| n == name), "{name} not in {names:?}");
+    }
 }
 
 /// The `i64.mul` count of each named export's body.
@@ -644,7 +660,7 @@ fn op_counts(
     names: &[&str],
     pick: impl Fn(&wasmparser::Operator) -> bool,
 ) -> Vec<usize> {
-    use wasmparser::{Operator, Parser, Payload, TypeRef};
+    use wasmparser::{Parser, Payload, TypeRef};
     let mut imported = 0;
     let mut index = vec![None; names.len()];
     let mut bodies = Vec::new();

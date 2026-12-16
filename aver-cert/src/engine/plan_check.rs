@@ -157,6 +157,25 @@ impl<'a> MCtx<'a> {
         idx_or(21, self.tt.lists.iter().find(|l| &l.0 == t).map(|l| l.1))
     }
 
+    fn map_struct(&self, k: &PlanTy, v: &PlanTy) -> u64 {
+        idx_or(
+            29,
+            self.tt
+                .maps
+                .iter()
+                .find(|m| &m.0 == k && &m.1 == v)
+                .map(|m| m.2),
+        )
+    }
+
+    fn map_get(&self, k: &PlanTy, v: &PlanTy) -> Option<u64> {
+        self.tt
+            .maps
+            .iter()
+            .find(|m| &m.0 == k && &m.1 == v)
+            .map(|m| u64::from(m.3))
+    }
+
     /// `MCtx.listCons`: the declared cons helper of `List<t>`.
     fn list_cons(&self, t: &PlanTy) -> Option<u32> {
         self.tt.list_cons.iter().find(|l| &l.0 == t).map(|l| l.1)
@@ -171,10 +190,6 @@ impl<'a> MCtx<'a> {
             return false;
         };
         let cs = &s.ctors;
-        let newtype = cs.len() == 1 && cs[0].1.len() == 1;
-        if newtype {
-            return false;
-        }
         (0..cs.len()).all(|a| {
             (0..cs.len()).all(|b| {
                 a == b || self.ctor_struct(tid, a as u32) != self.ctor_struct(tid, b as u32)
@@ -278,6 +293,7 @@ fn has_default(t: &PlanTy) -> bool {
             | PlanTy::Float
             | PlanTy::List(_)
             | PlanTy::Vec(_)
+            | PlanTy::Map(_, _)
             | PlanTy::Bytes
     )
 }
@@ -421,6 +437,15 @@ impl MCtx<'_> {
             }
             (PlanBuiltin::BoolNot, [PlanTy::Bool]) => Some(PlanTy::Bool),
             (PlanBuiltin::ListPrepend, [t, PlanTy::List(t2)]) if t == t2.as_ref() => Some(list(t)),
+            (PlanBuiltin::VecGet, [PlanTy::Vec(t), PlanTy::Int]) if has_default(t) => {
+                Some(PlanTy::Option(t.clone()))
+            }
+            (PlanBuiltin::MapGet, [PlanTy::Map(k, v), k2])
+                if k.as_ref() == k2 && contains_eq(k) && has_default(v) =>
+            {
+                self.map_get(k, v)
+                    .map(|_| PlanTy::Option(Box::new(v.as_ref().clone())))
+            }
             (PlanBuiltin::ListLen, [PlanTy::List(t)]) => has(R::Len, t).then_some(PlanTy::Int),
             (PlanBuiltin::ListReverse, [PlanTy::List(t)]) => has(R::Reverse, t).then(|| list(t)),
             (PlanBuiltin::ListConcat, [PlanTy::List(t), PlanTy::List(t2)]) => {
@@ -699,7 +724,7 @@ impl MCtx<'_> {
                 PlanTy::Option(t) => self.ty_opt_arms(n, g, tail, &t, arms),
                 PlanTy::Result(t, er) => self.ty_res_arms(n, g, tail, &t, &er, arms),
                 PlanTy::Sum(tid) => {
-                    (self.sum_ok(tid) && self.var_exhaustive(tid, arms) && arms.len() >= 2)
+                    (self.sum_ok(tid) && self.var_exhaustive(tid, arms) && !arms.is_empty())
                         .then_some(())?;
                     self.ty_var_arms(n, g, tail, tid, arms)
                 }
@@ -980,6 +1005,7 @@ fn no_eqref(t: &PlanTy) -> bool {
         PlanTy::Eqref => false,
         PlanTy::Option(x) | PlanTy::Vec(x) | PlanTy::List(x) => no_eqref(x),
         PlanTy::Result(x, e) => no_eqref(x) && no_eqref(e),
+        PlanTy::Map(k, v) => no_eqref(k) && no_eqref(v),
         _ => true,
     }
 }
@@ -1006,6 +1032,7 @@ fn inhab_ty(r: &BTreeSet<u32>, s: &BTreeSet<u32>, t: &PlanTy) -> bool {
         | PlanTy::Option(_)
         | PlanTy::List(_)
         | PlanTy::Vec(_)
+        | PlanTy::Map(_, _)
         | PlanTy::Bytes => true,
         PlanTy::Result(x, e) => inhab_ty(r, s, x) || inhab_ty(r, s, e),
         PlanTy::Record(tid) => r.contains(tid),
@@ -1456,9 +1483,52 @@ impl MCtx<'_> {
             PlanTy::Float => vec![BI::Op(WI::F64Const(0))],
             PlanTy::List(x) => vec![BI::NullOf(self.list_struct(x))],
             PlanTy::Vec(x) => vec![BI::NullOf(self.vec_struct(x))],
+            PlanTy::Map(k, v) => vec![BI::NullOf(self.map_struct(k, v))],
             PlanTy::Bytes => vec![BI::NullOf(self.bytes_arr)],
             _ => vec![],
         }
+    }
+
+    fn vec_get_tail(&self, x: &LCtx, t: &PlanTy) -> Vec<BI> {
+        let vec_ty = self.vec_struct(t);
+        if x.cmp == x.subj {
+            return vec![BI::NullOf(vec_ty), BI::Op(WI::ArrayLen)];
+        }
+        let opt_ty = self.opt_struct(t);
+        let mut none = ops(vec![WI::I32Const(0)]);
+        none.extend(self.dflt(t));
+        none.push(BI::Op(WI::StructNew(opt_ty)));
+        vec![
+            BI::Op(WI::LocalSet(x.cmp)),
+            BI::Op(WI::LocalSet(x.subj)),
+            BI::Op(WI::LocalGet(x.subj)),
+            BI::Op(WI::RefCast(vec_ty)),
+            BI::Op(WI::LocalSet(x.subj)),
+            BI::Op(WI::LocalGet(x.cmp)),
+            BI::Op(WI::Call(self.to_index)),
+            BI::Op(WI::I32Const(0)),
+            BI::Op(WI::I32GeS),
+            BI::Op(WI::LocalGet(x.cmp)),
+            BI::Op(WI::Call(self.to_index)),
+            BI::Op(WI::LocalGet(x.subj)),
+            BI::Op(WI::RefCast(vec_ty)),
+            BI::Op(WI::ArrayLen),
+            BI::Op(WI::I32LtU),
+            BI::Op(WI::I32And),
+            BI::If(
+                Some(PlanTy::Option(Box::new(t.clone()))),
+                ops(vec![
+                    WI::I32Const(1),
+                    WI::LocalGet(x.subj),
+                    WI::RefCast(vec_ty),
+                    WI::LocalGet(x.cmp),
+                    WI::Call(self.to_index),
+                    WI::ArrayGet(vec_ty),
+                    WI::StructNew(opt_ty),
+                ]),
+                none,
+            ),
+        ]
     }
 
     fn lower_args(&self, x: &LCtx, g: &Gamma, es: &[PlanExpr]) -> Vec<BI> {
@@ -1491,7 +1561,19 @@ impl MCtx<'_> {
             }
             PlanExpr::Call(PlanCallee::Builtin(b), args) => {
                 let mut out = self.lower_args(x, g, args);
-                match (b, self.tys_of(n, g, args).as_deref()) {
+                let arg_tys = self.tys_of(n, g, args);
+                if let (PlanBuiltin::VecGet, Some([PlanTy::Vec(t), PlanTy::Int])) =
+                    (b, arg_tys.as_deref())
+                {
+                    out.extend(self.vec_get_tail(x, t));
+                    return out;
+                }
+                match (b, arg_tys.as_deref()) {
+                    (PlanBuiltin::MapGet, Some([PlanTy::Map(k, v), _])) => {
+                        if let Some(get) = self.map_get(k, v) {
+                            out.push(BI::Op(WI::Call(get)));
+                        }
+                    }
                     (PlanBuiltin::BoolAnd, _) => out.push(BI::Op(WI::I32And)),
                     (PlanBuiltin::BoolOr, _) => out.push(BI::Op(WI::I32Or)),
                     (PlanBuiltin::BoolNot, _) => out.push(BI::Op(WI::I32Eqz)),
@@ -2036,7 +2118,8 @@ impl MCtx<'_> {
             [] => vec![],
             [(p, b)] => match p {
                 PlanPat::Ctor(PlanCtor::User(t2, c), bs) => {
-                    let mut out = extract(x.subj, self.ctor_struct(*t2, *c), bs);
+                    let mut out = vec![BI::Op(WI::LocalGet(x.subj)), BI::Op(WI::LocalSet(x.subj))];
+                    out.extend(extract(x.subj, self.ctor_struct(*t2, *c), bs));
                     let g2 = self
                         .var_arm_gamma(x.n, g, tid, p)
                         .unwrap_or_else(|| g.clone());
@@ -2199,6 +2282,7 @@ impl MCtx<'_> {
             PlanTy::Str => heap(self.str_, out),
             PlanTy::Vec(x) => heap(self.vec_struct(x), out),
             PlanTy::List(x) => heap(self.list_struct(x), out),
+            PlanTy::Map(k, v) => heap(self.map_struct(k, v), out),
             PlanTy::Opaque(tid) => heap(self.opaque_struct(*tid), out),
             PlanTy::Bytes => heap(self.bytes_arr, out),
             PlanTy::Word => {
@@ -2468,6 +2552,7 @@ impl MCtx<'_> {
             PlanTy::Str => r(self.str_),
             PlanTy::Vec(x) => r(self.vec_struct(x)),
             PlanTy::List(x) => r(self.list_struct(x)),
+            PlanTy::Map(k, v) => r(self.map_struct(k, v)),
             PlanTy::Opaque(tid) => r(self.opaque_struct(*tid)),
             PlanTy::Bytes => r(self.bytes_arr),
         }

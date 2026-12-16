@@ -1672,6 +1672,10 @@ fn collect_encoder_shapes(
         SourceEncoder::Option(inner)
         | SourceEncoder::List(inner)
         | SourceEncoder::Vector(inner) => collect_encoder_shapes(inner, records, sums),
+        SourceEncoder::Map { key, value } => {
+            collect_encoder_shapes(key, records, sums);
+            collect_encoder_shapes(value, records, sums);
+        }
         SourceEncoder::Result { ok, err } => {
             collect_encoder_shapes(ok, records, sums);
             collect_encoder_shapes(err, records, sums);
@@ -2617,6 +2621,13 @@ fn read_source_encoder_at(
         bridge_statement::ENCODER_KIND_VECTOR => {
             exact_object_fields(value, context, &["kind", "elem"])?;
             Ok(SourceEncoder::Vector(child("elem")?))
+        }
+        bridge_statement::ENCODER_KIND_MAP => {
+            exact_object_fields(value, context, &["kind", "key", "value"])?;
+            Ok(SourceEncoder::Map {
+                key: child("key")?,
+                value: child("value")?,
+            })
         }
         other => Err(format!(
             "cert-manifest.json `{context}` declares unknown source-bridge encoder kind `{}`",
@@ -4081,6 +4092,10 @@ mod tests {
             },
             SourceEncoder::List(Box::new(SourceEncoder::Bool)),
             SourceEncoder::Vector(Box::new(SourceEncoder::Int)),
+            SourceEncoder::Map {
+                key: Box::new(SourceEncoder::Str),
+                value: Box::new(SourceEncoder::Int),
+            },
         ] {
             let json: Value = serde_json::from_str(&encoder.to_json()).expect("valid JSON");
             assert_eq!(read_source_encoder(&json, "e").unwrap(), encoder);

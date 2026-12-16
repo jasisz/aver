@@ -176,7 +176,8 @@ true through its contracts. -/
 def trapHost : HostFns :=
   { add := fun _ => none, sub := fun _ => none, mul := fun _ => none, cmp := fun _ => none,
     eq := fun _ => none, stringEq := fun _ => none, stringConcat := fun _ _ => none,
-    toIndex := fun _ => none, divmod := fun _ => none, bitwise := fun _ => none }
+    toIndex := fun _ => none, divmod := fun _ => none, bitwise := fun _ => none,
+    mapGet := fun _ _ => none }
 
 example (C : Nat) : HostContracts (sanityCarrierSpec C) trapHost where
   add := by intro _ _ _ _ _ _ _ h; cases h
@@ -191,6 +192,9 @@ example (C : Nat) : HostContracts (sanityCarrierSpec C) trapHost where
   bitOr := by intro _ _ _ _ _ _ _ _ _ h; cases h
   bitXor := by intro _ _ _ _ _ _ _ _ _ h; cases h
   toIndex := by intro _ _ _ _ h; cases h
+  mapGet := by
+    intro _ _ _ _ _ _ _ _ _ _ _ _ _ _ hcall
+    cases hcall
 
 /-! ## S-6: typing is load-bearing, and ill-typed plans decline -/
 

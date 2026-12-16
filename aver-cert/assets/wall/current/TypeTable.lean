@@ -107,9 +107,11 @@ def mctxOf (s : Subject) (tt : TypeTable) (fns : List FnEntry) : MCtx :=
     bitwise := idxOr 28 (roleOf s.hostRoleTable (·.bitwise))
     vecStruct := lookupTy 20 tt.vecs
     listStruct := lookupTy 21 tt.lists
+    mapStruct := fun k v => idxOr 29 ((tt.maps.find? fun x => decide (x.1 = k ∧ x.2.1 = v)).map (·.2.2.1))
     opaqueStruct := lookupNat 22 tt.opaques
     listCons := fun t => (tt.listCons.find? fun x => decide (x.1 = t)).map (·.2)
     listHelpers := tt.listHelpers
+    mapHelpers := tt.maps.map fun x => (x.1, x.2.1, x.2.2.2)
     toI64Sat := idxOr 24 tt.intSat
     bytesArr := idxOr 25 tt.bytesArr
     bytesHelpers := tt.bytesHelpers
@@ -175,6 +177,7 @@ def valTyD (M : MCtx) (t : Ty) : Option CertDecode.ValType :=
   | .string => ref M.str
   | .vec t => ref (M.vecStruct t)
   | .list t => ref (M.listStruct t)
+  | .map k v => ref (M.mapStruct k v)
   | .opaque tid => ref (M.opaqueStruct tid)
   | .bytes => ref M.bytesArr
   | .word => some (.numeric 0x7e)
@@ -249,7 +252,8 @@ def ownedStructs (tt : TypeTable) : List Nat :=
   (tt.records.filter (fun r => decide (2 ≤ r.fields.length))).map (·.struct) ++
   (tt.sums.map fun d => d.root :: d.ctors.map (·.1)).flatten ++
   tt.options.map (·.2) ++ tt.results.map (·.2.2) ++ tt.lists.map (·.2) ++
-  tt.vecs.map (·.2) ++ tt.carrier.toList ++ tt.mag.toList ++ tt.str.toList ++
+  tt.vecs.map (·.2) ++ tt.maps.map (·.2.2.1) ++
+  tt.carrier.toList ++ tt.mag.toList ++ tt.str.toList ++
   tt.strVec.toList ++ tt.opaques.map (·.2) ++ tt.bytesArr.toList
 
 def natNodup : List Nat → Bool
@@ -280,6 +284,7 @@ def typeTableConfirmed (n len : Nat) (s : Subject) (tt : TypeTable) (fns : List 
       tt.vecs.all (fun v => match storagesOf M [v.1] with
         | some [st] => arrayIs grp v.2 st
         | _ => false) &&
+      tt.maps.all (fun m => decide (m.2.2.1 < grp.length)) &&
       tt.opaques.all (fun o => decide (o.2 < grp.length)) &&
       (match tt.str with
        | some i => arrayIs grp i (.packed 0x78)
@@ -328,6 +333,7 @@ def noEqref : Ty → Bool
   | .option t => noEqref t
   | .vec t => noEqref t
   | .list t => noEqref t
+  | .map k v => noEqref k && noEqref v
   | .result t e => noEqref t && noEqref e
   | _ => true
 
@@ -349,6 +355,7 @@ def eqrefConfined (tt : TypeTable) (fns : List FnEntry) : Bool :=
   tt.results.all (fun r => noEqref r.1 && noEqref r.2.1) &&
   tt.vecs.all (fun v => noEqref v.1) &&
   tt.lists.all (fun l => noEqref l.1) &&
+  tt.maps.all (fun m => noEqref m.1 && noEqref m.2.1) &&
   fns.all (fun e => planEqrefOk e.plan)
 
 /-- Following one-field records from `t` for at most `k` steps reaches a type
@@ -381,6 +388,7 @@ def inhabTy (R S : List Nat) : Ty → Bool
   | .option _ => true
   | .list _ => true
   | .vec _ => true
+  | .map _ _ => true
   | .result t e => inhabTy R S t || inhabTy R S e
   | .record tid => R.contains tid
   | .sum tid => S.contains tid
@@ -441,6 +449,7 @@ theorem inhabTy_sound {R S : List Nat}
   | .option t, _ => ⟨.none t, by simp [HasTy]⟩
   | .list t, _ => ⟨.nil t, by simp [HasTy]⟩
   | .vec t, _ => ⟨.vec t [], by simp [HasTy, HasTyAll]⟩
+  | .map k v, _ => ⟨.map k v [], by simp [HasTy, HasTyPairs]⟩
   | .result t e, h => by
       simp only [inhabTy, Bool.or_eq_true] at h
       rcases h with h | h

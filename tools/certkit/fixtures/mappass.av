@@ -1,0 +1,19 @@
+module MapPass
+    intent =
+        "Read-only maps exercise total lookup at the certificate boundary:"
+        "present keys produce Some and absent keys produce None."
+    exposes [lookup, lookupOr]
+    effects []
+
+fn lookup(values: Map<Int, String>, key: Int) -> Option<String>
+    ? "Look up one key without inventing a value for a miss."
+    Map.get(values, key)
+
+fn lookupOr(values: Map<Int, String>, key: Int, fallback: String) -> String
+    ? "Use the caller's fallback exactly when the key is absent."
+    Option.withDefault(Map.get(values, key), fallback)
+
+verify lookup
+    lookup({1 => "one"}, 1) => Option.Some("one")
+    lookup({1 => "one"}, 2) => Option.None
+

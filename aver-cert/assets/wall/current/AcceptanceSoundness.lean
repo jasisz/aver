@@ -153,7 +153,7 @@ theorem xhost_of (hf : PlanFacts s tt fns) (S : CarrierSpec (mctxOf s tt fns).ca
     (h : HostFns) (hc : HostContracts S h) :
     XHost S (mctxOf s tt fns) (hostOf (mctxOf s tt fns) h) := by
   obtain ⟨_, _, _, _, _, _, _, hConcat, hStreq, hToIndex, hDivmod, hBitwise, hSat, hFromInt, hChk,
-    hHelp, hBytes, _⟩ := host_facts (M := mctxOf s tt fns) h hf.distinct
+    hHelp, hBytes, hMaps, _⟩ := host_facts (M := mctxOf s tt fns) h hf.distinct
   refine ⟨⟨_, hConcat, fun parts c hr => hc.stringConcat _ parts c hr⟩,
      ⟨_, hStreq, fun a b r hr => hc.stringEq a b r hr⟩,
      ⟨_, hToIndex, hc.toIndex⟩,
@@ -164,7 +164,7 @@ theorem xhost_of (hf : PlanFacts s tt fns) (S : CarrierSpec (mctxOf s tt fns).ca
         · exact hc.bitAnd a b wa wb r ha.1 hb.1 ha.2 hb.2 hr
         · exact hc.bitOr a b wa wb r ha.1 hb.1 ha.2 hb.2 hr
         · exact hc.bitXor a b wa wb r ha.1 hb.1 ha.2 hb.2 hr⟩,
-     ⟨_, hSat, fun n w v hw hv => AverCert.ListHelpers.satSem_spec S n w v hw hv⟩, ?_, ?_,
+     ⟨_, hSat, fun n w v hw hv => AverCert.ListHelpers.satSem_spec S n w v hw hv⟩, ?_, ?_, ?_,
      ⟨_, hFromInt, fun n w v hw hv => AverCert.StringHelpers.fromIntSem_spec S _ _ n w v hw hv⟩,
      ⟨_, hChk, fun n w v hw hv => AverCert.BytesHelpers.chkSem_canon S n w v hw hv⟩⟩
   · intro r t f hrt
@@ -175,14 +175,27 @@ theorem xhost_of (hf : PlanFacts s tt fns) (S : CarrierSpec (mctxOf s tt fns).ca
     simp only [decide_eq_true_eq] at hp
     obtain ⟨rfl, rfl⟩ := hp
     exact ⟨_, hHelp x hmem, helperSem_spec S _ h hc _ _⟩
-  intro r f hrt
-  simp only [MCtx.bytesHelper, Option.map_eq_some_iff] at hrt
+  · intro r f hrt
+    simp only [MCtx.bytesHelper, Option.map_eq_some_iff] at hrt
+    obtain ⟨x, hx, rfl⟩ := hrt
+    have hmem := List.mem_of_find?_eq_some hx
+    have hp := List.find?_some hx
+    simp only [decide_eq_true_eq] at hp
+    subst hp
+    exact ⟨_, hBytes x hmem, bytesSem_spec S _ rfl _⟩
+  intro kt vt f hrt
+  simp only [MCtx.mapHelper, Option.map_eq_some_iff] at hrt
   obtain ⟨x, hx, rfl⟩ := hrt
   have hmem := List.mem_of_find?_eq_some hx
   have hp := List.find?_some hx
   simp only [decide_eq_true_eq] at hp
-  subst hp
-  exact ⟨_, hBytes x hmem, bytesSem_spec S _ rfl _⟩
+  obtain ⟨rfl, rfl⟩ := hp
+  have hhelper : (mctxOf s tt fns).mapHelper x.1 x.2.1 = some x.2.2 := by
+    unfold MCtx.mapHelper
+    rw [hx]
+    rfl
+  exact ⟨_, hMaps x hmem, fun m key wm wk r hm hk hrm hrk hrun =>
+    hc.mapGet _ _ _ _ m key wm wk r hhelper hm hk hrm hrk hrun⟩
 
 /-- Every planned function is certified at the one model of all plans. -/
 theorem fns_certified (hf : PlanFacts s tt fns)
@@ -191,7 +204,7 @@ theorem fns_certified (hf : PlanFacts s tt fns)
       FnCertified S (mctxOf s tt fns) (codeOf (mctxOf s tt fns) fns)
         (hostOf (mctxOf s tt fns) h) f p.sig (fun fuel => modelOf fns fuel f) := by
   obtain ⟨hBox, hAdd, hSub, hMul, hNeg, hCmp, hEq, hConcat, hStreq, hToIndex, hDivmod,
-    _, hSat, _, _, hHelp, _, hClaims⟩ :=
+    _, hSat, _, _, hHelp, _, _, hClaims⟩ :=
     host_facts (M := mctxOf s tt fns) h hf.distinct
   have R : XHost S (mctxOf s tt fns) (hostOf (mctxOf s tt fns) h) := xhost_of hf S h hc
   refine fn_certified_group S (boxRef _) h.add h.sub h.mul h.cmp h.eq (fun _ => none)
@@ -258,7 +271,7 @@ theorem obligation_total (hf : PlanFacts s tt fns) {e : FnEntry} (he : e ∈ fns
     obtain ⟨e', he', rfl, rfl⟩ := groupMembers_mem (groupOf_mem hg)
     exact planOf_mem hnd he'
   obtain ⟨hBox, hAdd, hSub, hMul, hNeg, hCmp, hEq, hConcat, hStreq, hToIndex, hDivmod,
-    _, hSat, _, _, hHelp, _, hClaims⟩ :=
+    _, hSat, _, _, hHelp, _, _, hClaims⟩ :=
     host_facts (M := mctxOf s tt fns) h hf.distinct
   have R : XHost S (mctxOf s tt fns) (hostOf (mctxOf s tt fns) h) := xhost_of hf S h hc
   have hAll := fns_certified hf S h hc
@@ -369,7 +382,7 @@ theorem accepted_nonvacuous (artifact : ArtifactData)
   have hwf : declsWellFormed artifact.manifest.subject artifact.manifest.types
       artifact.manifest.fnPlans = true := by
     simp only [plansAccepted, Bool.and_eq_true] at hPlans
-    exact hPlans.1.1.2
+    exact hPlans.1.1.1.2
   have hti : typesInhabited (mctxOf artifact.manifest.subject artifact.manifest.types
       artifact.manifest.fnPlans) artifact.manifest.types artifact.manifest.fnPlans = true := by
     simp only [declsWellFormed, Bool.and_eq_true] at hwf
@@ -397,10 +410,10 @@ theorem refTest_exact_of_accepted (artifact : ArtifactData)
   intro M
   have hpin : S3Pin M d.tid d.ctors.length (grp.map (·.1)) = true := by
     simp only [plansAccepted, Bool.and_eq_true] at hPlans
-    have htt := hPlans.1.1.1.1.1.2
+    have htt := hPlans.1.1.1.1.1.1.2
     unfold typeTableConfirmed at htt
     simp only [hg, Bool.and_eq_true, List.all_eq_true] at htt
-    have hs := htt.2.1.1.1.1.1.1.1.1.2 d hd
+    have hs := htt.2.1.1.1.1.1.1.1.1.1.2 d hd
     simp only [sumConfirmed, Bool.and_eq_true] at hs
     exact hs.2
   exact ctor_refTest_exact hspec hpin ha hb

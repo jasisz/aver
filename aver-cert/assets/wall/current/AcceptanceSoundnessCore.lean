@@ -97,7 +97,7 @@ theorem lookup_none {β : Type} :
 
 theorem hostAssoc_keys (M : MCtx) (h : HostFns) :
     (hostAssoc M h).map (·.1) = roleIndices M := by
-  simp [hostAssoc, roleIndices, helperAssoc, bytesAssoc, Function.comp_def]
+  simp [hostAssoc, roleIndices, helperAssoc, bytesAssoc, mapAssoc, Function.comp_def]
 
 /-- Under distinct role indices, the host table resolves every role to its own
     function; under disjointness, every planned index to nothing. -/
@@ -123,6 +123,7 @@ theorem host_facts {M : MCtx} {fns : List FnEntry} (h : HostFns)
       some (x.2.1.arity, _root_.AverCert.ListHelpers.helperSem M h.eq h.stringEq x.2.1 x.1)) ∧
     (∀ x ∈ M.bytesHelpers, hostOf M h x.2 =
       some (x.1.arity, _root_.AverCert.BytesHelpers.bytesSem M x.1)) ∧
+    (∀ x ∈ M.mapHelpers, hostOf M h x.2.2 = some (2, h.mapGet x.2.2)) ∧
     ∀ e ∈ fns, hostOf M h e.funcIdx = none := by
   have hkeys : ((hostAssoc M h).map (·.1)).Nodup := by
     rw [hostAssoc_keys]
@@ -134,8 +135,10 @@ theorem host_facts {M : MCtx} {fns : List FnEntry} (h : HostFns)
     L (by simp [hostAssoc]), L (by simp [hostAssoc]), L (by simp [hostAssoc]),
     L (by simp [hostAssoc]), L (by simp [hostAssoc]), L (by simp [hostAssoc]),
     L (by simp [hostAssoc]), L (by simp [hostAssoc]), L (by simp [hostAssoc]),
-    fun x hx => L (by simp only [hostAssoc, List.mem_append]; left; right
+    fun x hx => L (by simp only [hostAssoc, List.mem_append]; left; left; right
                       exact List.mem_map.mpr ⟨x, hx, rfl⟩),
+    fun x hx => L (by simp only [hostAssoc, List.mem_append]; left
+                      right; exact List.mem_map.mpr ⟨x, hx, rfl⟩),
     fun x hx => L (by simp only [hostAssoc, List.mem_append]; right
                       exact List.mem_map.mpr ⟨x, hx, rfl⟩), ?_⟩
   intro e he
@@ -180,11 +183,11 @@ theorem PlanFacts.nodup {s : Subject} {tt : TypeTable} {fns : List FnEntry}
     (hf : PlanFacts s tt fns) : (fns.map (·.funcIdx)).Nodup :=
   (List.nodup_append.mp hf.distinct).2.1
 
-set_option maxHeartbeats 800000 in
+set_option maxHeartbeats 1200000 in
 theorem planFacts_of_accepted (artifact : ArtifactData) (h : plansAccepted artifact = true) :
     PlanFacts artifact.manifest.subject artifact.manifest.types artifact.manifest.fnPlans := by
   simp only [plansAccepted, consPinned, Bool.and_eq_true, List.all_eq_true] at h
-  obtain ⟨⟨⟨⟨⟨⟨⟨hd, he⟩, _⟩, _⟩, _⟩, _⟩, hc⟩, _⟩ := h
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨hd, he⟩, _⟩, _⟩, _⟩, _⟩, hc⟩, _⟩, _⟩ := h
   refine ⟨of_decide_eq_true hd, fun e hm => ?_, fun t f hf => ?_⟩
   · have := he e hm
     simp only [entryAccepted, Bool.and_eq_true] at this

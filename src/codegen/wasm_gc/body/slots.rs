@@ -37,12 +37,10 @@ pub(in crate::codegen::wasm_gc) struct SlotTable {
     /// right after them; every slot past the parameters keeps its index.
     param_locals: Vec<u32>,
     value_params: usize,
-    /// Optional scratch slot of `(ref null eq)` reserved for multi-arm
-    /// variant dispatch — holds the subject so `ref.test` and
-    /// `ref.cast` can read it across arms without recomputing the
-    /// match-subject expression. Allocated when the body contains at
-    /// least one multi-arm Constructor match. Slot index, when set,
-    /// is always the last slot in `by_slot`.
+    /// Optional scratch slot of `(ref null eq)` reserved for constructor
+    /// dispatch, boxed Option/Result inspection, or certified Vector reads.
+    /// It holds a subject across tests without recomputing the expression.
+    /// When present it is the first local after the resolver slots.
     pub(super) subject_scratch: Option<u32>,
     /// Optional 4-tuple of scratch slots reserved for inline
     /// `Args.get()` expansion: `(i, len, acc, s)`. `Args.get()` lowers
@@ -115,11 +113,9 @@ pub(in crate::codegen::wasm_gc) struct SlotTable {
     /// tag-branch can read its `$magf` (Small/Big discriminant) and
     /// then its `$small`/`$sign` field without re-emitting the operand
     /// expression — which would double-run any side effect in it.
-    /// Reserved whenever `bignum` is active (one unused ref local when
-    /// no const-comparison is present — cheaper than walking the MIR
-    /// body here, which would couple slot allocation to the body walk
-    /// and break the differential-gate invariant that `build_for_fn`
-    /// reads only the resolver tables, not the MIR body).
+    /// Reserved whenever `bignum` is active, immediately after the optional
+    /// subject scratch. This is the layout the certificate wall derives from
+    /// the declared locals (`LCtx.cmp`).
     pub(super) const_cmp_scratch: Option<u32>,
     /// Scratch `(ref null $AverInt)` TRIPLE for a guarded builtin whose
     /// operands must outlive the guard: `Bits.shiftLeft/shiftRight/low`
@@ -303,6 +299,20 @@ impl SlotTable {
         } else {
             None
         };
+        // Const-compare / certified Vector index scratch. Keep this directly
+        // after the subject scratch: `Grammar.FnPlan.lctx` derives these two
+        // indices from the declared locals and every lowering must agree.
+        let const_cmp_scratch = if registry.bignum {
+            if let Some(aint_idx) = registry.aint_struct_idx {
+                let idx = by_slot.len() as u32;
+                by_slot.push(struct_ref(aint_idx));
+                Some(idx)
+            } else {
+                None
+            }
+        } else {
+            None
+        };
         // Reserve 4 scratch slots for inline `Args.get()` expansion
         // when reachable. Order matches the inline emit's local-set
         // sequence: i (i64), len (i64), acc (ref List<String>), s
@@ -449,23 +459,6 @@ impl SlotTable {
                 }
                 _ => None,
             };
-        // Const-compare specialization scratch: a single `(ref null
-        // $AverInt)` slot to stash the non-literal operand of an
-        // `$AverInt`-vs-i64-constant comparison. Reserved whenever
-        // bignum is active so the slot index is a pure function of the
-        // registry flag (not the MIR body), preserving the invariant
-        // that `build_for_fn` keys only off the resolver tables.
-        let const_cmp_scratch = if registry.bignum {
-            if let Some(aint_idx) = registry.aint_struct_idx {
-                let idx = by_slot.len() as u32;
-                by_slot.push(struct_ref(aint_idx));
-                Some(idx)
-            } else {
-                None
-            }
-        } else {
-            None
-        };
         // Guarded-builtin operand triple — see the field docs.
         let aint_operand_scratch = match (registry.aint_struct_idx, fn_needs_aint_operands(fd)) {
             (Some(aint_idx), true) if registry.bignum => {
@@ -1011,6 +1004,13 @@ pub(super) fn expr_needs_scratch(expr: &ResolvedExpr, registry: &TypeRegistry) -
                     name.as_str(),
                     "Option.withDefault" | "Result.withDefault" | "Result.fromOption"
                 )
+            {
+                return true;
+            }
+            if let ResolvedCallee::Builtin(name) = callee
+                && name == "Vector.get"
+                && registry.cert_sum_layout
+                && registry.vector_versions.is_empty()
             {
                 return true;
             }

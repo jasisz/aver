@@ -628,48 +628,59 @@ pub(crate) fn emit_mir_option_with_default(
             let index = &inner.args[1];
             let vec_aver = aver_type_str_of(vector);
             let canonical: String = vec_aver.chars().filter(|c| !c.is_whitespace()).collect();
-            let (vslots, vops) = vector_helpers(&canonical, ctx)?;
-            let vec_idx = vslots.array;
-            let element =
-                TypeRegistry::vector_element_type(&canonical).ok_or(WasmGcError::Validation(
-                    format!("Vector.get: cannot parse element type from `{canonical}`"),
-                ))?;
-            let elem_val =
-                aver_to_wasm(element, Some(ctx.registry))?.ok_or(WasmGcError::Validation(
-                    format!("Vector.get: element type `{element}` has no wasm representation"),
-                ))?;
-            let block_ty = wasm_encoder::BlockType::Result(elem_val);
-            // bignum slice 3 — index extraction routes through
-            // `__aint_to_index` (Big → OOB), see `emit_index_i32`.
-            macro_rules! idx_nonneg {
-                () => {
-                    if !emit_index_nonneg(func, index, slots, ctx)? {
-                        return Ok(MirBuiltinEmit::Fallback);
-                    }
-                };
+            let (vec_idx, version) = vector_read_layout(&canonical, ctx)?;
+            let local_args =
+                matches!(vector.node, MirExpr::Local(_)) && matches!(index.node, MirExpr::Local(_));
+            if version.is_none() && !local_args {
+                // Certified plain arrays evaluate a general get's operands
+                // once and build its Option before the ordinary unwrap below.
+                // The old fused shape re-evaluates both operands and is kept
+                // only for local operands, which the wall already models.
+            } else {
+                let element = TypeRegistry::vector_element_type(&canonical).ok_or(
+                    WasmGcError::Validation(format!(
+                        "Vector.get: cannot parse element type from `{canonical}`"
+                    )),
+                )?;
+                let elem_val =
+                    aver_to_wasm(element, Some(ctx.registry))?.ok_or(WasmGcError::Validation(
+                        format!("Vector.get: element type `{element}` has no wasm representation"),
+                    ))?;
+                let block_ty = wasm_encoder::BlockType::Result(elem_val);
+                // bignum slice 3 — index extraction routes through
+                // `__aint_to_index` (Big → OOB), see `emit_index_i32`.
+                macro_rules! idx_nonneg {
+                    () => {
+                        if !emit_index_nonneg(func, index, slots, ctx)? {
+                            return Ok(MirBuiltinEmit::Fallback);
+                        }
+                    };
+                }
+                macro_rules! idx_i32 {
+                    () => {
+                        if !emit_index_i32(func, index, slots, ctx)? {
+                            return Ok(MirBuiltinEmit::Fallback);
+                        }
+                    };
+                }
+                idx_nonneg!();
+                idx_i32!();
+                e!(vector);
+                emit_vector_len(func, version.map(|v| v.0));
+                func.instruction(&Instruction::I32LtU);
+                func.instruction(&Instruction::I32And);
+                func.instruction(&Instruction::If(block_ty));
+                e!(vector);
+                if let Some((_, current)) = version {
+                    func.instruction(&Instruction::Call(current));
+                }
+                idx_i32!();
+                func.instruction(&Instruction::ArrayGet(vec_idx));
+                func.instruction(&Instruction::Else);
+                e!(default);
+                func.instruction(&Instruction::End);
+                return Ok(MirBuiltinEmit::Produced(true));
             }
-            macro_rules! idx_i32 {
-                () => {
-                    if !emit_index_i32(func, index, slots, ctx)? {
-                        return Ok(MirBuiltinEmit::Fallback);
-                    }
-                };
-            }
-            idx_nonneg!();
-            idx_i32!();
-            e!(vector);
-            emit_vector_len(func, vslots);
-            func.instruction(&Instruction::I32LtU);
-            func.instruction(&Instruction::I32And);
-            func.instruction(&Instruction::If(block_ty));
-            e!(vector);
-            func.instruction(&Instruction::Call(vops.current));
-            idx_i32!();
-            func.instruction(&Instruction::ArrayGet(vec_idx));
-            func.instruction(&Instruction::Else);
-            e!(default);
-            func.instruction(&Instruction::End);
-            return Ok(MirBuiltinEmit::Produced(true));
         }
 
         // `Option.withDefault(Map.get(m, k), default)` — fuse into the
@@ -678,7 +689,7 @@ pub(crate) fn emit_mir_option_with_default(
         // `emit_map_get_or_default`: emit map, key, default, then call
         // the helper. `Map.get` always carries exactly 2 args
         // (map, key); a malformed shape falls back.
-        if inner_dotted == "Map.get" && inner.args.len() == 2 {
+        if inner_dotted == "Map.get" && inner.args.len() == 2 && !ctx.registry.cert_sum_layout {
             let map = &inner.args[0];
             let key = &inner.args[1];
             let map_aver = aver_type_str_of(map);
@@ -777,7 +788,6 @@ fn park_effectful_fallback(
 /// The versioned helpers of one `Vector<T>` (`vectors.rs`).
 #[derive(Clone, Copy)]
 struct VectorHelpers {
-    current: u32,
     set: u32,
 }
 
@@ -803,17 +813,54 @@ fn vector_helpers(
         .ok_or(WasmGcError::Validation(format!(
             "the helpers of `{canonical}` were not registered"
         )))?;
-    match (ops.current, ops.set) {
-        (Some(current), Some(set)) => Ok((slots, VectorHelpers { current, set })),
-        _ => Err(WasmGcError::Validation(format!(
+    match ops.set {
+        Some(set) => Ok((slots, VectorHelpers { set })),
+        None => Err(WasmGcError::Validation(format!(
             "`{canonical}` has no version helpers"
         ))),
     }
 }
 
+/// The array layout of a Vector and, when it is persistent/versioned, the
+/// version slots and `current` helper used before reading elements.
+fn vector_read_layout(
+    canonical: &str,
+    ctx: &EmitCtx<'_>,
+) -> Result<
+    (
+        u32,
+        Option<(crate::codegen::wasm_gc::types::VectorSlots, u32)>,
+    ),
+    WasmGcError,
+> {
+    let array = ctx
+        .registry
+        .vector_type_idx(canonical)
+        .ok_or_else(|| WasmGcError::Validation(format!("`{canonical}` is not registered")))?;
+    let Some(slots) = ctx.registry.vector_slots(canonical) else {
+        return Ok((array, None));
+    };
+    let element = TypeRegistry::vector_element_type(canonical).ok_or_else(|| {
+        WasmGcError::Validation(format!("cannot parse element type from `{canonical}`"))
+    })?;
+    let current = ctx
+        .fn_map
+        .vfl_ops_lookup(&format!("List<{}>", element.trim()))
+        .and_then(|ops| ops.current)
+        .ok_or_else(|| WasmGcError::Validation(format!("`{canonical}` has no current helper")))?;
+    Ok((array, Some((slots, current))))
+}
+
 /// With a vector on the stack, leave its array's length.
-fn emit_vector_len(func: &mut Function, slots: crate::codegen::wasm_gc::types::VectorSlots) {
-    crate::codegen::wasm_gc::vectors::emit_version_len(func, slots);
+fn emit_vector_len(
+    func: &mut Function,
+    slots: Option<crate::codegen::wasm_gc::types::VectorSlots>,
+) {
+    if let Some(slots) = slots {
+        crate::codegen::wasm_gc::vectors::emit_version_len(func, slots);
+    } else {
+        func.instruction(&Instruction::ArrayLen);
+    }
 }
 
 /// The fused `Option.withDefault(Vector.set(v, i, x), v)`: a new version
@@ -889,7 +936,7 @@ fn emit_mir_vector_set_or_default(
     idx_nonneg!();
     idx_i32!();
     e!(vector);
-    emit_vector_len(func, vslots);
+    emit_vector_len(func, Some(vslots));
     func.instruction(&Instruction::I32LtU);
     func.instruction(&Instruction::I32And);
     func.instruction(&Instruction::If(wasm_encoder::BlockType::Result(
@@ -2562,11 +2609,11 @@ pub(crate) fn emit_mir_vector_builtin(
                 .chars()
                 .filter(|c| !c.is_whitespace())
                 .collect();
-            let (vslots, _) = vector_helpers(&canonical, ctx)?;
+            let (_, version) = vector_read_layout(&canonical, ctx)?;
             if emit_mir_expr(func, &args[0], slots, ctx)?.is_none() {
                 return Ok(MirBuiltinEmit::Fallback);
             }
-            emit_vector_len(func, vslots);
+            emit_vector_len(func, version.map(|v| v.0));
             func.instruction(&Instruction::I64ExtendI32U);
             // `Vector.len` returns `Int` — lift the i64 length into the
             // `$AverInt` carrier.
@@ -2598,8 +2645,9 @@ pub(crate) fn emit_mir_vector_builtin(
                 return Ok(MirBuiltinEmit::Fallback);
             }
             func.instruction(&Instruction::ArrayNew(vec_idx));
-            let (vslots, _) = vector_helpers(&canonical, ctx)?;
-            crate::codegen::wasm_gc::vectors::emit_wrap_array(func, vslots);
+            if let Some(vslots) = ctx.registry.vector_slots(&canonical) {
+                crate::codegen::wasm_gc::vectors::emit_wrap_array(func, vslots);
+            }
         }
         "Vector.new" if args.len() == 2 => {
             let elem_aver = aver_type_str_of(&args[1]);
@@ -2663,8 +2711,9 @@ pub(crate) fn emit_mir_vector_builtin(
             emit_size_i64(func)?;
             func.instruction(&Instruction::I32WrapI64);
             func.instruction(&Instruction::ArrayNew(vec_idx));
-            let (vslots, _) = vector_helpers(&canonical, ctx)?;
-            crate::codegen::wasm_gc::vectors::emit_wrap_array(func, vslots);
+            if let Some(vslots) = ctx.registry.vector_slots(&canonical) {
+                crate::codegen::wasm_gc::vectors::emit_wrap_array(func, vslots);
+            }
             emit_default_value(func, "String", ctx.registry)?;
             func.instruction(&Instruction::StructNew(res_idx));
             func.instruction(&Instruction::Else);
@@ -2723,7 +2772,7 @@ pub(crate) fn emit_mir_vector_get_boxed(
 ) -> Result<MirBuiltinEmit, WasmGcError> {
     let vec_aver = aver_type_str_of(vector);
     let canonical: String = vec_aver.chars().filter(|c| !c.is_whitespace()).collect();
-    let (vslots, vops) = vector_helpers(&canonical, ctx)?;
+    let (vec_idx, version) = vector_read_layout(&canonical, ctx)?;
     let element = TypeRegistry::vector_element_type(&canonical).ok_or(WasmGcError::Validation(
         format!("Vector.get: cannot parse element type from `{canonical}`"),
     ))?;
@@ -2761,18 +2810,69 @@ pub(crate) fn emit_mir_vector_get_boxed(
             }
         };
     }
+    if version.is_none() && ctx.registry.cert_sum_layout {
+        let subject = slots.subject_scratch.ok_or_else(|| {
+            WasmGcError::Validation("certified Vector.get needs the subject scratch".into())
+        })?;
+        let index_slot = slots.const_cmp_scratch.ok_or_else(|| {
+            WasmGcError::Validation("certified Vector.get needs the Int scratch".into())
+        })?;
+        e!(vector);
+        e!(index);
+        func.instruction(&Instruction::LocalSet(index_slot));
+        func.instruction(&Instruction::LocalSet(subject));
+        // Validate/read the subject scratch immediately. Besides keeping the
+        // cast explicit in the bytes, a successful run now proves that the
+        // scratch exists before the index scratch is read.
+        func.instruction(&Instruction::LocalGet(subject));
+        func.instruction(&Instruction::RefCastNonNull(
+            wasm_encoder::HeapType::Concrete(vec_idx),
+        ));
+        func.instruction(&Instruction::LocalSet(subject));
+        func.instruction(&Instruction::LocalGet(index_slot));
+        func.instruction(&Instruction::Call(aint_helper(ctx, "__aint_to_index")?));
+        func.instruction(&Instruction::I32Const(0));
+        func.instruction(&Instruction::I32GeS);
+        func.instruction(&Instruction::LocalGet(index_slot));
+        func.instruction(&Instruction::Call(aint_helper(ctx, "__aint_to_index")?));
+        func.instruction(&Instruction::LocalGet(subject));
+        func.instruction(&Instruction::RefCastNonNull(
+            wasm_encoder::HeapType::Concrete(vec_idx),
+        ));
+        func.instruction(&Instruction::ArrayLen);
+        func.instruction(&Instruction::I32LtU);
+        func.instruction(&Instruction::I32And);
+        func.instruction(&Instruction::If(block_ty));
+        func.instruction(&Instruction::I32Const(1));
+        func.instruction(&Instruction::LocalGet(subject));
+        func.instruction(&Instruction::RefCastNonNull(
+            wasm_encoder::HeapType::Concrete(vec_idx),
+        ));
+        func.instruction(&Instruction::LocalGet(index_slot));
+        func.instruction(&Instruction::Call(aint_helper(ctx, "__aint_to_index")?));
+        func.instruction(&Instruction::ArrayGet(vec_idx));
+        func.instruction(&Instruction::StructNew(opt_idx));
+        func.instruction(&Instruction::Else);
+        func.instruction(&Instruction::I32Const(0));
+        emit_default_value(func, element, ctx.registry)?;
+        func.instruction(&Instruction::StructNew(opt_idx));
+        func.instruction(&Instruction::End);
+        return Ok(MirBuiltinEmit::Produced(true));
+    }
     idx_nonneg!();
     idx_i32!();
     e!(vector);
-    emit_vector_len(func, vslots);
+    emit_vector_len(func, version.map(|v| v.0));
     func.instruction(&Instruction::I32LtU);
     func.instruction(&Instruction::I32And);
     func.instruction(&Instruction::If(block_ty));
     func.instruction(&Instruction::I32Const(1));
     e!(vector);
-    func.instruction(&Instruction::Call(vops.current));
+    if let Some((_, current)) = version {
+        func.instruction(&Instruction::Call(current));
+    }
     idx_i32!();
-    func.instruction(&Instruction::ArrayGet(vslots.array));
+    func.instruction(&Instruction::ArrayGet(vec_idx));
     func.instruction(&Instruction::StructNew(opt_idx));
     func.instruction(&Instruction::Else);
     func.instruction(&Instruction::I32Const(0));
@@ -2858,7 +2958,7 @@ pub(crate) fn emit_mir_vector_set_boxed(
     e!(vector);
     func.instruction(&Instruction::LocalSet(scratch));
     func.instruction(&Instruction::LocalGet(scratch));
-    emit_vector_len(func, vslots);
+    emit_vector_len(func, Some(vslots));
     func.instruction(&Instruction::I32LtU);
     func.instruction(&Instruction::I32And);
     func.instruction(&Instruction::If(block_ty));

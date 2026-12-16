@@ -161,6 +161,9 @@ pub(super) fn renumber_plans(plans: &mut crate::codegen::cert::ModulePlans, at: 
     types
         .bytes_helpers
         .retain_mut(|(_, f)| at.get(*f).map(|n| *f = n).is_some());
+    types
+        .maps
+        .retain_mut(|(_, _, _, get)| at.get(*get).map(|n| *get = n).is_some());
 }
 
 /// The call graph of a module, over the whole function index space.
@@ -459,6 +462,24 @@ mod tests {
         let (out, renumbering) = drop_dead_functions(bytes.clone(), &[]).unwrap();
         assert_eq!(out, bytes);
         assert_eq!(renumbering.dropped(), 0);
+    }
+
+    #[test]
+    fn map_get_helpers_follow_dead_function_renumbering() {
+        use crate::codegen::cert::{ModulePlans, PlanTy};
+
+        let at = FnRenumbering {
+            new_index: vec![Some(0), None, Some(1), Some(2), None, Some(3)],
+        };
+        let mut plans = ModulePlans::default();
+        plans.types.maps = vec![
+            (PlanTy::Int, PlanTy::Str, 7, 5),
+            (PlanTy::Bool, PlanTy::Int, 8, 4),
+        ];
+
+        renumber_plans(&mut plans, &at);
+
+        assert_eq!(plans.types.maps, vec![(PlanTy::Int, PlanTy::Str, 7, 3)]);
     }
 
     #[test]

@@ -5,7 +5,7 @@ expression: golden
 == cert-manifest.json ==
 {
   "schema_version": 10,
-  "format": {"version": 1, "wall_id": "sha256:6d106a33b9c62a712784f27284c7473d7ebcf5fea28fcfde08c0b33a64cbe5d3"},
+  "format": {"version": 1, "wall_id": "sha256:095b6ade3e69b1b8b4bbfc8fd174113fe623cae29978b05ab9a72c4166fd218e"},
   "wasm": "wasip2_carrierless.component.wasm",
   "wasm_sha256": "db7ba8ea6f8173af8a535542e265b006a05cfffa4a318f0e77ffbc155b31ea6d",
   "target": "wasip2",

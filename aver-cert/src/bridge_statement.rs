@@ -52,6 +52,7 @@ pub const ENCODER_KIND_RESULT: &str = "result";
 pub const ENCODER_KIND_TUPLE: &str = "tuple";
 pub const ENCODER_KIND_LIST: &str = "list";
 pub const ENCODER_KIND_VECTOR: &str = "vector";
+pub const ENCODER_KIND_MAP: &str = "map";
 
 /// The two statement kinds, by manifest tag.
 pub const BRIDGE_KIND_EXACT: &str = "exact";
@@ -145,6 +146,11 @@ pub enum SourceEncoder {
     List(Box<SourceEncoder>),
     /// `Array T ↦ SVal.vec` of the elements.
     Vector(Box<SourceEncoder>),
+    /// Aver `Map<K, V>` (Lean `List (K × V)`) ↦ `SVal.map` of the entries.
+    Map {
+        key: Box<SourceEncoder>,
+        value: Box<SourceEncoder>,
+    },
 }
 
 impl SourceEncoder {
@@ -162,6 +168,7 @@ impl SourceEncoder {
             SourceEncoder::Tuple { .. } => ENCODER_KIND_TUPLE,
             SourceEncoder::List(_) => ENCODER_KIND_LIST,
             SourceEncoder::Vector(_) => ENCODER_KIND_VECTOR,
+            SourceEncoder::Map { .. } => ENCODER_KIND_MAP,
         }
     }
 
@@ -189,6 +196,11 @@ impl SourceEncoder {
             ),
             SourceEncoder::List(elem) => format!("(_root_.List {})", elem.binder_type()),
             SourceEncoder::Vector(elem) => format!("(_root_.Array {})", elem.binder_type()),
+            SourceEncoder::Map { key, value } => format!(
+                "(_root_.List (_root_.Prod {} {}))",
+                key.binder_type(),
+                value.binder_type()
+            ),
         }
     }
 
@@ -225,6 +237,11 @@ impl SourceEncoder {
             }
             SourceEncoder::List(elem) => format!("({TY}.list {})", elem.grammar_ty_as(raw)),
             SourceEncoder::Vector(elem) => format!("({TY}.vec {})", elem.grammar_ty_as(raw)),
+            SourceEncoder::Map { key, value } => format!(
+                "({TY}.map {} {})",
+                key.grammar_ty_as(raw),
+                value.grammar_ty_as(raw)
+            ),
         }
     }
 
@@ -345,6 +362,19 @@ impl SourceEncoder {
                     elem.encode_as(&y, fresh, raw)
                 )
             }
+            SourceEncoder::Map {
+                key,
+                value: value_enc,
+            } => {
+                let pair = bind(fresh);
+                let key_at = key.encode_as(&format!("_root_.Prod.fst {pair}"), fresh, raw);
+                let value_at = value_enc.encode_as(&format!("_root_.Prod.snd {pair}"), fresh, raw);
+                format!(
+                    "{SVAL}.map {} {} (_root_.List.map (fun {pair} => ({key_at}, {value_at})) ({value}))",
+                    key.grammar_ty_as(raw),
+                    value_enc.grammar_ty_as(raw)
+                )
+            }
         }
     }
 
@@ -370,6 +400,9 @@ impl SourceEncoder {
             }
             SourceEncoder::Option(e) | SourceEncoder::List(e) | SourceEncoder::Vector(e) => {
                 Box::new(std::iter::once(e.as_ref()))
+            }
+            SourceEncoder::Map { key, value } => {
+                Box::new([key.as_ref(), value.as_ref()].into_iter())
             }
             SourceEncoder::Result { ok, err } => Box::new([ok.as_ref(), err.as_ref()].into_iter()),
             SourceEncoder::Tuple { elems, .. } => Box::new(elems.iter()),
@@ -423,6 +456,7 @@ impl SourceEncoder {
             SourceEncoder::Option(e) | SourceEncoder::List(e) | SourceEncoder::Vector(e) => {
                 e.names_ok()
             }
+            SourceEncoder::Map { key, value } => key.names_ok() && value.names_ok(),
             SourceEncoder::Result { ok, err } => ok.names_ok() && err.names_ok(),
         }
     }
@@ -494,6 +528,11 @@ impl SourceEncoder {
             SourceEncoder::Vector(e) => {
                 format!("{{\"kind\": \"vector\", \"elem\": {}}}", e.to_json())
             }
+            SourceEncoder::Map { key, value } => format!(
+                "{{\"kind\": \"map\", \"key\": {}, \"value\": {}}}",
+                key.to_json(),
+                value.to_json()
+            ),
         }
     }
 }

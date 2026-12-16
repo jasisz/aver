@@ -38,12 +38,14 @@ impl TypeRegistry {
                 collect_stamps(e, &mut stamped);
             }
         }
-        // Discovery versions every vector once the program holds a Vector
-        // value; a body stamp naming one is such a value.
+        // Plain or mutating programs version every vector once the program
+        // holds a Vector value; a body stamp naming one is such a value.
+        // A certified read-only program deliberately keeps the bare array.
         let versioned = !self.vector_versions.is_empty()
-            || stamped
-                .iter()
-                .any(|canonical| canonical.contains("Vector<"));
+            || (self.vector_values_versioned
+                && stamped
+                    .iter()
+                    .any(|canonical| canonical.contains("Vector<")));
         for canonical in stamped {
             self.ensure(&canonical);
         }

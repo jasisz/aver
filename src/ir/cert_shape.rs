@@ -38,6 +38,8 @@ pub const PRINTED_BUILTINS: &[&str] = &[
     "List.take",
     "List.drop",
     "List.contains",
+    "Vector.get",
+    "Map.get",
     "Option.withDefault",
     "Result.withDefault",
     "Int.div",
