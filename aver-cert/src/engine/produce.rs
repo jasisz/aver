@@ -1444,6 +1444,10 @@ mod produce_tests {
 
     #[test]
     fn variant_plans_and_their_sum_layout_are_confirmed() {
+        // The frozen area/isDot bodies restore their subject scratch before
+        // the final constructor/wildcard arm, as GrammarLower.lowerVarArms
+        // requires. Keep their function and type indices fixed when updating
+        // this fixture; regenerating the whole module moves those pins.
         let shape = PlanTy::Sum(0);
         let arm = |c: u32, bs: Vec<u32>| PlanPat::Ctor(PlanCtor::User(0, c), bs);
         let mk_circle = FnPlan {
@@ -1528,7 +1532,12 @@ mod produce_tests {
         };
         let analysis =
             analyze(&fixture("variants"), &plans, crate::format::TARGET_WASM_GC).expect("analyzes");
-        assert_eq!(analysis.certified_names(), ["mkCircle", "area", "isDot"]);
+        assert_eq!(
+            analysis.certified_names(),
+            ["mkCircle", "area", "isDot"],
+            "declined plans: {:?}",
+            analysis.declined()
+        );
         assert!(
             analysis
                 .certified()

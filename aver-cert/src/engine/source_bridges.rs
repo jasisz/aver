@@ -2889,7 +2889,7 @@ fn render_step_body(
             "(with_reducible rfl)\n           \
              | (simp only [{unfold_list}{forward}{constants}]; done)\n           \
              | (simp [{unfold_list}, {norm}, *]; done){fuel}\n           \
-             | (simp [{unfold_list}, {norm}]; split <;> simp only [*])\n           \
+             | (simp [{unfold_list}, {norm}]; split <;> simp only [*] <;> rfl)\n           \
              | (simp_all [{unfold_list}, {norm}]; done)\n           \
              | (simp_all [{unfold_list}, {norm}] <;> omega){helper_split}\n           \
              | (unfold {unfold_words}; split <;> simp_all [{norm}])\n           \
@@ -2898,8 +2898,10 @@ fn render_step_body(
     };
     // Lean gives source and plan matches distinct local recursor constants.
     // The branch-equality rung above splits their common symbolic subject and
-    // rewrites only by that equation; the final `rfl` still handles matches
-    // whose encoders are merely definitionally equal.
+    // rewrites only by that equation. It must close every branch inside
+    // `first`: otherwise it can succeed with residual conjunctions and block
+    // the later alternatives that close them. The final `rfl` still handles
+    // matches whose encoders are merely definitionally equal.
     s.push_str(&format!(
         "/-- One step of `{m}`: its plan body, with every call answered by the\n    \
          callees' images, returns its own image. -/\n\

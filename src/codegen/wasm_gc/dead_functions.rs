@@ -89,11 +89,11 @@ pub(super) fn drop_dead_functions(
 /// The certificate plans of a module printed against its emission-time
 /// function indices, moved onto the indices of the shrunk module.
 ///
-/// A plan is printed only for a live function (the caller filters), so every
-/// function a plan calls is live too: its body calls it. A plan that still
-/// names a dropped function is not one the bytes agree with, and declines
-/// rather than point at another function's index. A helper slot of the type
-/// table whose helper was dropped is cleared: no plan calls it.
+/// A plan is printed only for a live function (the caller filters). A function
+/// released from certification may call an optimized twin instead of the
+/// original function its plan names. If that original was dropped, the plan
+/// declines rather than pointing at another function's index. A helper slot
+/// of the type table whose helper was dropped is cleared: no plan calls it.
 pub(super) fn renumber_plans(plans: &mut crate::codegen::cert::ModulePlans, at: &FnRenumbering) {
     use crate::codegen::cert::PlanExpr;
     fn walk(e: &mut PlanExpr, at: &FnRenumbering) -> Result<(), u32> {
