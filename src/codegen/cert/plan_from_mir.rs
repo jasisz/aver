@@ -1641,6 +1641,30 @@ mod tests {
         }
     }
 
+    #[test]
+    fn printable_callers_keep_callees_that_use_unplanned_operations() {
+        let (map, _) = plans(
+            r#"
+module Calls
+    intent = "Printed call sites survive even when their callees are declined."
+    exposes [load]
+
+fn load() -> Vector<Int>
+    build(0, [])
+
+fn build(at: Int, done: List<Int>) -> Vector<Int>
+    match at < 0
+        true -> Vector.fromList(done)
+        false -> build(at - 1, List.prepend(at, done))
+"#,
+        );
+        assert!(matches!(
+            plan(&map, "load").body,
+            PlanExpr::Call(PlanCallee::Fn(_), _)
+        ));
+        assert!(reason(&map, "build").contains("Vector.fromList"));
+    }
+
     const SRC: &str = r#"
 module P
     intent = "printer probes"

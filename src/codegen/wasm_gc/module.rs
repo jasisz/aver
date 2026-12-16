@@ -157,8 +157,9 @@ type ModuleOutput = (Vec<u8>, usize, crate::codegen::cert::ModulePlans);
 /// those are is known only once their bodies are emitted, after the twins are
 /// planned. So it emits the module twice: first with no twin for any function
 /// the printer may print, then with no twin only for the functions the first
-/// pass kept. A function the certificate declines thus runs as it runs in a
-/// plain build. The second pass keeps the same functions (their bodies call
+/// pass kept. A function the printer declines thus runs as it runs in a
+/// plain build; a printable caller keeps its body even when a declined
+/// callee prevents certificate credit. The second pass keeps the same functions (their bodies call
 /// no twin, so no other twin changes them); should it not, the first pass's
 /// module is the answer.
 #[allow(clippy::too_many_arguments)]
@@ -3710,8 +3711,6 @@ fn emit_module_pass(
     // certificate plan printer prints it): it computes no tree and calls no
     // twin.
     let mut kept_for: Vec<bool> = vec![false; fn_defs.len()];
-    // The functions the printed plan of each kept fn calls.
-    let mut kept_calls: Vec<Vec<u32>> = vec![Vec::new(); fn_defs.len()];
     // The boxed `Int` literals of each fn, pooled for the fns with trees.
     let mut literals_for: Vec<std::collections::BTreeSet<i64>> =
         vec![std::collections::BTreeSet::new(); fn_defs.len()];
@@ -3806,7 +3805,7 @@ fn emit_module_pass(
         super::body::set_int_trees_allowed(true);
         let literals = super::body::record_int_literals(false);
         let used_mir = emitted.is_some();
-        let calls = match (mir_fn_for[i], &emitted) {
+        kept_for[i] = match (mir_fn_for[i], &emitted) {
             (Some(mir_fn), Some(extra)) => kept_by_printer(
                 certify,
                 mir_fn,
@@ -3815,10 +3814,8 @@ fn emit_module_pass(
                 &cert_layout,
                 &mut trees_types,
             ),
-            _ => None,
+            _ => false,
         };
-        kept_for[i] = calls.is_some();
-        kept_calls[i] = calls.unwrap_or_default();
         if kept_for[i]
             && std::env::var_os("AVER_NO_INT_TREE").is_none()
             && let Some(word_fn) = mir_fn_for[i]
@@ -3892,35 +3889,11 @@ fn emit_module_pass(
                 && std::env::var_os("AVER_NO_INT_TREE").is_none();
         }
     }
-    // A kept fn whose plan calls a user fn that is not kept can never be
-    // certified: that call has no plan, and the producer declines every
-    // caller of a declined fn. It is emitted as a plain build emits it, with
-    // its `Int` trees and its twin calls. Repeated until no fn changes, so a
-    // chain of callers is released too; a group of kept fns that call only
-    // each other stays kept.
-    let first_user = import_count + 1;
-    let user_count = fn_defs.len() as u32;
-    loop {
-        let mut changed = false;
-        for i in 0..fn_defs.len() {
-            let calls_unkept = kept_calls[i].iter().any(|&t| {
-                t >= first_user
-                    && t < first_user + user_count
-                    && !kept_for[(t - first_user) as usize]
-            });
-            if kept_for[i] && calls_unkept {
-                kept_for[i] = false;
-                word_fn_for[i] = None;
-                trees_for[i] = plain_locals_for[i].is_some()
-                    && registry.bignum
-                    && std::env::var_os("AVER_NO_INT_TREE").is_none();
-                changed = true;
-            }
-        }
-        if !changed {
-            break;
-        }
-    }
+    // Keep every printable body's call sites even when a callee is declined.
+    // Releasing such callers to twin calls made their printed plans name
+    // original callees the byte-level dead-function pass could remove. The
+    // producer still declines their claims through the unplanned callee;
+    // preserving the body only makes its plan describe the delivered code.
     let kept_names: std::collections::HashSet<String> = (0..fn_defs.len())
         .filter(|&i| kept_for[i])
         .map(|i| fn_defs[i].name.clone())
@@ -7227,9 +7200,8 @@ fn emit_module_pass(
 /// certificate plan printer admits is kept, so a certificate reads the bytes
 /// it reads: the checker lowers the printed plan the ordinary way and compares
 /// it with the code (the rule `ir::cert_shape` keeps for the fabricating
-/// passes). A plain build asks the printer nothing. `Some` holds the
-/// functions the printed plan calls (the caller releases a kept fn that calls
-/// one that is not kept).
+/// passes). A plain build asks the printer nothing. Whether a callee also
+/// receives a certificate is a separate decision made by the producer.
 fn kept_by_printer(
     certify: bool,
     mir_fn: &crate::ir::mir::MirFn,
@@ -7237,16 +7209,13 @@ fn kept_by_printer(
     extra: &[ValType],
     layout: &super::cert_layout::CertLayout<'_>,
     types: &mut crate::codegen::cert::TypeTableBuilder,
-) -> Option<Vec<u32>> {
+) -> bool {
     if !certify {
-        return None;
+        return false;
     }
     // A negation is read as the difference `0 - a` its word tree computes.
     let mir_fn = &crate::ir::mir::int_word::negations_as_differences(mir_fn);
-    let plan = crate::codegen::cert::print_fn(mir_fn, rfd, extra, &[], layout, types).ok()?;
-    let mut calls = Vec::new();
-    crate::codegen::cert::call_targets(&plan.body, &mut calls);
-    Some(calls)
+    crate::codegen::cert::print_fn(mir_fn, rfd, extra, &[], layout, types).is_ok()
 }
 
 /// The body of a fn that has a twin (`super::twins`): call the twin with the

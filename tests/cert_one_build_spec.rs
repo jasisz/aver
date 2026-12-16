@@ -540,7 +540,9 @@ fn a_certified_build_certifies_single_constructor_sums() {
     };
     let (bytes, names) = compile(&repo_root, &entry, &["--certify", "--examples"], true).unwrap();
     wasmparser::validate(&bytes).expect("certified single-constructor module validates");
-    for name in ["start", "read", "move", "first", "second", "ignore", "flag", "enabled"] {
+    for name in [
+        "start", "read", "move", "first", "second", "ignore", "flag", "enabled",
+    ] {
         assert!(names.iter().any(|n| n == name), "{name} not in {names:?}");
     }
 }
