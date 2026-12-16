@@ -431,6 +431,9 @@ fn emit_module_pass(
             let proven: std::collections::HashSet<String> = carrier_intervals
                 .iter()
                 .filter(|(_, (iv, known))| *known && iv.fits_i64())
+                // Certified sums keep their constructor structs. Only a
+                // record can use the wall's machine-word carrier rule.
+                .filter(|(name, _)| !certify || registry.record_fields.contains_key(*name))
                 .map(|(name, _)| name.clone())
                 .collect();
             // Fail-closed tightening (unless explicitly disabled for a

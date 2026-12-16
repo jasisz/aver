@@ -529,6 +529,22 @@ fn a_certified_build_certifies_word_records_on_the_machine_word() {
     assert_eq!(sig.params(), &[ValType::I64], "the word is an i64");
 }
 
+/// Single-constructor sums use the wall's ordinary constructor layout,
+/// including newtype candidates and ignored pattern fields.
+#[test]
+fn a_certified_build_certifies_single_constructor_sums() {
+    let repo_root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let entry = Entry {
+        file: "tests/fixtures/cert_state_layout.av".into(),
+        module_root: None,
+    };
+    let (bytes, names) = compile(&repo_root, &entry, &["--certify", "--examples"], true).unwrap();
+    wasmparser::validate(&bytes).expect("certified single-constructor module validates");
+    for name in ["start", "read", "move", "first", "second", "ignore", "flag", "enabled"] {
+        assert!(names.iter().any(|n| n == name), "{name} not in {names:?}");
+    }
+}
+
 /// A Vector a function only passes along (chooses, stores in a constructor or
 /// a record, matches or projects out, returns) is certified as an opaque
 /// value: the plan holds the emitter's own reference, the version struct over

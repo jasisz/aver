@@ -246,7 +246,10 @@ pub(crate) fn emit_mir_match(
             }
         )
     }) {
-        if m.arms.len() == 1 {
+        // The wall lowers every user sum through the same scratch-held
+        // constructor dispatch, including an irrefutable final arm. Keep
+        // that lowering in certified builds rather than the direct unwrap.
+        if m.arms.len() == 1 && !ctx.registry.cert_sum_layout {
             return Ok(emit_mir_single_variant_match(
                 func, &m.subject, &m.arms[0], result_raw, slots, ctx,
             )?

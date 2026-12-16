@@ -173,6 +173,10 @@ pub(super) struct TypeRegistry {
     /// `Int` is a `$AverInt` ref that is never null and sits in the keys
     /// array as it is. A `--certify` build keeps the box, its plain layout.
     pub(super) int_keys_boxed: bool,
+    /// Certified builds retain user sums as constructor structs, including
+    /// sums with one primitive field. Their construction and matching then
+    /// use the same representation the certificate wall proves for every sum.
+    pub(super) cert_sum_layout: bool,
     /// Proof-derived packed representations for opaque `List<Int>`
     /// refinements. Keyed by bare nominal type name. Unlike ordinary record
     /// newtyping this changes the carrier shape, so construct/project sites
@@ -1578,6 +1582,7 @@ impl TypeRegistry {
             primitive_key_box,
             primitive_key_box_order,
             int_keys_boxed,
+            cert_sum_layout: certify,
             packed_sequences: HashMap::new(),
             packed_sequence_order: Vec::new(),
             packed_view_ops: HashMap::new(),
@@ -2366,6 +2371,9 @@ impl TypeRegistry {
         }
         // Sum case: parent has exactly one variant, that variant has
         // exactly one field, that field is primitive.
+        if self.cert_sum_layout {
+            return None;
+        }
         let mut variants_of_parent = self
             .variants
             .values()
