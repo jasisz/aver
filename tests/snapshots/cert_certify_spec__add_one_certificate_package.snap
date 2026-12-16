@@ -104,7 +104,7 @@ def types : TypeTable :=
     records := [],
     sums := [],
     options := [], results := [],
-    vecs := [], lists := [], opaques := [],
+    vecs := [], lists := [], maps := [], opaques := [],
     strSegs := [] }
 
 /-- `addOne` (function 1). -/

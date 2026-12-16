@@ -2116,18 +2116,22 @@ impl MCtx<'_> {
     ) -> Vec<BI> {
         match arms {
             [] => vec![],
-            [(p, b)] => match p {
-                PlanPat::Ctor(PlanCtor::User(t2, c), bs) => {
-                    let mut out = vec![BI::Op(WI::LocalGet(x.subj)), BI::Op(WI::LocalSet(x.subj))];
-                    out.extend(extract(x.subj, self.ctor_struct(*t2, *c), bs));
-                    let g2 = self
-                        .var_arm_gamma(x.n, g, tid, p)
-                        .unwrap_or_else(|| g.clone());
-                    out.extend(self.lower(x, &g2, tail, b));
-                    out
+            [(p, b)] => {
+                // GrammarLower.lowerVarArms reads the scratch for every final
+                // arm, including a wildcard, before inspecting its pattern.
+                let mut out = vec![BI::Op(WI::LocalGet(x.subj)), BI::Op(WI::LocalSet(x.subj))];
+                match p {
+                    PlanPat::Ctor(PlanCtor::User(t2, c), bs) => {
+                        out.extend(extract(x.subj, self.ctor_struct(*t2, *c), bs));
+                        let g2 = self
+                            .var_arm_gamma(x.n, g, tid, p)
+                            .unwrap_or_else(|| g.clone());
+                        out.extend(self.lower(x, &g2, tail, b));
+                    }
+                    _ => out.extend(self.lower(x, g, tail, b)),
                 }
-                _ => self.lower(x, g, tail, b),
-            },
+                out
+            }
             [(p, b), rest @ ..] => match p {
                 PlanPat::Ctor(PlanCtor::User(t2, c), bs) => {
                     let st = self.ctor_struct(*t2, *c);

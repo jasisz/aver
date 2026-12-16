@@ -1257,7 +1257,7 @@ mod tests {
             tt.lean_decls("types"),
             "def types : TypeTable :=\n  { carrier := some 3, mag := none, str := none, strVec := none,\n    \
              records := [⟨0, 5, [.int, .bool]⟩],\n    sums := [],\n    options := [], results := [],\n    \
-             vecs := [], lists := [], opaques := [],\n    strSegs := [([104, 105], 2)] }\n\n"
+             vecs := [], lists := [], maps := [], opaques := [],\n    strSegs := [([104, 105], 2)] }\n\n"
         );
     }
 }
