@@ -297,6 +297,10 @@ fn confirm_type_table(facts: &ModuleFacts, tt: &mut PlanTypeTable) {
 struct Cited {
     tys: BTreeSet<PlanTy>,
     segs: BTreeSet<Vec<u8>>,
+    /// A Vector lookup constructs `Option<T>` even when that type appears
+    /// nowhere in the function signature or locals.
+    vec_get: bool,
+    map_get: bool,
 }
 
 impl Cited {
@@ -309,6 +313,10 @@ impl Cited {
             PlanTy::Result(x, e) => {
                 self.ty(x);
                 self.ty(e);
+            }
+            PlanTy::Map(k, v) => {
+                self.ty(k);
+                self.ty(v);
             }
             _ => {}
         }
@@ -338,6 +346,12 @@ impl Cited {
                 self.expr(b);
             }
             PlanExpr::Call(callee, args) => {
+                if matches!(callee, PlanCallee::Builtin(PlanBuiltin::VecGet)) {
+                    self.vec_get = true;
+                }
+                if matches!(callee, PlanCallee::Builtin(PlanBuiltin::MapGet)) {
+                    self.map_get = true;
+                }
                 // A `Bytes` builtin's helper types name the packed array and,
                 // for `pack` / `unpack`, the `List<Int>` cons struct.
                 if let PlanCallee::Builtin(b) = callee
@@ -439,6 +453,12 @@ impl Cited {
                                 .for_each(|f| self.ty(f));
                         }
                     }
+                    PlanTy::Vec(t) if self.vec_get => {
+                        self.ty(&PlanTy::Option(t));
+                    }
+                    PlanTy::Map(_, v) if self.map_get => {
+                        self.ty(&PlanTy::Option(v));
+                    }
                     _ => {}
                 }
             }
@@ -490,6 +510,14 @@ impl Cited {
                 .lists
                 .iter()
                 .filter(|l| has(PlanTy::List(Box::new(l.0.clone()))))
+                .cloned()
+                .collect(),
+            maps: tt
+                .maps
+                .iter()
+                .filter(|m| {
+                    has(PlanTy::Map(Box::new(m.0.clone()), Box::new(m.1.clone())))
+                })
                 .cloned()
                 .collect(),
             opaques: tt
@@ -968,13 +996,16 @@ pub fn analyze(
             m.box_, m.add, m.sub, m.mul, m.streq, m.concat, m.to_index, m.cmp, m.eq, m.divmod,
             m.bitwise,
         ];
-        role_bits.push(
-            roles
-                .iter()
-                .enumerate()
-                .filter(|(_, role)| own.contains(role))
-                .fold(0u32, |bits, (i, _)| bits | (1 << i)),
-        );
+        let fixed = roles
+            .iter()
+            .enumerate()
+            .filter(|(_, role)| own.contains(role))
+            .fold(0u32, |bits, (i, _)| bits | (1 << i));
+        let map_get = types
+            .maps
+            .iter()
+            .any(|(_, _, _, get)| own.contains(&u64::from(*get)));
+        role_bits.push(fixed | if map_get { 1 << 11 } else { 0 });
         calls.extend(own);
     }
     // The List helpers the lowerings call, with the reverse helper `concat`
@@ -1008,6 +1039,7 @@ pub fn analyze(
     let used_chk = types.int_chk.filter(|f| {
         called(f) || used_bytes.iter().any(|(r, _)| *r == PlanBytesRole::Pack)
     });
+    let map_get_used = types.maps.iter().any(|entry| called(&entry.3));
     for (t, r, _) in &used_helpers {
         calls.extend(m.helper_inner_calls(*r, t));
     }
@@ -1083,6 +1115,7 @@ pub fn analyze(
         (has(m.eq), EQ_CONTRACT),
         (has(m.divmod), DIVMOD_CONTRACT),
         (has(m.bitwise), BITWISE_CONTRACT),
+        (map_get_used, MAP_GET_CONTRACT),
         (any_total, INT_ADD_TOTAL_CONTRACT),
         (any_total, INT_SUB_TOTAL_CONTRACT),
         (any_total_mul, INT_MUL_TOTAL_CONTRACT),
@@ -1213,6 +1246,39 @@ mod produce_tests {
             str_: Some(0),
             ..PlanTypeTable::default()
         }
+    }
+
+    #[test]
+    fn vector_get_keeps_its_implicit_option_layout() {
+        let int = PlanTy::Int;
+        let plan = FnPlan {
+            params: vec![PlanTy::Vec(Box::new(int.clone())), int.clone()],
+            ret: int.clone(),
+            nslots: 2,
+            locals: vec![],
+            self_loop: false,
+            body: PlanExpr::Call(
+                PlanCallee::Lazy(PlanLazy::OptWithDefault),
+                vec![
+                    PlanExpr::Call(
+                        PlanCallee::Builtin(PlanBuiltin::VecGet),
+                        vec![l(0), l(1)],
+                    ),
+                    k(0),
+                ],
+            ),
+        };
+        let table = PlanTypeTable {
+            vecs: vec![(int.clone(), 7)],
+            options: vec![(int.clone(), 8)],
+            ..int_table()
+        };
+        let mut cited = Cited::default();
+        cited.plan(&plan);
+        cited.close(&table);
+        let restricted = cited.restrict(&table);
+        assert_eq!(restricted.vecs, [(int.clone(), 7)]);
+        assert_eq!(restricted.options, [(int, 8)]);
     }
 
     /// The two certprobe2 plans, exactly as the compiler prints them.
@@ -1378,6 +1444,10 @@ mod produce_tests {
 
     #[test]
     fn variant_plans_and_their_sum_layout_are_confirmed() {
+        // The frozen area/isDot bodies restore their subject scratch before
+        // the final constructor/wildcard arm, as GrammarLower.lowerVarArms
+        // requires. Keep their function and type indices fixed when updating
+        // this fixture; regenerating the whole module moves those pins.
         let shape = PlanTy::Sum(0);
         let arm = |c: u32, bs: Vec<u32>| PlanPat::Ctor(PlanCtor::User(0, c), bs);
         let mk_circle = FnPlan {
@@ -1462,7 +1532,12 @@ mod produce_tests {
         };
         let analysis =
             analyze(&fixture("variants"), &plans, crate::format::TARGET_WASM_GC).expect("analyzes");
-        assert_eq!(analysis.certified_names(), ["mkCircle", "area", "isDot"]);
+        assert_eq!(
+            analysis.certified_names(),
+            ["mkCircle", "area", "isDot"],
+            "declined plans: {:?}",
+            analysis.declined()
+        );
         assert!(
             analysis
                 .certified()

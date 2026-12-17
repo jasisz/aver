@@ -47,9 +47,11 @@ fn render_export_assembly(bridge: &SourceBridge, f: u32, plan: &BridgePlan, s: &
          decListInt_enc, decListBool_enc, decListString_enc"
     );
     if !b.elem_decoders.is_empty() {
-        image_simps.push_str(", decList");
+        image_simps.push_str(", decList, decMap_enc");
         for k in &b.elem_decoders {
-            image_simps.push_str(&format!(", decElem_{k}_enc, decList_{k}_enc"));
+            image_simps.push_str(&format!(
+                ", decElem_{k}_enc, decList_{k}_enc, decVector_{k}_enc"
+            ));
         }
     }
     // The statement spells an encoding with a `match` (a List of sums or
@@ -58,15 +60,31 @@ fn render_export_assembly(bridge: &SourceBridge, f: u32, plan: &BridgePlan, s: &
     let erased = if b.elem_decoders.is_empty() {
         String::new()
     } else {
-        let each = b
+        let mut each = b
             .elem_decoders
             .iter()
-            .map(|k| format!("erw [decList_{k}_enc]"))
-            .collect::<Vec<_>>()
-            .join(" | ");
+            .flat_map(|k| {
+                [
+                    format!("erw [decList_{k}_enc]"),
+                    format!("erw [decVector_{k}_enc]"),
+                ]
+            })
+            .collect::<Vec<_>>();
+        for (key, value, key_idx, value_idx) in &plan.elems.maps {
+            let key_at = key.encode("x", &mut 0);
+            let value_at = value.encode("x", &mut 0);
+            each.push(format!(
+                "erw [decMap_enc {} {} decElem_{key_idx} decElem_{value_idx} \
+                 (fun x => {key_at}) (fun x => {value_at}) \
+                 decElem_{key_idx}_enc decElem_{value_idx}_enc]",
+                key.grammar_ty(),
+                value.grammar_ty(),
+            ));
+        }
+        let each = each.join(" | ");
         format!(
             " | (simp only [I_{f}, dec_{f}] <;> (repeat' (first | {each})) <;> \
-             simp [{image_simps}]; done)"
+             simp [{image_simps}] <;> rfl; done)"
         )
     };
     let image = format!(

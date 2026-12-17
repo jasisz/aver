@@ -394,6 +394,10 @@ deriving Repr, DecidableEq
 structure CarrierSpec (C : Nat) where
   Repr : Int → WVal → Prop
   Canon : WVal → Prop
+  /-- The runtime's logical Map contents, as represented key/value pairs.
+      Map lookup is conditional on the named helper contract over this
+      relation; the wall does not pretend to prove the persistent hash table. -/
+  MapRepr : List (WVal × WVal) → WVal → Prop := fun _ _ => False
   car : ∀ n v, Repr n v →
     (∃ s sg, v = .structv C [.i64v s, .null, .i32v sg]) ∨
     (∃ s lty les sg, v = .structv C [.i64v s, .arr lty les, .i32v sg])

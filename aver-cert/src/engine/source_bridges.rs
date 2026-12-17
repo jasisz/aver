@@ -576,6 +576,16 @@ impl ModelInfo {
                 ))),
                 None => Err("plan type Vector has no matching Lean `Array`".into()),
             },
+            PlanTy::Map(k, v) => match lty {
+                LTy::App(head, args) if head == "List" && args.len() == 1 => match &args[0] {
+                    LTy::Prod(parts) if parts.len() == 2 => Ok(SourceEncoder::Map {
+                        key: Box::new(self.encoder(k, &parts[0], ns, tt, stack)?),
+                        value: Box::new(self.encoder(v, &parts[1], ns, tt, stack)?),
+                    }),
+                    _ => Err("plan type Map has no matching Lean `List (K × V)`".into()),
+                },
+                _ => Err("plan type Map has no matching Lean `List (K × V)`".into()),
+            },
             PlanTy::Record(tid) => {
                 let decl = tt
                     .records
@@ -743,8 +753,7 @@ fn list_decoder(elem: &SourceEncoder) -> Option<&'static str> {
     }
 }
 
-/// The element decoders of the List arguments whose elements are records,
-/// tuples, sums, options, results or Lists: one `decElem_k` per distinct
+/// The element decoders of List/Vector arguments: one `decElem_k` per distinct
 /// element encoder, decoded one cons cell at a time by the generic `decList`
 /// of `BridgeSupport`. The element decoder is derived from the element's
 /// encoder, which is derived from the plan's element TYPE, never from a name:
@@ -752,10 +761,14 @@ fn list_decoder(elem: &SourceEncoder) -> Option<&'static str> {
 /// encoder, so another decoder and another statement.
 #[derive(Debug, Default, Clone)]
 struct ElemDecoders {
-    /// In dependency order: a decoder's nested List elements come first.
+    /// In dependency order: a decoder's nested collection elements come first.
     elems: Vec<ElemDecoder>,
     /// The decoders the shapes being derived name, at any depth.
     touched: BTreeSet<usize>,
+    /// Map decoders used by argument shapes: key/value encoders and their
+    /// element-decoder indices. The generic decoder is instantiated from
+    /// these exact source shapes in `BridgeElems`.
+    maps: Vec<(SourceEncoder, SourceEncoder, usize, usize)>,
 }
 
 #[derive(Debug, Clone)]
@@ -765,27 +778,58 @@ struct ElemDecoder {
 }
 
 impl ElemDecoders {
+    fn register(&mut self, elem: &SourceEncoder) -> Result<usize, String> {
+        if let Some(k) = self.elems.iter().position(|d| d.enc == *elem) {
+            return Ok(k);
+        }
+        let mut fresh = 0;
+        let alts = alts(elem, &mut fresh, self)?;
+        self.elems.push(ElemDecoder {
+            enc: elem.clone(),
+            alts,
+        });
+        Ok(self.elems.len() - 1)
+    }
+
     /// The decoder term of a List of `elem`, registering its element decoder.
     fn list_term(&mut self, elem: &SourceEncoder) -> Result<String, String> {
         if let Some(own) = list_decoder(elem) {
             return Ok(format!("AverCert.Bridge.{own}"));
         }
-        let k = match self.elems.iter().position(|d| d.enc == *elem) {
-            Some(k) => k,
-            None => {
-                let mut fresh = 0;
-                let alts = alts(elem, &mut fresh, self)?;
-                self.elems.push(ElemDecoder {
-                    enc: elem.clone(),
-                    alts,
-                });
-                self.elems.len() - 1
-            }
-        };
+        let k = self.register(elem)?;
         self.touched.insert(k);
         Ok(format!(
             "(AverCert.Bridge.decList {} AverCert.Bridge.decElem_{k})",
             elem.grammar_ty()
+        ))
+    }
+
+    /// The decoder term of a Vector of `elem`, registering its element
+    /// decoder. Every Vector uses the generic decoder, so nested Vectors and
+    /// structured elements follow the same checked rule.
+    fn vector_term(&mut self, elem: &SourceEncoder) -> Result<String, String> {
+        let k = self.register(elem)?;
+        self.touched.insert(k);
+        Ok(format!("AverCert.Bridge.decVector_{k}"))
+    }
+
+    fn map_term(&mut self, key: &SourceEncoder, value: &SourceEncoder) -> Result<String, String> {
+        let key_idx = self.register(key)?;
+        let value_idx = self.register(value)?;
+        self.touched.insert(key_idx);
+        self.touched.insert(value_idx);
+        if !self
+            .maps
+            .iter()
+            .any(|(k, v, _, _)| k == key && v == value)
+        {
+            self.maps
+                .push((key.clone(), value.clone(), key_idx, value_idx));
+        }
+        Ok(format!(
+            "(AverCert.Bridge.decMap {} {} AverCert.Bridge.decElem_{key_idx} AverCert.Bridge.decElem_{value_idx})",
+            key.grammar_ty(),
+            value.grammar_ty()
         ))
     }
 }
@@ -836,7 +880,40 @@ fn alts(enc: &SourceEncoder, fresh: &mut usize, decoders: &mut ElemDecoders) -> 
                 source: t,
             }])
         }
-        SourceEncoder::Float | SourceEncoder::Vector(_) => {
+        SourceEncoder::Vector(elem) => {
+            let decoder = decoders.vector_term(elem).map_err(|_| {
+                format!(
+                    "a `vector` argument of `{}` elements has no decoder in this version",
+                    elem.kind()
+                )
+            })?;
+            let v = format!("v{fresh}");
+            let t = format!("t{fresh}");
+            *fresh += 1;
+            Ok(vec![Alt {
+                binds: vec![(v.clone(), t.clone(), decoder)],
+                pattern: v,
+                source: t,
+            }])
+        }
+        SourceEncoder::Map { key, value } => {
+            let decoder = decoders.map_term(key, value).map_err(|_| {
+                format!(
+                    "a `map` argument of `{}` keys and `{}` values has no decoder in this version",
+                    key.kind(),
+                    value.kind()
+                )
+            })?;
+            let v = format!("v{fresh}");
+            let t = format!("t{fresh}");
+            *fresh += 1;
+            Ok(vec![Alt {
+                binds: vec![(v.clone(), t.clone(), decoder)],
+                pattern: v,
+                source: t,
+            }])
+        }
+        SourceEncoder::Float => {
             Err(format!("a `{}` argument has no decoder in this version", enc.kind()))
         }
         SourceEncoder::Record {
@@ -1012,6 +1089,9 @@ struct BridgedFn {
     /// `take`, `drop`, `contains`), whose results the step evaluates over
     /// encoded Lists.
     list_helpers: bool,
+    /// Whether this plan evaluates `Map.get`; its step imports the source-map
+    /// lookup bridge emitted only when a model actually declares `AverMap`.
+    map_get: bool,
     /// The List parameters its plan matches on directly (`match_ (.local i)`):
     /// the step splits exactly these into their empty and cons shapes, the
     /// head by its constructors. Every other decoded List is read back whole.
@@ -1045,7 +1125,7 @@ struct BridgePlan {
     /// `simp` of an export theorem must unfold with it (the string segments
     /// excepted: typing never reads them).
     type_pieces: Vec<String>,
-    /// The element decoders of the bridged functions' List arguments, and
+    /// The element decoders of the bridged functions' collection arguments, and
     /// the model modules that declare their element types.
     elems: ElemDecoders,
     elem_roots: BTreeSet<String>,
@@ -1413,6 +1493,7 @@ fn plan_bridges(analysis: &Analysis, model: &SourceModel, law_claims: &[LawClaim
             let list_helpers = LIST_HELPER_BUILTINS
                 .iter()
                 .any(|b| body.contains(&format!("(.builtin {b})")));
+            let map_get = body.contains("(.builtin .mapGet)");
             let def = info.def_for(&flat)?;
             if def.params.len() != e.plan.params.len() {
                 return Err(format!(
@@ -1460,6 +1541,7 @@ fn plan_bridges(analysis: &Analysis, model: &SourceModel, law_claims: &[LawClaim
                 constants: info.inlined_constants(def),
                 elem_decoders,
                 list_helpers,
+                map_get,
                 matched_lists,
                 matched_fields: matched_fields_set,
             })
@@ -1804,6 +1886,15 @@ def resDefault (x d : Option SVal) : Option SVal :=
   | some (.ok _ _ v) => some v
   | some (.err _ _ _) => d
   | _ => none
+
+/-- `Option.withDefault` over an encoded lookup is the encoding of the source
+    Option's total default operation. -/
+theorem optDefault_option_enc {α : Type} (t : Ty) (e : α → SVal)
+    (o : Option α) (d : α) :
+    optDefault (some (match o with
+      | none => .none t
+      | some x => .some t (e x))) (some (e d)) = some (e (o.getD d)) := by
+  cases o <;> rfl
 
 theorem eval_optDefault (F : Nat → List SVal → Option SVal) (env : Nat → Option SVal) (o d : Expr) :
     eval F env (.call (.lazy .optWithDefault) [o, d]) = optDefault (eval F env o) (eval F env d) := by
@@ -2236,21 +2327,272 @@ end ListDecoders
 
 "#;
 
+/// A Vector argument is represented by one `SVal.vec` whose payload is the
+/// element encodings. These package-local decoders are parameterized by the
+/// element decoder, and their proofs establish both directions needed by a
+/// source bridge. They add no checker axiom or trusted wall rule.
+const VECTOR_DECODERS: &str = r#"section VectorDecoders
+open AverCert.Grammar
+
+noncomputable def decVectorElems {α : Type} (d : SVal → Option α) :
+    List SVal → Option (List α)
+  | [] => some []
+  | v :: vs =>
+      (d v).bind (fun x => (decVectorElems d vs).map (fun xs => x :: xs))
+
+noncomputable def decVector {α : Type} (t : Ty) (d : SVal → Option α) :
+    SVal → Option (Array α)
+  | .vec t' vs =>
+      if t' = t then (decVectorElems d vs).map List.toArray else none
+  | _ => none
+
+theorem decVectorElems_enc {α : Type} (d : SVal → Option α) (e : α → SVal)
+    (h : ∀ x, d (e x) = some x) :
+    ∀ l : List α, decVectorElems d (l.map e) = some l
+  | [] => by simp [decVectorElems]
+  | x :: xs => by simp [decVectorElems, h, decVectorElems_enc d e h xs]
+
+theorem decVectorElems_sound {α : Type} (d : SVal → Option α) (e : α → SVal)
+    (h : ∀ v x, d v = some x → v = e x) :
+    ∀ (a : List α) {v : List SVal}, decVectorElems d v = some a → v = a.map e := by
+  intro a
+  induction a with
+  | nil =>
+      intro v hv
+      cases v with
+      | nil => rfl
+      | cons y ys => simp [decVectorElems, Option.bind_eq_some_iff,
+          Option.map_eq_some_iff] at hv
+  | cons x xs ih =>
+      intro v hv
+      cases v with
+      | nil => simp [decVectorElems] at hv
+      | cons y ys =>
+          simp only [decVectorElems, Option.bind_eq_some_iff,
+            Option.map_eq_some_iff, List.cons.injEq] at hv
+          obtain ⟨x', hx, tl, ht, rfl, rfl⟩ := hv
+          simp only [List.map_cons, h _ _ hx, ih ht]
+
+theorem decVector_enc {α : Type} (t : Ty) (d : SVal → Option α) (e : α → SVal)
+    (h : ∀ x, d (e x) = some x) (a : Array α) :
+    decVector t d (.vec t (a.toList.map e)) = some a := by
+  simp [decVector, decVectorElems_enc d e h, Array.toArray_toList]
+
+theorem decVector_sound {α : Type} (t : Ty) (d : SVal → Option α) (e : α → SVal)
+    (h : ∀ v x, d v = some x → v = e x) (a : Array α) {v : SVal}
+    (hv : decVector t d v = some a) : v = .vec t (a.toList.map e) := by
+  unfold decVector at hv
+  split at hv
+  · split at hv
+    · simp only [Option.map_eq_some_iff] at hv
+      obtain ⟨l, hl, rfl⟩ := hv
+      have hs := decVectorElems_sound d e h _ hl
+      subst_vars
+      simp only [List.toList_toArray]
+    · simp at hv
+  all_goals simp at hv
+
+noncomputable def decMapEntries {κ ν : Type}
+    (dk : SVal → Option κ) (dv : SVal → Option ν) :
+    List (SVal × SVal) → Option (List (κ × ν))
+  | [] => some []
+  | (wk, wv) :: rest =>
+      (dk wk).bind fun k =>
+        (dv wv).bind fun v =>
+          (decMapEntries dk dv rest).map ((k, v) :: ·)
+
+noncomputable def decMap {κ ν : Type} (kt vt : Ty)
+    (dk : SVal → Option κ) (dv : SVal → Option ν) :
+    SVal → Option (List (κ × ν))
+  | .map kt' vt' entries =>
+      if kt' = kt ∧ vt' = vt then decMapEntries dk dv entries else none
+  | _ => none
+
+theorem decMapEntries_enc {κ ν : Type}
+    (dk : SVal → Option κ) (dv : SVal → Option ν)
+    (ek : κ → SVal) (ev : ν → SVal)
+    (hk : ∀ k, dk (ek k) = some k) (hv : ∀ v, dv (ev v) = some v) :
+    ∀ entries : List (κ × ν),
+      decMapEntries dk dv (entries.map fun p => (ek p.1, ev p.2)) = some entries
+  | [] => rfl
+  | (k, v) :: rest => by
+      simp [decMapEntries, hk, hv, decMapEntries_enc dk dv ek ev hk hv rest]
+
+theorem decMapEntries_sound {κ ν : Type}
+    (dk : SVal → Option κ) (dv : SVal → Option ν)
+    (ek : κ → SVal) (ev : ν → SVal)
+    (hk : ∀ w k, dk w = some k → w = ek k)
+    (hv : ∀ w v, dv w = some v → w = ev v) :
+    ∀ (entries : List (κ × ν)) {ws : List (SVal × SVal)},
+      decMapEntries dk dv ws = some entries →
+        ws = entries.map fun p => (ek p.1, ev p.2)
+  | [], [], _ => rfl
+  | [], (wk, wv) :: ws, h => by
+      simp only [decMapEntries, Option.bind_eq_some_iff, Option.map_eq_some_iff] at h
+      obtain ⟨_, _, _, _, _, _, heq⟩ := h
+      cases heq
+  | _ :: _, [], h => by simp [decMapEntries] at h
+  | (k, v) :: rest, (wk, wv) :: ws, h => by
+      simp only [decMapEntries, Option.bind_eq_some_iff, Option.map_eq_some_iff] at h
+      obtain ⟨k', hk', v', hv', tail, htail, heq⟩ := h
+      cases heq
+      have hwk := hk wk k hk'
+      have hwv := hv wv v hv'
+      subst hwk hwv
+      rw [decMapEntries_sound dk dv ek ev hk hv rest htail]
+      rfl
+
+theorem decMap_enc {κ ν : Type} (kt vt : Ty)
+    (dk : SVal → Option κ) (dv : SVal → Option ν)
+    (ek : κ → SVal) (ev : ν → SVal)
+    (hk : ∀ k, dk (ek k) = some k) (hv : ∀ v, dv (ev v) = some v)
+    (entries : List (κ × ν)) :
+    decMap kt vt dk dv (.map kt vt (entries.map fun p => (ek p.1, ev p.2))) =
+      some entries := by
+  simp [decMap, decMapEntries_enc dk dv ek ev hk hv entries]
+
+theorem decMap_sound {κ ν : Type} (kt vt : Ty)
+    (dk : SVal → Option κ) (dv : SVal → Option ν)
+    (ek : κ → SVal) (ev : ν → SVal)
+    (hk : ∀ w k, dk w = some k → w = ek k)
+    (hv : ∀ w v, dv w = some v → w = ev v)
+    (entries : List (κ × ν)) {w : SVal}
+    (h : decMap kt vt dk dv w = some entries) :
+    w = .map kt vt (entries.map fun p => (ek p.1, ev p.2)) := by
+  cases w <;> simp [decMap] at h
+  rename_i kt' vt' ws
+  obtain ⟨rfl, rfl⟩ := h.1
+  rw [decMapEntries_sound dk dv ek ev hk hv entries h.2]
+
+/-- An encoded Vector inhabits its Vector type exactly when every encoded
+    element inhabits the element type. -/
+theorem hasTy_vectorEnc_iff {α : Type} (M : MCtx) (t : Ty) (e : α → SVal) :
+    ∀ l : List α, HasTy M (.vec t (l.map e)) (.vec t) ↔
+      ∀ y ∈ l, HasTy M (e y) t
+  | [] => by simp [HasTy, HasTyAll]
+  | y :: ys => by
+      simp only [List.map_cons]
+      simp [HasTy, HasTyAll, hasTy_vectorEnc_iff M t e ys]
+
+theorem hasTyPairs_map_iff {κ ν : Type} (M : MCtx) (kt vt : Ty)
+    (ek : κ → SVal) (ev : ν → SVal) :
+    ∀ entries : List (κ × ν),
+      HasTyPairs M (entries.map fun p => (ek p.1, ev p.2)) kt vt ↔
+        ∀ p ∈ entries, HasTy M (ek p.1) kt ∧ HasTy M (ev p.2) vt
+  | [] => by simp [HasTyPairs]
+  | p :: rest => by
+      simp only [List.map_cons, HasTyPairs,
+        hasTyPairs_map_iff M kt vt ek ev rest, List.forall_mem_cons]
+      constructor
+      · rintro ⟨hk, hv, hrest⟩
+        exact ⟨⟨hk, hv⟩, hrest⟩
+      · rintro ⟨⟨hk, hv⟩, hrest⟩
+        exact ⟨hk, hv, hrest⟩
+
+theorem hasTy_mapEnc_iff {κ ν : Type} (M : MCtx) (kt vt : Ty)
+    (ek : κ → SVal) (ev : ν → SVal) (entries : List (κ × ν)) :
+    HasTy M (.map kt vt (entries.map fun p => (ek p.1, ev p.2))) (.map kt vt) ↔
+      ∀ p ∈ entries, HasTy M (ek p.1) kt ∧ HasTy M (ev p.2) vt := by
+  simp [HasTy, hasTyPairs_map_iff]
+
+/-- Pointwise encodings inhabit a common type exactly when every source
+    element's encoding does. This exposes nested Vector payloads to the
+    bridge's argument-typing proof without assuming an element shape. -/
+theorem hasTyAll_map_iff {α : Type} (M : MCtx) (t : Ty) (e : α → SVal) :
+    ∀ l : List α, HasTyAll M (l.map e) t ↔ ∀ y ∈ l, HasTy M (e y) t
+  | [] => by simp [HasTyAll]
+  | y :: ys => by
+      simp [HasTyAll, hasTyAll_map_iff M t e ys]
+
+/-- `Vector.get` on an encoded Array is the encoding of the source model's
+    total lookup, including negative and past-end indices. -/
+theorem vecGet_enc {α : Type} (t : Ty) (e : α → SVal) (a : Array α) (i : Int) :
+    builtinEval .vecGet [.vec t (a.toList.map e), .i i] =
+      some (match (if i < 0 then none else a[i.toNat]?) with
+        | none => .none t
+        | some x => .some t (e x)) := by
+  by_cases hneg : i < 0
+  · simp [builtinEval, hneg] <;> omega
+  · by_cases hbound : i < (a.size : Int)
+    · have hzero : 0 ≤ i := by omega
+      have hnat : i.toNat < a.size := by omega
+      simp [builtinEval, hneg, hbound, hzero, hnat]
+    · have hout : a[i.toNat]? = none := by
+        apply Array.getElem?_eq_none
+        omega
+      simp [builtinEval, hneg, hbound, hout]
+
+/-- The normal form left when `builtinEval` has already unfolded. -/
+theorem vecGet_eval_enc {α : Type} (t : Ty) (e : α → SVal) (a : Array α) (i : Int) :
+    (if 0 ≤ i ∧ i < (a.size : Int) then
+        Option.map (SVal.some t ∘ e) a[i.toNat]?
+      else some (SVal.none t)) =
+      some (match (if i < 0 then none else a[i.toNat]?) with
+        | none => .none t
+        | some x => .some t (e x)) := by
+  by_cases hneg : i < 0
+  · simp [hneg] <;> omega
+  · by_cases hbound : i < (a.size : Int)
+    · have hzero : 0 ≤ i := by omega
+      have hnat : i.toNat < a.size := by omega
+      simp [hneg, hbound, hzero, hnat]
+    · have hout : a[i.toNat]? = none := by
+        apply Array.getElem?_eq_none
+        omega
+      simp [hneg, hbound, hout]
+
+/-- Pattern matching commutes with the honest Option encoding returned by a
+    Vector lookup. This lets a step proof take the source and plan branches
+    together without assuming either lookup succeeds. -/
+theorem patMatch_option_enc {α : Type} (p : Pat) (t : Ty) (e : α → SVal)
+    (o : Option α) :
+    patMatch p (match o with
+      | none => .none t
+      | some x => .some t (e x)) =
+      match o with
+      | none => patMatch p (.none t)
+      | some x => patMatch p (.some t (e x)) := by
+  cases o <;> rfl
+
+/-- A two-arm Option match over a Vector lookup takes the same branch as the
+    source Option. The binder respects the grammar's `noSlot` convention. -/
+theorem arms_option_enc {α : Type} (F : Nat → List SVal → Option SVal)
+    (env : Nat → Option SVal) (t : Ty) (e : α → SVal) (o : Option α)
+    (noneBody someBody : Expr) (slot : Nat) :
+    evalArms F env (match o with
+      | none => .none t
+      | some x => .some t (e x))
+      (.cons (.ctor .none []) noneBody
+        (.cons (.ctor .some [slot]) someBody .nil)) =
+      match o with
+      | none => eval F env noneBody
+      | some x => eval F (if slot = noSlot then env else upd env slot (e x)) someBody := by
+  cases o with
+  | none => rfl
+  | some x =>
+      by_cases h : slot = noSlot <;> simp [evalArms, patMatch, bindVals, h]
+
+end VectorDecoders
+
+"#;
+
 /// Evaluation lemmas of a step proof: the plan's equations with a match
 /// taken arm by arm, and `if` / `withDefault` as Lean functions of their
 /// subject (pre-rewrites, so they win over `eval`'s own equations), the
 /// callee table, and the normal forms the source spells (`==`, `!=`, decided
 /// comparisons, literal indices, String parts folded into one `strBytes`).
 const STEP_EVAL: &str = "AverCert.Grammar.eval, AverCert.Grammar.evalArgs, \
-     AverCert.Grammar.WTree.val, AverCert.Grammar.WLeaf.val, arms_nil, arms_wild, \
+     AverCert.Grammar.WTree.val, AverCert.Grammar.WLeaf.val, ↓arms_option_enc, arms_nil, arms_wild, \
      arms_bind, arms_litInt, arms_litStr, arms_litBool, arms_ctor, arms_tuple, arms_emptyList_nil, \
      arms_emptyList_cons, arms_cons_nil, arms_cons_cons, ↓eval_ite, \
-     ↓eval_optDefault, ↓eval_resDefault, optDefault_ite, resDefault_ite, optDefault_some, \
+     ↓eval_optDefault, ↓eval_resDefault, optDefault_ite, resDefault_ite, \
+     ↓optDefault_option_enc, optDefault_some, \
      optDefault_none, resDefault_ok, resDefault_err, AverCert.Grammar.argsEnv, \
      AverCert.Grammar.upd, AverCert.Grammar.intBin, AverCert.Grammar.boolBin, \
-     AverCert.Grammar.strBin, AverCert.Grammar.strCat, AverCert.Grammar.builtinEval, \
+     AverCert.Grammar.strBin, AverCert.Grammar.strCat, ↓vecGet_enc, AverCert.Grammar.builtinEval, \
      AverCert.Grammar.intrinsicEval, AverCert.Grammar.bitwiseEval, \
-     AverCert.Grammar.BitwiseBuiltin.z, AverCert.Grammar.ctorVal, AverCert.Grammar.patMatch, \
+     AverCert.Grammar.BitwiseBuiltin.z, AverCert.Grammar.ctorVal, ↓patMatch_option_enc, \
+     AverCert.Grammar.patMatch, \
      AverCert.Grammar.bindVals, AverCert.Grammar.noSlot, AverCert.GrammarBridge.over, \
      _root_.decide_eq_true_eq, _root_.List.getElem?_cons_zero, _root_.List.getElem?_cons_succ, \
      _root_.List.mem_cons, _root_.List.mem_singleton, _root_.List.not_mem_nil, \
@@ -2262,7 +2604,8 @@ const STEP_EVAL: &str = "AverCert.Grammar.eval, AverCert.Grammar.evalArgs, \
      Nat.reduceEqDiff, Int.reduceEq, ← AverCert.GrammarBridge.strBytes_append, \
      _root_.List.append_nil, str_toString, str_hadd, _root_.List.isEmpty_nil, \
      _root_.List.isEmpty_cons, _root_.Bool.false_eq_true, AverCert.Grammar.consAll, \
-     decListInt, decListBool, decListString, decListInt_enc, decListBool_enc, decListString_enc";
+     decListInt, decListBool, decListString, decListInt_enc, decListBool_enc, decListString_enc, \
+     vecGet_enc, vecGet_eval_enc";
 
 /// What a step whose plan calls a List helper evaluates the helper with: the
 /// helper reads its List arguments back as Lists and builds an encoding
@@ -2276,7 +2619,8 @@ const LIST_HELPER_EVAL: &str = ", AverCert.Grammar.listOf?, ↓listOf_nil_int, �
 
 /// Normal forms a leaf closes with, on top of the source definition.
 const STEP_NORM: &str = "_root_.bne, dec_eq_beq, dec_ne_bne, strBytes_eq_iff, str_toString, \
-     str_hadd, _root_.String.append_assoc, decListInt, decListBool, decListString";
+     str_hadd, _root_.String.append_assoc, decListInt, decListBool, decListString, \
+     vecGet_eval_enc";
 
 /// One step lemma, proved by construction rather than by search. The
 /// decoder's argument shapes are expanded; the plan body is evaluated by
@@ -2292,7 +2636,7 @@ fn render_step_body(
     fns: &BTreeMap<u32, BridgedFn>,
     lit_index: &BTreeMap<Vec<u8>, usize>,
     with_default: bool,
-    _elems: &ElemDecoders,
+    elems: &ElemDecoders,
     s: &mut String,
 ) {
     let f = b.func_idx;
@@ -2307,12 +2651,19 @@ fn render_step_body(
         }
     }
     let mut elem_simps = String::new();
+    if b.map_get {
+        elem_simps.push_str(
+            ", mapGet_int_enc, mapGet_bool_enc, mapGet_string_enc, mapLookup_enc",
+        );
+    }
     // An element encoding reads back by `…_enc` before its decoder unfolds
     // (a pre-rewrite); a literal element, which is no encoding, by unfolding.
     if !met.is_empty() {
         elem_simps.push_str(", decList, decodeStr_empty");
         for k in &met {
-            elem_simps.push_str(&format!(", ↓decElem_{k}_enc, decList_{k}_enc, decElem_{k}"));
+            elem_simps.push_str(&format!(
+                ", ↓decElem_{k}_enc, decList_{k}_enc, decVector_{k}_enc, decElem_{k}"
+            ));
         }
     }
     if b.list_helpers {
@@ -2326,11 +2677,27 @@ fn render_step_body(
     // (hundreds for a step over three Lists of records), each with the whole
     // leaf portfolio. Only the parameters the plan matches on are split, up
     // front on the decoded value, and their head only into its constructors.
-    let elem_sounds: String = b
+    let mut elem_sounds: String = b
         .elem_decoders
         .iter()
-        .map(|k| format!("\n            | (have e := decList_{k}_sound _ hl; subst e)"))
+        .map(|k| {
+            format!(
+                "\n            | (have e := decList_{k}_sound _ hl; subst e)\
+                 \n            | (have e := decVector_{k}_sound _ hl; subst e)"
+            )
+        })
         .collect();
+    for (key, value, key_idx, value_idx) in &elems.maps {
+        let key_at = key.encode("x", &mut 0);
+        let value_at = value.encode("x", &mut 0);
+        elem_sounds.push_str(&format!(
+            "\n            | (have e := decMap_sound {} {} decElem_{key_idx} decElem_{value_idx} \
+             (fun x => {key_at}) (fun x => {value_at}) decElem_{key_idx}_sound \
+             decElem_{value_idx}_sound _ hl; subst e)",
+            key.grammar_ty(),
+            value.grammar_ty(),
+        ));
+    }
     let param_split = |i: usize, p: &SourceEncoder| match p {
         SourceEncoder::List(elem) if b.matched_lists.contains(&i) => {
             let head = head_split_pattern(elem, &b.matched_fields);
@@ -2436,11 +2803,55 @@ fn render_step_body(
     let erw_reads = if met.is_empty() {
         String::new()
     } else {
-        let alts: String = met.iter().map(|k| format!(" | (erw [decList_{k}_enc])")).collect();
+        let alts: String = met
+            .iter()
+            .flat_map(|k| {
+                [
+                    format!(" | (erw [decList_{k}_enc])"),
+                    format!(" | (erw [decVector_{k}_enc])"),
+                ]
+            })
+            .collect();
         format!(
             "\n       all_goals (repeat' (first{alts}))\n       \
              all_goals try simp only [img_{f}, {STEP_EVAL}, ↓prepend_enc, I_{f}{callee_simps}{elem_simps}{backward}]"
         )
+    };
+    // Expose Map.get before the generic evaluator unfolds `builtinEval`,
+    // then rewrite it with the exact key/value source encoders. Supplying the
+    // value encoder explicitly is required: Lean's rewriter cannot infer the
+    // higher-order `ev` metavariable from underneath the pair projection.
+    let map_reads = if b.map_get {
+        let alts: String = elems
+            .maps
+            .iter()
+            .filter_map(|(key, value, _, _)| {
+                let suffix = match key {
+                    SourceEncoder::Int => "int",
+                    SourceEncoder::Bool => "bool",
+                    SourceEncoder::Str => "string",
+                    _ => return None,
+                };
+                let value_at = value.encode("x", &mut 0);
+                Some(format!(
+                    " | (rw [mapGet_{suffix}_enc {} (fun x => {value_at})])",
+                    value.grammar_ty()
+                ))
+            })
+            .collect();
+        if alts.is_empty() {
+            String::new()
+        } else {
+            format!(
+                "\n       all_goals simp only [AverCert.Grammar.eval, \
+                 AverCert.Grammar.evalArgs, AverCert.Grammar.argsEnv, AverCert.Grammar.upd, \
+                 _root_.Option.bind_some, _root_.List.getElem?_cons_zero, \
+                 _root_.List.getElem?_cons_succ]\n       \
+                 all_goals (repeat' (first{alts}))"
+            )
+        }
+    } else {
+        String::new()
     };
     let norm = format!("{STEP_NORM}{empty}{constants}{with_default}{list_images}{elem_simps}");
     // A self-recursive source function is unfolded once, on the right: `simp`
@@ -2478,15 +2889,19 @@ fn render_step_body(
             "(with_reducible rfl)\n           \
              | (simp only [{unfold_list}{forward}{constants}]; done)\n           \
              | (simp [{unfold_list}, {norm}, *]; done){fuel}\n           \
+             | (simp [{unfold_list}, {norm}]; split <;> simp only [*] <;> rfl)\n           \
              | (simp_all [{unfold_list}, {norm}]; done)\n           \
              | (simp_all [{unfold_list}, {norm}] <;> omega){helper_split}\n           \
              | (unfold {unfold_words}; split <;> simp_all [{norm}])\n           \
              | (simp only [{unfold_list}{forward}{constants}]; rfl)"
         )
     };
-    // Match encoders emitted in different image modules have distinct
-    // auxiliary definitions. A simplification leaf can leave them equal
-    // only definitionally; the final `rfl` closes that equality in the kernel.
+    // Lean gives source and plan matches distinct local recursor constants.
+    // The branch-equality rung above splits their common symbolic subject and
+    // rewrites only by that equation. It must close every branch inside
+    // `first`: otherwise it can succeed with residual conjunctions and block
+    // the later alternatives that close them. The final `rfl` still handles
+    // matches whose encoders are merely definitionally equal.
     s.push_str(&format!(
         "/-- One step of `{m}`: its plan body, with every call answered by the\n    \
          callees' images, returns its own image. -/\n\
@@ -2511,7 +2926,7 @@ fn render_step_body(
                    | (have e := decListBool_sound _ hl; subst e)\n            \
                    | (have e := decListString_sound _ hl; subst e){elem_sounds})))\n       \
               {split_eqs}all_goals (try subst hy)\n       \
-              all_goals simp only [body_{f}, eval_ite, eval_optDefault, eval_resDefault]\n       \
+              all_goals simp only [body_{f}, eval_ite, eval_optDefault, eval_resDefault]{map_reads}\n       \
               all_goals simp only [img_{f}, {STEP_EVAL}, ↓prepend_enc, I_{f}{callee_simps}{elem_simps}{backward}]{erw_reads}\n       \
               all_goals (repeat' (refine ite_eq_of (fun h => ?_) (fun h => ?_)))\n       \
               all_goals (try subst_vars)\n       \
@@ -2585,12 +3000,34 @@ fn render_export(
     };
     let split_cases = export_split_cases(b);
     let kind_proof = export_assembly_binding(func_idx, plan);
-    // An encoded List of records, tuples, sums or Lists inhabits its List
+    // An encoded List or Vector of structured elements inhabits its collection
     // type exactly when every element encoding inhabits the element type,
     // which the same `simp` decides under the binder.
-    let list_typing = if b.elem_decoders.is_empty() { "" } else { ", AverCert.Bridge.hasTy_listEnc_iff" };
+    let mut collection_typing = if b.elem_decoders.is_empty() {
+        String::new()
+    } else {
+        String::from(
+            ", AverCert.Bridge.hasTy_listEnc_iff, AverCert.Bridge.hasTyAll_map_iff, \
+             AverCert.Bridge.hasTy_vectorEnc_iff, AverCert.Bridge.hasTy_mapEnc_iff",
+        )
+    };
+    // `simp` cannot infer the two higher-order encoder arguments of
+    // `hasTyPairs_map_iff` from underneath the pair projections. Instantiate
+    // them from the same structural encoders as the bridge statement.
+    for (key, value, _, _) in &plan.elems.maps {
+        let key_at = key.encode("x", &mut 0);
+        let value_at = value.encode("x", &mut 0);
+        collection_typing.push_str(&format!(
+            ", (AverCert.Bridge.hasTyPairs_map_iff _ {} {} \
+             (fun x : {} => {key_at}) (fun x : {} => {value_at}))",
+            key.grammar_ty(),
+            value.grammar_ty(),
+            key.binder_type(),
+            value.binder_type(),
+        ));
+    }
     let typing = format!(
-        "{intro}{split_cases}all_goals simp [{TYPING_SIMPS}{list_typing}{pieces}, AverCert.Plans.fn{func_idx}]",
+        "{intro}{split_cases}all_goals simp [{TYPING_SIMPS}{collection_typing}{pieces}, AverCert.Plans.fn{func_idx}]",
         pieces = plan
             .type_pieces
             .iter()
@@ -3258,6 +3695,23 @@ mod source_bridge_tests {
         assert!(
             alts(&SourceEncoder::List(Box::new(SourceEncoder::Float)), &mut fresh, &mut elems).is_err()
         );
+        // Vectors are decoded as whole Arrays. Nested Vectors register their
+        // element decoders inside-out, so the outer decoder can cite the
+        // already proved inner round trip.
+        let mut vector_elems = ElemDecoders::default();
+        let vectors = SourceEncoder::Vector(Box::new(SourceEncoder::Vector(Box::new(
+            SourceEncoder::Int,
+        ))));
+        let vector = alts(&vectors, &mut fresh, &mut vector_elems)
+            .expect("a Vector of Vectors decodes");
+        assert_eq!(vector[0].binds[0].2, "AverCert.Bridge.decVector_1");
+        assert_eq!(vector_elems.elems.len(), 2);
+        assert_eq!(vector_elems.elems[0].enc, SourceEncoder::Int);
+        assert_eq!(
+            vector_elems.elems[1].enc,
+            SourceEncoder::Vector(Box::new(SourceEncoder::Int))
+        );
+        assert!(VECTOR_DECODERS.contains("theorem decVector_sound"));
     }
 
     #[test]
@@ -3421,6 +3875,7 @@ mod source_bridge_tests {
             constants: Vec::new(),
             elem_decoders: BTreeSet::new(),
             list_helpers: false,
+            map_get: false,
             matched_lists: BTreeSet::new(),
             matched_fields: BTreeSet::new(),
         };
@@ -3482,6 +3937,7 @@ mod source_bridge_tests {
             constants: vec!["M.width".to_string()],
             elem_decoders: BTreeSet::new(),
             list_helpers: false,
+            map_get: false,
             matched_lists: BTreeSet::new(),
             matched_fields: BTreeSet::new(),
         };

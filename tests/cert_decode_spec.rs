@@ -77,6 +77,7 @@ const S1_FIXTURES: &[&str] = &[
     "intminmax",
     "letnamed",
     "manytypes",
+    "mappass",
     "meter",
     "mutual",
     "mutual3",

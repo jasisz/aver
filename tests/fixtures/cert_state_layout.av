@@ -1,0 +1,59 @@
+module StateLayout
+    intent = "Single-constructor sums retain their source meaning in artifact plans."
+    exposes [Counter, Position, Flag, start, read, move, first, second, ignore, flag, enabled]
+
+type Counter
+    At(Int)
+
+type Position
+    At(Int, Int)
+
+type Flag
+    On(Bool)
+
+fn start(n: Int) -> Counter
+    Counter.At(n)
+
+fn read(s: Counter) -> Int
+    match s
+        Counter.At(n) -> n
+
+fn move(x: Int, y: Int) -> Position
+    Position.At(x, y)
+
+fn first(s: Position) -> Int
+    match s
+        Position.At(x, _) -> x
+
+fn second(s: Position) -> Int
+    match s
+        Position.At(_, y) -> y
+
+fn ignore(s: Counter) -> Int
+    match s
+        Counter.At(_) -> 7
+
+fn flag(b: Bool) -> Flag
+    Flag.On(b)
+
+fn enabled(s: Flag) -> Bool
+    match s
+        Flag.On(b) -> b
+
+verify read
+    read(start(-7)) => -7
+    read(start(0)) => 0
+    read(start(9223372036854775807 + 1)) => 9223372036854775807 + 1
+
+verify first
+    first(move(-1, 2)) => -1
+
+verify second
+    second(move(-1, 2)) => 2
+
+verify ignore
+    ignore(start(12)) => 7
+
+verify enabled
+    enabled(flag(true)) => true
+    enabled(flag(false)) => false

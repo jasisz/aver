@@ -82,6 +82,9 @@ pub trait PlanLayout {
     fn int_sat(&self) -> Option<u32>;
     fn tuple(&self, canonical: &str) -> Option<u32>;
     fn map(&self, canonical: &str) -> Option<u32>;
+    fn map_get(&self, _canonical: &str) -> Option<u32> {
+        None
+    }
     /// A type name the emitter represents specially (packed sequence,
     /// raw-`i64` carrier, capability resource): never printed, except the
     /// octet packed sequence (`bytes_array`).
@@ -260,6 +263,11 @@ impl TypeTableBuilder {
                 .map(|r| r.2),
             PlanTy::Vec(x) => t.vecs.iter().find(|v| &v.0 == x.as_ref()).map(|v| v.1),
             PlanTy::List(x) => t.lists.iter().find(|l| &l.0 == x.as_ref()).map(|l| l.1),
+            PlanTy::Map(k, v) => t
+                .maps
+                .iter()
+                .find(|m| &m.0 == k.as_ref() && &m.1 == v.as_ref())
+                .map(|m| m.2),
             PlanTy::Opaque(tid) => t.opaques.iter().find(|o| o.0 == *tid).map(|o| o.1),
             PlanTy::Bytes => t.bytes_arr,
             PlanTy::Bool | PlanTy::Float | PlanTy::Eqref | PlanTy::Word => None,
@@ -312,19 +320,28 @@ impl TypeTableBuilder {
                 }
                 Ok(PlanTy::Result(Box::new(t), Box::new(e)))
             }
-            // A `Vector<T>` value is a version struct over its array on
-            // wasm-gc (`codegen::wasm_gc::vectors`), and reading its
-            // elements may reroot the versions sharing that array. A plan
-            // only passes it along: it is an opaque value, the wasm
-            // reference itself, and no plan operation reads it.
+            // A certified read-only `Vector<T>` is its array and has the
+            // grammar's structural Vector type. A versioned Vector (needed
+            // by `Vector.set` or a host boundary) stays opaque: reading it
+            // can reroot the versions sharing its array.
             ("Vector", 1) => {
-                let key = format!("opaque:{canon}");
-                let idx = layout
+                let value_idx = layout
                     .vector_value(&canon)
                     .ok_or_else(|| format!("type `{canon}` is not registered"))?;
+                let array_idx = layout
+                    .vector(&canon)
+                    .ok_or_else(|| format!("type `{canon}` is not registered"))?;
+                if value_idx == array_idx {
+                    let t = arg(self, 0)?;
+                    if !self.table.vecs.iter().any(|v| v.0 == t) {
+                        self.table.vecs.push((t.clone(), array_idx));
+                    }
+                    return Ok(PlanTy::Vec(Box::new(t)));
+                }
+                let key = format!("opaque:{canon}");
                 let (tid, fresh) = self.tid(key);
                 if fresh {
-                    self.table.opaques.push((tid, idx));
+                    self.table.opaques.push((tid, value_idx));
                 }
                 Ok(PlanTy::Opaque(tid))
             }
@@ -345,15 +362,18 @@ impl TypeTableBuilder {
                 |this| (0..n).map(|i| arg(this, i)).collect(),
             ),
             ("Map", 2) => {
-                let key = format!("opaque:{canon}");
                 let idx = layout
                     .map(&canon)
                     .ok_or_else(|| format!("type `{canon}` is not registered"))?;
-                let (tid, fresh) = self.tid(key);
-                if fresh {
-                    self.table.opaques.push((tid, idx));
+                let get = layout
+                    .map_get(&canon)
+                    .ok_or_else(|| format!("type `{canon}` has no Map.get helper"))?;
+                let k = arg(self, 0)?;
+                let v = arg(self, 1)?;
+                if !self.table.maps.iter().any(|m| m.0 == k && m.1 == v) {
+                    self.table.maps.push((k.clone(), v.clone(), idx, get));
                 }
-                Ok(PlanTy::Opaque(tid))
+                Ok(PlanTy::Map(Box::new(k), Box::new(v)))
             }
             (name, 0) => self.named(layout, name),
             _ => Err(format!("type `{canon}`")),
@@ -1048,6 +1068,24 @@ impl Printer<'_> {
                                     .list_helper(self.layout, &canonical, &elem, role)?;
                                 PlanCallee::Builtin(b)
                             }
+                            "Vector.get" => {
+                                let result = stamped(expr)?;
+                                if !matches!(self.ty(&result)?, PlanTy::Option(_)) {
+                                    return Err(
+                                        "Call Builtin(Vector.get) without Option result".into()
+                                    );
+                                }
+                                PlanCallee::Builtin(PlanBuiltin::VecGet)
+                            }
+                            "Map.get" => {
+                                let result = stamped(expr)?;
+                                if !matches!(self.ty(&result)?, PlanTy::Option(_)) {
+                                    return Err(
+                                        "Call Builtin(Map.get) without Option result".into()
+                                    );
+                                }
+                                PlanCallee::Builtin(PlanBuiltin::MapGet)
+                            }
                             "Option.withDefault" => PlanCallee::Lazy(PlanLazy::OptWithDefault),
                             // The emitter's three-way compare, then the
                             // picked operand evaluated again.
@@ -1639,6 +1677,70 @@ mod tests {
             Ok(_) => panic!("{name} was printed"),
             Err(reason) => reason.clone(),
         }
+    }
+
+    #[test]
+    fn released_callers_decline_plans_that_name_eliminated_callees() {
+        let source = r#"
+module Calls
+    intent = "Callers of unplanned operations are released to normal optimization."
+    exposes [load]
+
+fn load() -> Vector<Int>
+    build(0, [])
+
+fn build(at: Int, done: List<Int>) -> Vector<Int>
+    match at < 0
+        true -> Vector.fromList(done)
+        false -> build(at - 1, List.prepend(at, done))
+"#;
+        // An exported callee stays in the module, so its caller's plan can
+        // still name it. The callee's unplanned operation prevents credit.
+        let (map, _) = plans(&source.replace("exposes [load]", "exposes [load, build]"));
+        assert!(matches!(
+            plan(&map, "load").body,
+            PlanExpr::Call(PlanCallee::Fn(_), _)
+        ));
+        assert!(reason(&map, "build").contains("Vector.fromList"));
+
+        // Neither function can be certified. Releasing `load` lets it call
+        // the optimized twin of `build`; the unexported original is dead.
+        // Decline the stale plan instead of keeping that original alive.
+        let (map, _) = plans(source);
+        assert!(!map.contains_key("build"), "the original callee is dead");
+        assert!(reason(&map, "load").contains("which the module does not contain"));
+    }
+
+    #[test]
+    fn vector_get_prints_as_a_total_option_lookup() {
+        let (map, types) = plans(
+            r#"
+module VectorRead
+    intent = "A read-only Vector lookup returns Some in range and None outside it."
+    exposes [at, atOr]
+
+fn at(xs: Vector<Int>, i: Int) -> Option<Int>
+    Vector.get(xs, i)
+
+fn atOr(xs: Vector<Int>, i: Int) -> Int
+    Option.withDefault(Vector.get(xs, i), 0)
+"#,
+        );
+        let at = plan(&map, "at");
+        assert_eq!(at.params, [PlanTy::Vec(Box::new(PlanTy::Int)), PlanTy::Int]);
+        assert_eq!(at.ret, PlanTy::Option(Box::new(PlanTy::Int)));
+        assert!(matches!(
+            at.body,
+            PlanExpr::Call(PlanCallee::Builtin(PlanBuiltin::VecGet), ref args)
+                if args == &[PlanExpr::Local(0), PlanExpr::Local(1)]
+        ));
+        assert!(at.locals.contains(&PlanTy::Eqref));
+        assert!(at.locals.contains(&PlanTy::Int));
+        assert!(matches!(
+            plan(&map, "atOr").body,
+            PlanExpr::Call(PlanCallee::Lazy(PlanLazy::OptWithDefault), _)
+        ));
+        assert!(types.options.iter().any(|(t, _)| t == &PlanTy::Int));
     }
 
     const SRC: &str = r#"

@@ -220,7 +220,8 @@ pub(crate) fn emit_mir_match(
         return Ok(emit_mir_result_match(func, m, block_ty, slots, ctx)?.map(|()| produces));
     }
     if m.arms.iter().any(arm_is_mir_option_ctor) {
-        if subject_is_map_get(&m.subject, ctx)
+        if !ctx.registry.cert_sum_layout
+            && subject_is_map_get(&m.subject, ctx)
             && !m
                 .arms
                 .iter()
@@ -246,7 +247,10 @@ pub(crate) fn emit_mir_match(
             }
         )
     }) {
-        if m.arms.len() == 1 {
+        // The wall lowers every user sum through the same scratch-held
+        // constructor dispatch, including an irrefutable final arm. Keep
+        // that lowering in certified builds rather than the direct unwrap.
+        if m.arms.len() == 1 && !ctx.registry.cert_sum_layout {
             return Ok(emit_mir_single_variant_match(
                 func, &m.subject, &m.arms[0], result_raw, slots, ctx,
             )?
@@ -2318,6 +2322,13 @@ pub(crate) fn emit_mir_variant_arm_cascade(
         return Ok(Some(()));
     }
     if arms.len() == 1 {
+        if ctx.registry.cert_sum_layout {
+            // The wall reads the scratch back before the final arm. Besides
+            // pinning that the scratch local exists, this covers a pattern
+            // whose every field is ignored and would otherwise not read it.
+            func.instruction(&Instruction::LocalGet(subject_scratch));
+            func.instruction(&Instruction::LocalSet(subject_scratch));
+        }
         return emit_mir_arm_body(
             func,
             &arms[0],

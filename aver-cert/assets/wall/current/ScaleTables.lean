@@ -696,6 +696,7 @@ def tableBody (cst : Option (Option Nat)) (glen : Nat) (tt : TypeTable) : Bool :
   tt.vecs.all (fun v => match storagesOf M [v.1] with
     | some [st] => arrayIsL look v.2 st
     | _ => false) &&
+  tt.maps.all (fun m => decide (m.2.2.1 < glen)) &&
   tt.opaques.all (fun o => decide (o.2 < glen)) &&
   (match tt.str with
    | some i => arrayIsL look i (.packed 0x78)

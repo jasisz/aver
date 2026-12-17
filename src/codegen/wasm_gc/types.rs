@@ -121,6 +121,10 @@ pub(super) struct TypeRegistry {
     /// `vector_order`. A `Vector<T>` value is a version over the array in
     /// `vector_types`; see `vectors.rs`.
     pub(super) vector_versions: HashMap<String, VectorSlots>,
+    /// Whether a Vector discovered later from an expression type stamp must
+    /// receive the version/diff representation too. Certified read-only
+    /// programs leave this false and use the array itself as the value.
+    pub(super) vector_values_versioned: bool,
     /// Per-instantiation `Option<T>` slot. Same monomorphisation
     /// strategy as `vector_types`. Each `Option<T>` lowers to a
     /// `(struct (mut i32 tag) (mut T value))` — tag=0 None, tag=1
@@ -173,6 +177,10 @@ pub(super) struct TypeRegistry {
     /// `Int` is a `$AverInt` ref that is never null and sits in the keys
     /// array as it is. A `--certify` build keeps the box, its plain layout.
     pub(super) int_keys_boxed: bool,
+    /// Certified builds retain user sums as constructor structs, including
+    /// sums with one primitive field. Their construction and matching then
+    /// use the same representation the certificate wall proves for every sum.
+    pub(super) cert_sum_layout: bool,
     /// Proof-derived packed representations for opaque `List<Int>`
     /// refinements. Keyed by bare nominal type name. Unlike ordinary record
     /// newtyping this changes the carrier shape, so construct/project sites
@@ -1347,12 +1355,26 @@ impl TypeRegistry {
         // program with no Vector value keeps them as plain arrays, and its
         // module stays what it was before versions.
         let mut vector_versions: HashMap<String, VectorSlots> = HashMap::new();
-        let versioned = program_uses_vector(
+        let uses_vector = program_uses_vector(
             resolved_fn_defs,
             &record_fields,
             &variants,
             capability_boundary_types,
         );
+        // A certified, pure read-only Vector can use its array directly.
+        // Version structs exist to make `Vector.set` persistent without a
+        // copy; without a set (or a host boundary that may retain versions),
+        // the array is already the full immutable value and is the layout the
+        // certificate wall models. Plain builds keep the faster uniform
+        // version representation.
+        let needs_versions = resolved_fn_defs
+            .iter()
+            .any(|fd| fn_body_calls_builtin(fd, "Vector.set"))
+            || capability_boundary_types
+                .iter()
+                .any(|ty| ty.contains("Vector<"));
+        let vector_values_versioned = !certify || needs_versions;
+        let versioned = uses_vector && vector_values_versioned;
         for canonical in vector_order.iter().filter(|_| versioned) {
             let array = vector_types[canonical];
             let version = next_idx;
@@ -1564,6 +1586,7 @@ impl TypeRegistry {
             vector_types,
             vector_order,
             vector_versions,
+            vector_values_versioned,
             option_types,
             option_order,
             list_types,
@@ -1578,6 +1601,7 @@ impl TypeRegistry {
             primitive_key_box,
             primitive_key_box_order,
             int_keys_boxed,
+            cert_sum_layout: certify,
             packed_sequences: HashMap::new(),
             packed_sequence_order: Vec::new(),
             packed_view_ops: HashMap::new(),
@@ -2366,6 +2390,9 @@ impl TypeRegistry {
         }
         // Sum case: parent has exactly one variant, that variant has
         // exactly one field, that field is primitive.
+        if self.cert_sum_layout {
+            return None;
+        }
         let mut variants_of_parent = self
             .variants
             .values()

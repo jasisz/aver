@@ -60,6 +60,9 @@ def helperAssoc (M : MCtx) (h : HostFns) : List (Nat × (Nat × (List WVal → O
 def bytesAssoc (M : MCtx) : List (Nat × (Nat × (List WVal → Option WVal))) :=
   M.bytesHelpers.map fun x => (x.2, (x.1.arity, _root_.AverCert.BytesHelpers.bytesSem M x.1))
 
+def mapAssoc (M : MCtx) (h : HostFns) : List (Nat × (Nat × (List WVal → Option WVal))) :=
+  M.mapHelpers.map fun x => (x.2.2, (2, h.mapGet x.2.2))
+
 /-- The host table an obligation runs against, as an association list keyed
     by role index: the wall's own `boxRef` at the box index, the contract
     functions at their role indices, and the trap-only function at the (never
@@ -72,7 +75,7 @@ def hostAssoc (M : MCtx) (h : HostFns) : List (Nat × (Nat × (List WVal → Opt
    (M.toI64Sat, (1, _root_.AverCert.ListHelpers.satSem M.carrier)),
    (M.fromInt, (1, _root_.AverCert.StringHelpers.fromIntSem M.carrier M.mag M.str)),
    (M.toI64Chk, (1, _root_.AverCert.BytesHelpers.chkSem M.carrier))] ++
-  helperAssoc M h ++ bytesAssoc M
+  helperAssoc M h ++ bytesAssoc M ++ mapAssoc M h
 
 def hostOf (M : MCtx) (h : HostFns) : HostTbl := fun f => (hostAssoc M h).lookup f
 
@@ -80,7 +83,8 @@ def hostOf (M : MCtx) (h : HostFns) : HostTbl := fun f => (hostAssoc M h).lookup
 def roleIndices (M : MCtx) : List Nat :=
   [M.box, M.add, M.sub, M.mul, M.neg, M.cmp, M.eq, M.concat, M.streq, M.toIndex, M.divmod,
    M.bitwise,
-   M.toI64Sat, M.fromInt, M.toI64Chk] ++ M.listHelpers.map (·.2.2) ++ M.bytesHelpers.map (·.2)
+   M.toI64Sat, M.fromInt, M.toI64Chk] ++ M.listHelpers.map (·.2.2) ++
+   M.bytesHelpers.map (·.2) ++ M.mapHelpers.map (·.2.2)
 
 /-- The emitted code of every planned function: its plan's lowering. -/
 def codeOf (M : MCtx) (fns : List FnEntry) : CodeTbl := fun f => (planOf fns f).map (fnCodeAt M f)
@@ -351,6 +355,15 @@ def listHelpersPinnedWith (bodyAt : Nat → Option (List Nat))
 /-- `listHelpersPinnedWith` over the module's code and type sections. -/
 def listHelpersPinned (n len : Nat) (M : MCtx) : Bool :=
   listHelpersPinnedWith (bodyBytesAtFuncIndex n len) (roleTypePinned n len) M
+
+/-- Map lookup remains an explicit runtime contract, but its declared helper
+    index is byte-bound to the exact `Map<K,V> × K → Option<V>` function
+    type used by the emitted call. -/
+def mapHelperTypesPinned (n len : Nat) (M : MCtx) : Bool :=
+  M.mapHelpers.all fun x =>
+    match valTyD M (.map x.1 x.2.1), valTyD M x.1, valTyD M (.option x.2.1) with
+    | some m, some k, some o => roleTypePinned n len x.2.2 [m, k] [o]
+    | _, _, _ => false
 
 /-- One declared arith role pinned by TEMPLATE equality: the real code-section
     body at the declared function index equals the canonical helper body
@@ -681,7 +694,8 @@ def plansAccepted (artifact : ArtifactData) : Bool :=
   roleTypesPinned artifact.modBytes artifact.modLen M &&
   declsWellFormed m.subject m.types m.fnPlans &&
   consPinned m.types m.fnPlans &&
-  listHelpersPinned artifact.modBytes artifact.modLen M
+  listHelpersPinned artifact.modBytes artifact.modLen M &&
+  mapHelperTypesPinned artifact.modBytes artifact.modLen M
 
 /-- The conjuncts of `plansAccepted` other than the per-entry checks. A
     package proves the per-entry checks in chunks, one declaration each, so
@@ -695,7 +709,8 @@ def plansAcceptedRest (artifact : ArtifactData) : Bool :=
   roleTypesPinned artifact.modBytes artifact.modLen M &&
   declsWellFormed m.subject m.types m.fnPlans &&
   consPinned m.types m.fnPlans &&
-  listHelpersPinned artifact.modBytes artifact.modLen M
+  listHelpersPinned artifact.modBytes artifact.modLen M &&
+  mapHelperTypesPinned artifact.modBytes artifact.modLen M
 
 theorem plansAccepted_of_parts (artifact : ArtifactData)
     (hall : artifact.manifest.fnPlans.all
@@ -704,9 +719,9 @@ theorem plansAccepted_of_parts (artifact : ArtifactData)
         artifact.manifest.fnPlans) = true)
     (hrest : plansAcceptedRest artifact = true) : plansAccepted artifact = true := by
   simp only [plansAcceptedRest, Bool.and_eq_true] at hrest
-  obtain ⟨⟨⟨⟨⟨⟨ha, hc⟩, hd⟩, he⟩, hf⟩, hg⟩, hl⟩ := hrest
+  obtain ⟨⟨⟨⟨⟨⟨⟨ha, hc⟩, hd⟩, he⟩, hf⟩, hg⟩, hl⟩, hm⟩ := hrest
   simp only [plansAccepted, Bool.and_eq_true]
-  exact ⟨⟨⟨⟨⟨⟨⟨ha, hall⟩, hc⟩, hd⟩, he⟩, hf⟩, hg⟩, hl⟩
+  exact ⟨⟨⟨⟨⟨⟨⟨⟨ha, hall⟩, hc⟩, hd⟩, he⟩, hf⟩, hg⟩, hl⟩, hm⟩
 
 /-- The manifest's obligations are exactly the ones the wall derives from its
     plans: no obligation field is producer data. -/

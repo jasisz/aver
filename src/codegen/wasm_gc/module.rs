@@ -431,6 +431,9 @@ fn emit_module_pass(
             let proven: std::collections::HashSet<String> = carrier_intervals
                 .iter()
                 .filter(|(_, (iv, known))| *known && iv.fits_i64())
+                // Certified sums keep their constructor structs. Only a
+                // record can use the wall's machine-word carrier rule.
+                .filter(|(name, _)| !certify || registry.record_fields.contains_key(*name))
                 .map(|(name, _)| name.clone())
                 .collect();
             // Fail-closed tightening (unless explicitly disabled for a
@@ -3889,12 +3892,11 @@ fn emit_module_pass(
                 && std::env::var_os("AVER_NO_INT_TREE").is_none();
         }
     }
-    // A kept fn whose plan calls a user fn that is not kept can never be
-    // certified: that call has no plan, and the producer declines every
-    // caller of a declined fn. It is emitted as a plain build emits it, with
-    // its `Int` trees and its twin calls. Repeated until no fn changes, so a
-    // chain of callers is released too; a group of kept fns that call only
-    // each other stays kept.
+    // A caller of an unprintable function cannot be certified. Release the
+    // entire caller chain to normal optimization, including literal pooling
+    // and twin calls. If those calls make an original callee dead, plan
+    // renumbering declines the stale plan instead of retaining slower code
+    // merely to keep its old call target alive.
     let first_user = import_count + 1;
     let user_count = fn_defs.len() as u32;
     loop {
@@ -7224,9 +7226,8 @@ fn emit_module_pass(
 /// certificate plan printer admits is kept, so a certificate reads the bytes
 /// it reads: the checker lowers the printed plan the ordinary way and compares
 /// it with the code (the rule `ir::cert_shape` keeps for the fabricating
-/// passes). A plain build asks the printer nothing. `Some` holds the
-/// functions the printed plan calls (the caller releases a kept fn that calls
-/// one that is not kept).
+/// passes). A plain build asks the printer nothing. `Some` holds the call
+/// targets so the caller can release a function that calls an unkept one.
 fn kept_by_printer(
     certify: bool,
     mir_fn: &crate::ir::mir::MirFn,

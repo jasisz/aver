@@ -253,6 +253,22 @@ theorem listHelpersPinned_of_layout {n len : Nat} {L : Layout}
     funext fun i => funext fun ps => funext fun rs => roleTypePinned_of_layout h i ps rs
   rw [hb, ht]
 
+/-- `mapHelperTypesPinned` with each helper's type read from the layout. -/
+def mapHelperTypesPinnedL (L : Layout) (n len : Nat) (M : MCtx) : Bool :=
+  M.mapHelpers.all fun x =>
+    match valTyD M (.map x.1 x.2.1), valTyD M x.1, valTyD M (.option x.2.1) with
+    | some m, some k, some o => roleTypePinnedL L n len x.2.2 [m, k] [o]
+    | _, _, _ => false
+
+theorem mapHelperTypesPinned_of_layout {n len : Nat} {L : Layout}
+    (h : layoutConfirmed n len L = true) (M : MCtx) :
+    mapHelperTypesPinned n len M = mapHelperTypesPinnedL L n len M := by
+  unfold mapHelperTypesPinned mapHelperTypesPinnedL
+  have ht : roleTypePinned n len = roleTypePinnedL L n len :=
+    funext fun i => funext fun ps => funext fun rs => roleTypePinned_of_layout h i ps rs
+  rw [ht]
+  rfl
+
 /-- `plansAcceptedRest` with the helper types read over the layout. -/
 def plansAcceptedRestL (artifact : ArtifactData) (L : Layout) : Bool :=
   let m := artifact.manifest
@@ -263,7 +279,8 @@ def plansAcceptedRestL (artifact : ArtifactData) (L : Layout) : Bool :=
   roleTypesPinnedL L artifact.modBytes artifact.modLen M &&
   declsWellFormed m.subject m.types m.fnPlans &&
   consPinned m.types m.fnPlans &&
-  listHelpersPinnedL L artifact.modBytes artifact.modLen M
+  listHelpersPinnedL L artifact.modBytes artifact.modLen M &&
+  mapHelperTypesPinnedL L artifact.modBytes artifact.modLen M
 
 /-- `plansAcceptedRestL` from its conjuncts, each proved on its own: one
     kernel check over all of them keeps every intermediate term of every
@@ -283,17 +300,20 @@ theorem plansAcceptedRestL_of_parts {artifact : ArtifactData} {L : Layout}
       artifact.manifest.fnPlans) artifact.manifest.types artifact.manifest.fnPlans = true)
     (hcons : consPinned artifact.manifest.types artifact.manifest.fnPlans = true)
     (hhelpers : listHelpersPinnedL L artifact.modBytes artifact.modLen
+      (mctxOf artifact.manifest.subject artifact.manifest.types artifact.manifest.fnPlans) = true)
+    (hmaps : mapHelperTypesPinnedL L artifact.modBytes artifact.modLen
       (mctxOf artifact.manifest.subject artifact.manifest.types artifact.manifest.fnPlans) = true) :
     plansAcceptedRestL artifact L = true := by
   simp only [plansAcceptedRestL, declsWellFormed, hidx, htypes, hdata, hroles, heqref, hnewtypes,
-    hinhabited, hcons, hhelpers, Bool.and_self, Bool.and_true, Bool.true_and]
+    hinhabited, hcons, hhelpers, hmaps, Bool.and_self]
 
 theorem plansAcceptedRest_of_layout {artifact : ArtifactData} {L : Layout}
     (hL : layoutConfirmed artifact.modBytes artifact.modLen L = true)
     (h : plansAcceptedRestL artifact L = true) : plansAcceptedRest artifact = true := by
   unfold plansAcceptedRest
   unfold plansAcceptedRestL at h
-  simp only [roleTypesPinned, roleTypePinned_of_layout hL, listHelpersPinned_of_layout hL]
+  simp only [roleTypesPinned, roleTypePinned_of_layout hL, listHelpersPinned_of_layout hL,
+    mapHelperTypesPinned_of_layout hL]
   exact h
 
 /-! ### Distinct export names -/

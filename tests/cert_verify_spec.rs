@@ -752,6 +752,7 @@ fn cert_tripwire_prints_artifact_paths_with_control_characters_escaped() {
     assert_no_forged_line(&report);
 }
 
+#[cfg(feature = "wasip2")]
 fn push_leb(mut value: usize, out: &mut Vec<u8>) {
     loop {
         let byte = (value & 0x7f) as u8;
@@ -766,6 +767,7 @@ fn push_leb(mut value: usize, out: &mut Vec<u8>) {
 
 /// Appends a section `id` holding `payload` and returns where the payload
 /// starts in the result.
+#[cfg(feature = "wasip2")]
 fn push_section(component: &mut Vec<u8>, id: u8, payload: &[u8]) -> usize {
     component.push(id);
     push_leb(payload.len(), component);
@@ -778,6 +780,7 @@ fn push_section(component: &mut Vec<u8>, id: u8, payload: &[u8]) -> usize {
 /// puts `core` in its place, and returns the component and where `core`
 /// starts. Index spaces do not depend on a module's contents, so the
 /// component keeps its structure.
+#[cfg(feature = "wasip2")]
 fn component_around_core(text: &str, core: &[u8]) -> (Vec<u8>, usize) {
     let bytes = wat::parse_str(text).expect("attack component parses");
     let range = wasmparser::Parser::new(0)
@@ -3387,9 +3390,10 @@ fn cert_verify_declines_tampered_array_new_data_operands() {
     // one function without a claim: 35 of 163. The module now leaves out the
     // functions nothing reachable from `main` calls (fifteen certified ones
     // among them, the parser half `main` does not use), and each is declared
-    // source-level-only as not in the module: 20 of 163.
+    // source-level-only as not in the module: 20 of 163. Map.get's disclosed
+    // runtime contract adds `getField`: 21 of 163, with 142 source-level-only.
     assert!(
-        compile_report.contains("(20 certified, 143 source-level-only)"),
+        compile_report.contains("(21 certified, 142 source-level-only)"),
         "json certificate KPI denominator changed:
 {compile_report}"
     );
@@ -3405,10 +3409,26 @@ fn cert_verify_declines_tampered_array_new_data_operands() {
 
     let wasm = out_dir.join("json.wasm");
     let cert = out_dir.join("cert");
+    let manifest: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(cert.join("cert-manifest.json")).unwrap()).unwrap();
+    assert!(
+        manifest["certified"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|entry| entry["name"] == "getField")
+    );
+    assert!(
+        manifest["runtime_contracts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|contract| contract == aver::codegen::cert::MAP_GET_CONTRACT)
+    );
     let (ok, report) = aver_check(&wasm, &cert);
     assert!(ok, "expected clean json certificate to verify:\n{report}");
     assert!(
-        report.contains("20 checked functions"),
+        report.contains("21 checked functions"),
         "json should certify the widened data-segment functions:\n{report}"
     );
     assert!(
@@ -5649,37 +5669,58 @@ fn cert_verify_declines_tampered_int_dispatch_plan() {
     );
 }
 
-/// A function that reads a Vector is declined, and says why. A `Vector<T>`
-/// value is a version struct over its array on wasm-gc, and a read may reroot
-/// the versions sharing that array; a plan holds a Vector only as an opaque
-/// value it passes along, so `cellAt` (the fused
-/// `Option.withDefault(Vector.get(vec, idx), d)` read) must not be offered.
+/// A read-only Vector uses the array representation and certifies. Adding a
+/// reachable update requires version structs; their reads can reroot shared
+/// arrays and must still be declined by the plan's structural Vector typing.
 #[test]
 fn cert_declines_a_function_that_reads_a_vector() {
     let repo_root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let out_dir = temp_dir("cert-vector-declined");
-    let compile = aver_command()
-        .current_dir(&repo_root)
-        .arg("compile")
-        .arg("tools/certkit/fixtures/cell_at.av")
-        .arg("--target")
-        .arg("wasm-gc")
-        .arg("--certify")
-        .arg("--examples")
-        .arg("-o")
-        .arg(&out_dir)
-        .output()
-        .expect("aver compile --certify runs");
+    let compile_fixture = |source: &std::path::Path, output: &std::path::Path| {
+        let compile = aver_command()
+            .current_dir(&repo_root)
+            .arg("compile")
+            .arg(source)
+            .args(["--target", "wasm-gc", "--certify", "--examples", "-o"])
+            .arg(output)
+            .output()
+            .expect("aver compile --certify runs");
+        assert!(
+            compile.status.success(),
+            "compile --certify {} failed:\n{}{}",
+            source.display(),
+            String::from_utf8_lossy(&compile.stdout),
+            String::from_utf8_lossy(&compile.stderr)
+        );
+        serde_json::from_slice::<serde_json::Value>(
+            &std::fs::read(output.join("cert/cert-manifest.json")).unwrap(),
+        )
+        .unwrap()
+    };
+    let source = repo_root.join("tools/certkit/fixtures/cell_at.av");
+    let readonly = compile_fixture(&source, &out_dir.join("readonly"));
     assert!(
-        compile.status.success(),
-        "compile --certify cell_at failed:\n{}{}",
-        String::from_utf8_lossy(&compile.stdout),
-        String::from_utf8_lossy(&compile.stderr)
+        readonly["certified"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|entry| entry["name"] == "cellAt"),
+        "read-only cellAt must now certify: {readonly}"
     );
-    let manifest: serde_json::Value = serde_json::from_str(
-        &std::fs::read_to_string(out_dir.join("cert").join("cert-manifest.json")).unwrap(),
-    )
-    .unwrap();
+
+    // Keep the same read, but expose a writer so the whole module needs the
+    // persistent version representation. The old blanket rejection fixture
+    // had no writer and no longer exercised this unsupported representation.
+    let versioned = out_dir.join("versioned.av");
+    let mut source = std::fs::read_to_string(source)
+        .unwrap()
+        .replace("exposes [cellAt]", "exposes [cellAt, writeCell]");
+    source.push_str(
+        "\nfn writeCell(grid: Vector<Int>, idx: Int, value: Int) -> Option<Vector<Int>>\n    \
+         Vector.set(grid, idx, value)\n",
+    );
+    std::fs::write(&versioned, source).unwrap();
+    let manifest = compile_fixture(&versioned, &out_dir.join("versioned"));
     let certified = manifest["certified"].as_array().expect("certified list");
     assert!(
         certified.iter().all(|entry| entry["name"] != "cellAt"),
@@ -5693,9 +5734,9 @@ fn cert_declines_a_function_that_reads_a_vector() {
         .and_then(|entry| entry["reason"].as_str())
         .expect("cellAt is declared uncertified with a reason")
         .to_string();
-    assert!(
-        reason.contains("Vector.get"),
-        "the reason names the Vector read: {reason}"
+    assert_eq!(
+        reason, "plan does not type in the one grammar",
+        "the structural Vector read must reject the opaque version representation"
     );
 }
 

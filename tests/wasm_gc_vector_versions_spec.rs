@@ -532,13 +532,14 @@ fn main() -> Unit
     // buffer (`body/from_mir/str_builder.rs`), its string literals are
     // shared through globals (`body/from_mir/strings.rs`), and its twin loops
     // only while its Int params are words (`self_tail_loop.rs`), and its list
-    // cells carry their length (`lists::emit_list_len`); none is a vector
-    // layout.
+    // cells carry their length (`lists::emit_list_len`), and the shared scratch
+    // layout puts the Int comparison local before the console helper locals;
+    // none is a vector layout.
     assert_eq!(
         (bytes.len(), digest.as_str()),
         (
             4627,
-            "cd936e978e55c3ca763a9faaef8580736b4eb26ed1e5e1f607415ee3955db856"
+            "76f3ef8b1f397e9609c3f70269213c40ee0981896f503d2a413177e69e84d146"
         ),
         "a module with no Vector value changed"
     );

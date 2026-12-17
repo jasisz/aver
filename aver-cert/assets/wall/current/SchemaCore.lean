@@ -65,6 +65,8 @@ structure TypeTable where
   /-- `Vector<T>` arrays and `List<T>` cons structs `{T, ref null self}`. -/
   vecs : List (Ty × Nat)
   lists : List (Ty × Nat)
+  /-- Readable maps: key type, value type, map heap type, lookup helper. -/
+  maps : List (Ty × Ty × Nat × Nat) := []
   /-- Opaque pass-through types by type id: their heap type. -/
   opaques : List (Nat × Nat)
   /-- The passive data segment holding each string literal's bytes. -/
@@ -131,6 +133,8 @@ structure HostFns where
   toIndex : List WVal → Option WVal
   divmod : List WVal → Option WVal
   bitwise : List WVal → Option WVal
+  /-- Per-instantiation persistent-Map lookup, selected by helper index. -/
+  mapGet : Nat → List WVal → Option WVal := fun _ _ => none
 
 /-- The named runtime contracts, exactly the premises schema 8 assumed:
     integer add/sub/mul are exact with a canonical result; the three-way
@@ -174,6 +178,15 @@ structure HostContracts {C : Nat} (S : CarrierSpec C) (h : HostFns) : Prop where
     h.bitwise [va, vb, .i32v 1] = some r → S.Repr (AverBits.or a b) r ∧ S.Canon r
   bitXor : ∀ a b va vb r, S.Repr a va → S.Repr b vb → S.Canon va → S.Canon vb →
     h.bitwise [va, vb, .i32v 2] = some r → S.Repr (AverBits.xor a b) r ∧ S.Canon r
+  /-- Honest Map lookup: on represented logical contents it returns a
+      represented `Some` of the first matching value or `None` when absent.
+      This is an explicit runtime premise; the wall does not prove the
+      persistent open-addressed helper implementation. -/
+  mapGet : ∀ (M : MCtx) kt vt f m key wm wk r,
+    M.mapHelper kt vt = some f → HasTy M m (.map kt vt) → HasTy M key kt →
+    SRepr S M m wm → SRepr S M key wk → h.mapGet f [wm, wk] = some r →
+    ∃ sv, AverCert.Grammar.builtinEval .mapGet [m, key] = some sv ∧
+      HasTy M sv (.option vt) ∧ SRepr S M sv r
 
 /-- The totality premises of an L3 obligation, selected by its totality role:
     add and sub return on represented operands, and mul does too when the

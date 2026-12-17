@@ -827,7 +827,7 @@ fn render_artifact(
     let rest_proof = if layout {
         "(AverCert.DeclaredLayout.plansAcceptedRest_of_layout layout_ok\n    \
          (AverCert.DeclaredLayout.plansAcceptedRestL_of_parts rest_indices rest_types rest_data\n      \
-         rest_roles rest_eqref rest_newtypes rest_inhabited rest_cons rest_helpers))"
+         rest_roles rest_eqref rest_newtypes rest_inhabited rest_cons rest_helpers rest_maps))"
     } else {
         "(by decide +kernel)"
     };
@@ -1233,6 +1233,16 @@ fn rest_parts(layout: bool, data_blocks: Option<&str>) -> Vec<(&'static str, Str
                  simp -iota only [AverCert.DeclaredLayout.listHelpersPinnedL,\n    \
                  AverCert.AcceptedArtifact.listHelpersPinnedWith, AverCert.DeclaredLayout.roleTypePinnedL,\n    \
                  type_matches]\n  \
+                 decide +kernel\n\n"
+            ),
+        ),
+        (
+            "ArtifactRestHelpers",
+            format!(
+                "theorem rest_maps : AverCert.DeclaredLayout.mapHelperTypesPinnedL layout {BYTES}\n    \
+                 {m} = true := by\n  \
+                 simp -iota only [AverCert.DeclaredLayout.mapHelperTypesPinnedL,\n    \
+                 AverCert.DeclaredLayout.roleTypePinnedL, type_matches]\n  \
                  decide +kernel\n\n"
             ),
         ),

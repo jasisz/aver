@@ -243,6 +243,48 @@ def bytesCall (M : MCtx) (r : BytesRole) : List BI :=
   | some f => [.op (.call f)]
   | none => []
 
+/-- `emit_default_value`: the filler of the unused payload field. -/
+def dfltB (M : MCtx) : Ty → List BI
+  | .int => [.op (.i64Const 0), .nullOf M.mag, .op (.i32Const 0), .op (.structNew M.carrier 3)]
+  | .bool => [.op (.i32Const 0)]
+  | .record tid => if M.isWord tid then [.op (.i64Const 0)] else [.nullOf (M.structOf tid)]
+  | .sum tid => [.nullOf (M.sumRoot tid)]
+  | .option t => [.nullOf (M.optStruct t)]
+  | .result t e => [.nullOf (M.resStruct t e)]
+  | .string => [.nullOf M.str]
+  | .float => [.op (.f64Const 0)]
+  | .list t => [.nullOf (M.listStruct t)]
+  | .vec t => [.nullOf (M.vecStruct t)]
+  | .map k v => [.nullOf (M.mapStruct k v)]
+  | .bytes => [.nullOf M.bytesArr]
+  | _ => []
+
+/-- Bounds test after a standalone Vector read has parked its operands. -/
+def vecGetCondB (M : MCtx) (X : LCtx) (t : Ty) : List BI :=
+  [ .op (.localGet X.cmp), .op (.call M.toIndex), .op (.i32Const 0), .op .i32GeS,
+    .op (.localGet X.cmp), .op (.call M.toIndex),
+    .op (.localGet X.subj), .op (.refCast (M.vecStruct t)), .op .arrayLen, .op .i32LtU,
+    .op .i32And ]
+
+def vecGetSomeB (M : MCtx) (X : LCtx) (t : Ty) : List BI :=
+  [.op (.i32Const 1), .op (.localGet X.subj), .op (.refCast (M.vecStruct t)),
+    .op (.localGet X.cmp), .op (.call M.toIndex), .op (.arrayGet (M.vecStruct t)),
+    .op (.structNew (M.optStruct t) 2)]
+
+def vecGetNoneB (M : MCtx) (t : Ty) : List BI :=
+  [.op (.i32Const 0)] ++ dfltB M t ++ [.op (.structNew (M.optStruct t) 2)]
+
+/-- Standalone `Vector.get` after its vector and index operands. Both are
+evaluated once, parked in the two certificate scratch locals, and the result
+is an honest `Option`: `Some(array[i])` in range and `None` otherwise. -/
+def vecGetB (M : MCtx) (X : LCtx) (t : Ty) : List BI :=
+  if X.cmp = X.subj then [.nullOf (M.vecStruct t), .op .arrayLen]
+  else
+    [ .op (.localSet X.cmp), .op (.localSet X.subj)] ++
+    [ .op (.localGet X.subj), .op (.refCast (M.vecStruct t)), .op (.localSet X.subj)] ++
+    vecGetCondB M X t ++
+    [.ifElse (some (.option t)) (vecGetSomeB M X t) (vecGetNoneB M t)]
+
 /-- The instruction a builtin call ends with, given its argument types:
     one `i32` instruction for the Bool builtins, `struct.new` of the tail's
     cons struct for `List.prepend`, and a call of the List helper for the
@@ -257,6 +299,10 @@ def builtinTail (M : MCtx) : Builtin → Option (List Ty) → List BI
   | .boolOr, _ => [.op .i32Or]
   | .boolNot, _ => [.op .i32Eqz]
   | .listPrepend, some [_, .list t] => [.op (.structNew (M.listStruct t) 2)]
+  | .mapGet, some [.map k v, _] =>
+      match M.mapHelper k v with
+      | some f => [.op (.call f)]
+      | none => []
   | .listLen, some [.list t] => helperCall M .len t ++ [.op (.call M.box)]
   | .listReverse, some [.list t] => helperCall M .reverse t
   | .listConcat, some [.list t, _] => helperCall M .concat t
@@ -271,6 +317,14 @@ def builtinTail (M : MCtx) : Builtin → Option (List Ty) → List BI
   | .bytesDrop, _ => .op (.call M.toI64Sat) :: bytesCall M .drop
   | .strFromInt, _ => [.op (.call M.fromInt)]
   | _, _ => []
+
+/-- A builtin tail that also has access to the two certificate scratch locals.
+Only standalone `Vector.get` uses them; every other builtin keeps the ordinary
+tail above. -/
+def builtinB (M : MCtx) (X : LCtx) (bi : Builtin) (ts : Option (List Ty)) : List BI :=
+  match bi, ts with
+  | .vecGet, some [.vec t, .int] => vecGetB M X t
+  | _, _ => builtinTail M bi ts
 
 /-- The `f64` comparison of a Float `BinOp`. -/
 def floatCmpInstr : BinOp → WInstr
@@ -308,21 +362,6 @@ def vecGetOrB (M : MCtx) (v i : Nat) (t : Ty) (dc : List BI) : List BI :=
       [.op (.localGet v), .op (.localGet i), .op (.call M.toIndex),
         .op (.arrayGet (M.vecStruct t))]
       dc ]
-
-/-- `emit_default_value`: the filler of the unused payload field. -/
-def dfltB (M : MCtx) : Ty → List BI
-  | .int => [.op (.i64Const 0), .nullOf M.mag, .op (.i32Const 0), .op (.structNew M.carrier 3)]
-  | .bool => [.op (.i32Const 0)]
-  | .record tid => if M.isWord tid then [.op (.i64Const 0)] else [.nullOf (M.structOf tid)]
-  | .sum tid => [.nullOf (M.sumRoot tid)]
-  | .option t => [.nullOf (M.optStruct t)]
-  | .result t e => [.nullOf (M.resStruct t e)]
-  | .string => [.nullOf M.str]
-  | .float => [.op (.f64Const 0)]
-  | .list t => [.nullOf (M.listStruct t)]
-  | .vec t => [.nullOf (M.vecStruct t)]
-  | .bytes => [.nullOf M.bytesArr]
-  | _ => []
 
 /-- Read field `i` of the struct `idx` held (as `eqref`) in the subject
     scratch `ss` into binder `b`; nothing for an ignored binder. -/
@@ -587,7 +626,7 @@ mutual
             | none => Γ) tail body
     | .call (.fn f) args => lowerArgsB M X Γ args ++ [.op (.call f)]
     | .call (.builtin bi) args =>
-        lowerArgsB M X Γ args ++ builtinTail M bi (tysOf M X.n Γ args)
+        lowerArgsB M X Γ args ++ builtinB M X bi (tysOf M X.n Γ args)
     | .tailCall f args => lowerArgsB M X Γ args ++ [.op (.returnCall f)]
     | .binOp op l r =>
         match tyOf M X.n Γ false l with
@@ -800,11 +839,12 @@ mutual
       (bt : Option Ty) (tid : Nat) : Arms → List BI
     | .nil => []
     | .cons p b .nil =>
-        match p with
-        | .ctor (.user tid' c) bs =>
-            extractB X.subj (M.ctorStruct tid' c) 0 bs ++
-              lowerB M X ((varArmΓ M X.n Γ tid p).getD Γ) tail b
-        | _ => lowerB M X Γ tail b
+        [.op (.localGet X.subj), .op (.localSet X.subj)] ++
+          match p with
+          | .ctor (.user tid' c) bs =>
+              extractB X.subj (M.ctorStruct tid' c) 0 bs ++
+                lowerB M X ((varArmΓ M X.n Γ tid p).getD Γ) tail b
+          | _ => lowerB M X Γ tail b
     | .cons p b (.cons p' b' r) =>
         match p with
         | .ctor (.user tid' c) bs =>
@@ -954,6 +994,7 @@ def valTy (M : MCtx) : Ty → Option (List Nat)
   | .float => some [0x7c]
   | .string => (s33HeapIdx M.str).map ([0x63] ++ ·)
   | .vec t => (s33HeapIdx (M.vecStruct t)).map ([0x63] ++ ·)
+  | .map k v => (s33HeapIdx (M.mapStruct k v)).map ([0x63] ++ ·)
   | .list t => (s33HeapIdx (M.listStruct t)).map ([0x63] ++ ·)
   | .opaque tid => (s33HeapIdx (M.opaqueStruct tid)).map ([0x63] ++ ·)
   | .bytes => (s33HeapIdx M.bytesArr).map ([0x63] ++ ·)

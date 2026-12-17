@@ -27,6 +27,7 @@ fn render_bridge_support() -> String {
         &BTreeSet::from(["GrammarBridge".into()]),
     );
     s.push_str(LIST_DECODERS);
+    s.push_str(VECTOR_DECODERS);
     s.push_str(STEP_LEMMAS);
     // Parametric in the source helper, so this module need not import the
     // model prelude that defines Except.withDefault.
@@ -98,14 +99,100 @@ fn render_bridge_elems(plan: &BridgePlan) -> String {
     );
     let mut enc = String::from(
         "AverCert.GrammarBridge.decodeStr_strBytes, decListInt_enc, decListBool_enc, \
-         decListString_enc, decList",
+         decListString_enc, decList, decMap_enc",
     );
+    for (key, value, key_idx, value_idx) in &plan.elems.maps {
+        let key_at = key.encode("x", &mut 0);
+        let value_at = value.encode("x", &mut 0);
+        sound.push_str(&format!(
+            "\n         | (have e := decMap_sound {} {} decElem_{key_idx} decElem_{value_idx} \
+             (fun x => {key_at}) (fun x => {value_at}) decElem_{key_idx}_sound \
+             decElem_{value_idx}_sound _ hl; subst e)",
+            key.grammar_ty(),
+            value.grammar_ty(),
+        ));
+    }
+    if !plan.elems.maps.is_empty() {
+        s.push_str(
+            "theorem mapLookup_enc {κ ν : Type} [DecidableEq κ]
+                (ek : κ → _root_.AverCert.Grammar.SVal)
+                (ev : ν → _root_.AverCert.Grammar.SVal)
+                (heq : ∀ wanted entry,
+                  _root_.AverCert.Grammar.svEq (ek entry) (ek wanted) = decide (wanted = entry)) :
+                ∀ (entries : _root_.List (κ × ν)) (wanted : κ),
+                  _root_.AverCert.Grammar.mapLookup
+                    (entries.map fun p => (ek p.1, ev p.2)) (ek wanted) =
+                    (_root_.AverMap.get entries wanted).map ev
+              | [], _ => rfl
+              | (entry, value) :: rest, wanted => by
+                  simp [_root_.AverCert.Grammar.mapLookup, _root_.AverMap.get,
+                    heq, mapLookup_enc ek ev heq rest wanted]
+                  split <;> rfl
+
+             theorem mapGet_enc {κ ν : Type} [DecidableEq κ]
+                (kt vt : _root_.AverCert.Grammar.Ty)
+                (ek : κ → _root_.AverCert.Grammar.SVal)
+                (ev : ν → _root_.AverCert.Grammar.SVal)
+                (heq : ∀ wanted entry,
+                  _root_.AverCert.Grammar.svEq (ek entry) (ek wanted) = decide (wanted = entry))
+                (entries : _root_.List (κ × ν)) (wanted : κ) :
+                _root_.AverCert.Grammar.builtinEval .mapGet
+                    [.map kt vt (entries.map fun p => (ek p.1, ev p.2)), ek wanted] =
+                  _root_.Option.some
+                    (match _root_.AverMap.get entries wanted with
+                    | _root_.Option.none => .none vt
+                    | _root_.Option.some value => .some vt (ev value)) := by
+               rw [_root_.AverCert.Grammar.builtinEval, mapLookup_enc ek ev heq]
+               cases _root_.AverMap.get entries wanted <;> rfl
+
+             theorem mapGet_int_enc {ν : Type} (vt : _root_.AverCert.Grammar.Ty)
+                (ev : ν → _root_.AverCert.Grammar.SVal)
+                (entries : _root_.List (_root_.Int × ν)) (wanted : _root_.Int) :
+                _root_.AverCert.Grammar.builtinEval .mapGet
+                    [.map .int vt (entries.map fun p => (.i p.1, ev p.2)), .i wanted] =
+                  _root_.Option.some
+                    (match _root_.AverMap.get entries wanted with
+                    | _root_.Option.none => .none vt
+                    | _root_.Option.some value => .some vt (ev value)) :=
+               mapGet_enc .int vt _ ev (fun wanted entry => svEq_int entry wanted) entries wanted
+
+             theorem mapGet_bool_enc {ν : Type} (vt : _root_.AverCert.Grammar.Ty)
+                (ev : ν → _root_.AverCert.Grammar.SVal)
+                (entries : _root_.List (_root_.Bool × ν)) (wanted : _root_.Bool) :
+                _root_.AverCert.Grammar.builtinEval .mapGet
+                    [.map .bool vt (entries.map fun p => (.b p.1, ev p.2)), .b wanted] =
+                  _root_.Option.some
+                    (match _root_.AverMap.get entries wanted with
+                    | _root_.Option.none => .none vt
+                    | _root_.Option.some value => .some vt (ev value)) :=
+               mapGet_enc .bool vt _ ev (fun wanted entry => svEq_bool entry wanted) entries wanted
+
+             theorem mapGet_string_enc {ν : Type} (vt : _root_.AverCert.Grammar.Ty)
+                (ev : ν → _root_.AverCert.Grammar.SVal)
+                (entries : _root_.List (_root_.String × ν)) (wanted : _root_.String) :
+                _root_.AverCert.Grammar.builtinEval .mapGet
+                    [.map .string vt (entries.map fun p =>
+                      (.s (_root_.AverCert.GrammarBridge.strBytes p.1), ev p.2)),
+                     .s (_root_.AverCert.GrammarBridge.strBytes wanted)] =
+                  _root_.Option.some
+                    (match _root_.AverMap.get entries wanted with
+                    | _root_.Option.none => .none vt
+                    | _root_.Option.some value => .some vt (ev value)) :=
+               mapGet_enc .string vt
+                 (fun x => .s (_root_.AverCert.GrammarBridge.strBytes x)) ev
+                 (fun wanted entry => svEq_string entry wanted) entries wanted
+
+             ",
+        );
+    }
     for (k, elem) in plan.elems.elems.iter().enumerate() {
         let ty = elem.enc.binder_type();
         let gty = elem.enc.grammar_ty();
         let at = |value: &str| elem.enc.encode(value, &mut 0);
         let list_at =
             |value: &str| SourceEncoder::List(Box::new(elem.enc.clone())).encode(value, &mut 0);
+        let vector_at =
+            |value: &str| SourceEncoder::Vector(Box::new(elem.enc.clone())).encode(value, &mut 0);
         s.push_str(&format!(
             "/-- Decode one element of a List of `{ty}`. -/\n\
              noncomputable def decElem_{k} : _root_.AverCert.Grammar.SVal → _root_.Option {ty} := \
@@ -158,6 +245,17 @@ fn render_bridge_elems(plan: &BridgePlan) -> String {
              theorem decList_{k}_sound : ∀ (a : _root_.List {ty}) {{v : _root_.AverCert.Grammar.SVal}},\n    \
              decList {gty} decElem_{k} v = _root_.Option.some a → v = {list_a} :=\n  \
              decList_sound _ _ _ decElem_{k}_sound\n\n\
+             /-- Decode an Array whose elements use this element encoding. -/\n\
+             noncomputable def decVector_{k} : _root_.AverCert.Grammar.SVal →\n\
+                 _root_.Option (_root_.Array {ty}) :=\n\
+               decVector {gty} decElem_{k}\n\n\
+             theorem decVector_{k}_enc : ∀ (a : _root_.Array {ty}),\n\
+                 decVector_{k} ({vector_a}) = _root_.Option.some a :=\n\
+               decVector_enc _ _ _ decElem_{k}_enc\n\n\
+             theorem decVector_{k}_sound : ∀ (a : _root_.Array {ty})\n\
+                 {{v : _root_.AverCert.Grammar.SVal}},\n\
+                 decVector_{k} v = _root_.Option.some a → v = {vector_a} :=\n\
+               decVector_sound _ _ _ decElem_{k}_sound\n\n\
              theorem decList_{k}_split {{v : _root_.AverCert.Grammar.SVal}} {{a : _root_.List {ty}}}\n    \
              (h : decList {gty} decElem_{k} v = _root_.Option.some a) :\n    \
              (v = _root_.AverCert.Grammar.SVal.nil {gty} ∧ a = []) ∨\n      \
@@ -171,11 +269,15 @@ fn render_bridge_elems(plan: &BridgePlan) -> String {
             list_l = list_at("l"),
             list_a = list_at("a"),
             list_t = list_at("t"),
+            vector_a = vector_at("a"),
         ));
         sound.push_str(&format!(
-            "\n         | (have e := decList_{k}_sound _ hl; subst e)"
+            "\n         | (have e := decList_{k}_sound _ hl; subst e)\
+             \n         | (have e := decVector_{k}_sound _ hl; subst e)"
         ));
-        enc.push_str(&format!(", decElem_{k}_enc, decList_{k}_enc"));
+        enc.push_str(&format!(
+            ", decElem_{k}_enc, decList_{k}_enc, decVector_{k}_enc"
+        ));
     }
     s.push_str("end AverCert.Bridge\n");
     s

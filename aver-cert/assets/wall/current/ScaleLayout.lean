@@ -486,13 +486,13 @@ theorem entryFast_of_packed {cs : List Nat} {n : Nat} {L : Layout} {fts : List F
 
 /-- The helper roles a plan's lowering calls, as bits: `box`, `add`, `sub`,
     `mul`, String equality, concatenation, `toIndex`, `cmp`, `eq`, `divmod`,
-    `bitwise`. -/
+    `bitwise`, and any declared Map lookup helper. -/
 def roleCalls (M : MCtx) (e : FnEntry) : List Bool :=
   let calls := AverCert.ClaimAxes.wCallsL (fnCode M e.plan).body
   [calls.contains M.box, calls.contains M.add, calls.contains M.sub, calls.contains M.mul,
     calls.contains M.streq, calls.contains M.concat, calls.contains M.toIndex,
     calls.contains M.cmp, calls.contains M.eq, calls.contains M.divmod,
-    calls.contains M.bitwise]
+    calls.contains M.bitwise, M.mapHelpers.any fun x => calls.contains x.2.2]
 
 def bitsOf : List Bool → Nat
   | [] => 0
@@ -835,6 +835,7 @@ def useOfBits (M : MCtx) (rs : List Nat) (total totalMul : Bool) :
     eq := rs.any (bitAt · 8) || hc.contains M.eq,
     divmod := rs.any (bitAt · 9) || hc.contains M.divmod,
     bitwise := rs.any (bitAt · 10) || hc.contains M.bitwise,
+    mapGet := rs.any (bitAt · 11) || M.mapHelpers.any fun x => hc.contains x.2.2,
     addTotal := total, subTotal := total, mulTotal := totalMul }
 
 /-- `ClaimAxes.checked` with the plans' helper calls read from the role bits. -/
@@ -864,6 +865,40 @@ theorem any_bit {M : MCtx} {fns : List FnEntry} {i a : Nat}
   refine congrArg (List.any fns) (funext fun e => ?_)
   simp only [Function.comp_def, roleBits, bitAt_bitsOf, hi]
 
+theorem any_swap (xs : List α) (ys : List β) (p : α → β → Bool) :
+    xs.any (fun x => ys.any (p x)) = ys.any (fun y => xs.any fun x => p x y) := by
+  apply Bool.eq_iff_iff.mpr
+  constructor
+  · intro h
+    obtain ⟨x, hx, hys⟩ := List.any_eq_true.mp h
+    obtain ⟨y, hy, hp⟩ := List.any_eq_true.mp hys
+    exact List.any_eq_true.mpr ⟨y, hy, List.any_eq_true.mpr ⟨x, hx, hp⟩⟩
+  · intro h
+    obtain ⟨y, hy, hxs⟩ := List.any_eq_true.mp h
+    obtain ⟨x, hx, hp⟩ := List.any_eq_true.mp hxs
+    exact List.any_eq_true.mpr ⟨x, hx, List.any_eq_true.mpr ⟨y, hy, hp⟩⟩
+
+theorem any_or (xs : List α) (p q : α → Bool) :
+    xs.any (fun x => p x || q x) = (xs.any p || xs.any q) := by
+  induction xs with
+  | nil => rfl
+  | cons x xs ih =>
+      simp only [List.any_cons, ih]
+      simp only [Bool.or_assoc, Bool.or_left_comm, Bool.or_comm]
+
+theorem any_map_bit {M : MCtx} {fns : List FnEntry} :
+    ((fns.map (roleBits M)).any (bitAt · 11) ||
+        M.mapHelpers.any (fun x => (helperCalls M).contains x.2.2)) =
+      M.mapHelpers.any fun x =>
+        (fns.map fun e => AverCert.ClaimAxes.wCallsL (fnCode M e.plan).body).flatten.contains x.2.2 ||
+          (helperCalls M).contains x.2.2 := by
+  rw [any_or]
+  congr 1
+  simpa only [contains_flatten, List.any_map, Function.comp_def, roleBits, bitAt_bitsOf, roleCalls,
+    List.getD_cons_zero, List.getD_cons_succ] using
+    any_swap fns M.mapHelpers
+      (fun e x => (AverCert.ClaimAxes.wCallsL (fnCode M e.plan).body).contains x.2.2)
+
 set_option maxHeartbeats 800000 in
 /-- The per-plan role bits give the claim axes. -/
 theorem checked_of_bits {artifact : ArtifactData} {rs : List Nat}
@@ -880,6 +915,8 @@ theorem checked_of_bits {artifact : ArtifactData} {rs : List Nat}
   simp only [AverCert.ClaimAxes.contractUse, AverCert.ClaimAxes.usedCalls, useOfBits,
     helperCalls, List.contains_append, Bool.or_assoc]
   congr 1 <;>
-    (rw [any_bit]; intro e; simp only [roleCalls, List.getD_cons_zero, List.getD_cons_succ])
+    first
+    | (rw [any_bit]; intro e; simp only [roleCalls, List.getD_cons_zero, List.getD_cons_succ])
+    | simpa only [helperCalls, List.contains_append, Bool.or_assoc] using any_map_bit.symm
 
 end AverCert.ScaleLayout

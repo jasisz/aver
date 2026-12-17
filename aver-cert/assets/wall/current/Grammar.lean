@@ -135,6 +135,9 @@ inductive Ty where
   | vec (t : Ty)
   /-- `List<T>`: `null` or a cons cell struct `{head, tail}`. -/
   | list (t : Ty)
+  /-- `Map<K,V>`: the persistent runtime table, abstracted by the runtime
+      representation and lookup contract. -/
+  | map (k v : Ty)
   /-- A type the plan only passes through (a `Map` field of a constructor):
       no operation reads it, and its values are the wasm values themselves. -/
   | opaque (tid : Nat)
@@ -244,9 +247,10 @@ inductive Builtin where
   | boolAnd | boolOr | boolNot
   /-- `List.prepend(head, tail)`: one cons cell. -/
   | listPrepend
-  /-- `Vector.get(v, i)`: admitted only fused under `Option.withDefault` with
-      a literal default (the emitter's bounds-checked `array.get`). -/
+  /-- `Vector.get(v, i)`: a bounds-checked array read returning `Option`. -/
   | vecGet
+  /-- `Map.get(m, k)`: the declared per-instantiation lookup helper. -/
+  | mapGet
   /-- `Int.div(a, b)` / `Int.mod(a, b)`: `Result<Int, String>`, admitted only
       fused under `Result.withDefault` with an Int literal default (the
       emitter's guarded `__aint_divmod` call). -/
@@ -471,6 +475,7 @@ structure MCtx where
       heap type of an opaque type. -/
   vecStruct : Ty → Nat := fun _ => 0
   listStruct : Ty → Nat := fun _ => 0
+  mapStruct : Ty → Ty → Nat := fun _ _ => 0
   opaqueStruct : Nat → Nat := fun _ => 0
   /-- The cons helper of `List<T>` (`(T, List<T>) -> List<T>`) a non-empty
       literal calls, when the type table declares one. -/
@@ -479,6 +484,8 @@ structure MCtx where
       `(element type, role, function index)`: each one's body is pinned to
       the wall's template for its role and instantiation. -/
   listHelpers : List (Ty × ListRole × Nat) := []
+  /-- Readable Map instantiations: key type, value type, and lookup helper. -/
+  mapHelpers : List (Ty × Ty × Nat) := []
   /-- `__aint_to_i64_sat`, the saturating Int-to-`i64` conversion of a
       `List.take` / `List.drop` count, pinned to its template. -/
   toI64Sat : Nat := 0
@@ -499,6 +506,9 @@ structure MCtx where
 /-- The declared helper of `role` for `List<t>`. -/
 def MCtx.listHelper (M : MCtx) (r : ListRole) (t : Ty) : Option Nat :=
   (M.listHelpers.find? fun x => decide (x.1 = t ∧ x.2.1 = r)).map (·.2.2)
+
+def MCtx.mapHelper (M : MCtx) (k v : Ty) : Option Nat :=
+  (M.mapHelpers.find? fun x => decide (x.1 = k ∧ x.2.1 = v)).map (·.2.2)
 
 /-- The declared `Bytes` helper of `role`. -/
 def MCtx.bytesHelper (M : MCtx) (r : BytesRole) : Option Nat :=
@@ -542,16 +552,15 @@ def bindTys (n : Nat) (Γ : Nat → Option Ty) : List Nat → List Ty → Option
 def ctorFields (M : MCtx) (tid c : Nat) : Option (List Ty) :=
   (M.sumCtors tid).bind (·[c]?)
 
-/-- A sum the emitter lowers as structs: declared, not a newtype (one
-    constructor with one field, which the emitter may erase to its payload),
-    and with distinct struct indices for distinct constructors (so an exact
-    `ref.test` tells the constructors apart). -/
+/-- A sum the certified emitter lowers as structs, with distinct struct
+    indices for distinct constructors (so an exact `ref.test` tells the
+    constructors apart). The type-table check separately confirms that even
+    a one-constructor, one-field sum really has this struct layout. -/
 def sumOk (M : MCtx) (tid : Nat) : Bool :=
   match M.sumCtors tid with
   | some cs =>
-      !(cs.length == 1 && (cs.map List.length) == [1]) &&
-        (List.range cs.length).all fun a => (List.range cs.length).all fun b =>
-          M.ctorStruct tid a != M.ctorStruct tid b || a == b
+      (List.range cs.length).all fun a => (List.range cs.length).all fun b =>
+        M.ctorStruct tid a != M.ctorStruct tid b || a == b
   | none => false
 
 /-- A one-field record is a newtype: the emitter erases it to its field's
@@ -576,7 +585,7 @@ def MCtx.isWord (M : MCtx) (tid : Nat) : Bool :=
     heap type (a record, sum, Option, Result, String, List or Vector). -/
 def Ty.hasDefault : Ty → Bool
   | .int | .bool | .record _ | .sum _ | .option _ | .result _ _ => true
-  | .string | .float | .list _ | .vec _ | .bytes => true
+  | .string | .float | .list _ | .vec _ | .map _ _ | .bytes => true
   | _ => false
 
 def Pat.isWild : Pat → Bool
@@ -752,6 +761,10 @@ def builtinTy (M : MCtx) : Builtin → List Ty → Option Ty
   | .boolOr, [.bool, .bool] => some .bool
   | .boolNot, [.bool] => some .bool
   | .listPrepend, [t, .list t'] => if t = t' then some (.list t) else none
+  | .vecGet, [.vec t, .int] => if t.hasDefault then some (.option t) else none
+  | .mapGet, [.map k v, k'] =>
+      if k = k' ∧ k.containsEq ∧ v.hasDefault ∧ (M.mapHelper k v).isSome
+      then some (.option v) else none
   | .listLen, [.list t] => if (M.listHelper .len t).isSome then some .int else none
   | .listReverse, [.list t] =>
       if (M.listHelper .reverse t).isSome then some (.list t) else none
@@ -1011,7 +1024,7 @@ mutual
         | some (.option t) => tyOptArms M n Γ tail t arms
         | some (.result t e) => tyResArms M n Γ tail t e arms
         | some (.sum tid) =>
-            if sumOk M tid ∧ varExhaustive M tid arms ∧ 2 ≤ arms.length then
+            if sumOk M tid ∧ varExhaustive M tid arms ∧ 1 ≤ arms.length then
               tyVarArms M n Γ tail tid arms
             else none
         | some .string => tyStrArms M n Γ tail arms
@@ -1190,6 +1203,8 @@ inductive SVal where
   /-- The empty `List<t>` and a cons cell of a `List<t>`. -/
   | nil (t : Ty)
   | cons (t : Ty) (h tl : SVal)
+  /-- A logical Map in lookup order (the first equal key wins). -/
+  | map (k v : Ty) (entries : List (SVal × SVal))
   /-- A value of an opaque type: the wasm value itself. -/
   | w (v : CertPrelude.WVal)
   /-- A `Bytes` value by its octets (nominal: not a `List<Int>`). -/
@@ -1215,6 +1230,7 @@ mutual
     | .vec t vs, .vec t' => t = t' ∧ HasTyAll M vs t
     | .nil t, .list t' => t = t'
     | .cons t h tl, .list t' => t = t' ∧ HasTy M h t ∧ HasTy M tl (.list t)
+    | .map k v es, .map k' v' => k = k' ∧ v = v' ∧ HasTyPairs M es k v
     | .w _, .opaque _ => True
     | .bytes bs, .bytes => ∀ b ∈ bs, b < 256
     | _, _ => False
@@ -1226,6 +1242,10 @@ mutual
   def HasTyAll (M : MCtx) : List SVal → Ty → Prop
     | [], _ => True
     | v :: vs, t => HasTy M v t ∧ HasTyAll M vs t
+  def HasTyPairs (M : MCtx) : List (SVal × SVal) → Ty → Ty → Prop
+    | [], _, _ => True
+    | (k, v) :: es, kt, vt =>
+        HasTy M k kt ∧ HasTy M v vt ∧ HasTyPairs M es kt vt
 end
 
 /-! ## Source semantics
@@ -1299,6 +1319,11 @@ def svEq : SVal → SVal → Bool
   | .b a, .b b => a == b
   | _, _ => false
 
+/-- First-key lookup, matching AverMap's association-list source model. -/
+def mapLookup : List (SVal × SVal) → SVal → Option SVal
+  | [], _ => none
+  | (k, v) :: rest, wanted => if svEq k wanted then some v else mapLookup rest wanted
+
 /-- The Ints of a list of values. -/
 def intsOf : List SVal → Option (List Int)
   | [] => some []
@@ -1328,6 +1353,10 @@ def builtinEval : Builtin → List SVal → Option SVal
   | .listPrepend, [h, .cons t x r] => some (.cons t h (.cons t x r))
   | .vecGet, [.vec t vs, .i n] =>
       if 0 ≤ n ∧ n < vs.length then (vs[n.toNat]?).map (.some t) else some (.none t)
+  | .mapGet, [.map _ v es, key] =>
+      match mapLookup es key with
+      | some found => some (.some v found)
+      | none => some (.none v)
   | .intDiv, [.i x, .i y] =>
       if y = 0 then some (.err .int .string (.s divByZeroBytes)) else some (.ok .int .string (.i (x / y)))
   | .intMod, [.i x, .i y] =>
@@ -1740,6 +1769,8 @@ mutual
     | .nil _, w => w = .null
     | .cons t h tl, w =>
         ∃ x y, w = .structv (M.listStruct t) [x, y] ∧ SRepr S M h x ∧ SRepr S M tl y
+    | .map _ _ es, w =>
+        ∃ ps, SReprPairs S M es ps ∧ S.MapRepr ps w
     | .w v, x => x = v
     | .bytes bs, w =>
         bs.length < 2147483648 ∧ w = .arr M.bytesArr (bs.map fun (b : Nat) => .i32v (b : Int))
@@ -1747,6 +1778,12 @@ mutual
       List SVal → List WVal → Prop
     | [], [] => True
     | v :: vs, w :: ws => SRepr S M v w ∧ SReprL S M vs ws
+    | _, _ => False
+  def SReprPairs {C : Nat} (S : CarrierSpec C) (M : MCtx) :
+      List (SVal × SVal) → List (WVal × WVal) → Prop
+    | [], [] => True
+    | (k, v) :: es, (wk, wv) :: ps =>
+        SRepr S M k wk ∧ SRepr S M v wv ∧ SReprPairs S M es ps
     | _, _ => False
 end
 

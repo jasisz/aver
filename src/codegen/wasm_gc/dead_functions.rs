@@ -89,11 +89,11 @@ pub(super) fn drop_dead_functions(
 /// The certificate plans of a module printed against its emission-time
 /// function indices, moved onto the indices of the shrunk module.
 ///
-/// A plan is printed only for a live function (the caller filters), so every
-/// function a plan calls is live too: its body calls it. A plan that still
-/// names a dropped function is not one the bytes agree with, and declines
-/// rather than point at another function's index. A helper slot of the type
-/// table whose helper was dropped is cleared: no plan calls it.
+/// A plan is printed only for a live function (the caller filters). A function
+/// released from certification may call an optimized twin instead of the
+/// original function its plan names. If that original was dropped, the plan
+/// declines rather than pointing at another function's index. A helper slot
+/// of the type table whose helper was dropped is cleared: no plan calls it.
 pub(super) fn renumber_plans(plans: &mut crate::codegen::cert::ModulePlans, at: &FnRenumbering) {
     use crate::codegen::cert::PlanExpr;
     fn walk(e: &mut PlanExpr, at: &FnRenumbering) -> Result<(), u32> {
@@ -161,6 +161,9 @@ pub(super) fn renumber_plans(plans: &mut crate::codegen::cert::ModulePlans, at: 
     types
         .bytes_helpers
         .retain_mut(|(_, f)| at.get(*f).map(|n| *f = n).is_some());
+    types
+        .maps
+        .retain_mut(|(_, _, _, get)| at.get(*get).map(|n| *get = n).is_some());
 }
 
 /// The call graph of a module, over the whole function index space.
@@ -459,6 +462,24 @@ mod tests {
         let (out, renumbering) = drop_dead_functions(bytes.clone(), &[]).unwrap();
         assert_eq!(out, bytes);
         assert_eq!(renumbering.dropped(), 0);
+    }
+
+    #[test]
+    fn map_get_helpers_follow_dead_function_renumbering() {
+        use crate::codegen::cert::{ModulePlans, PlanTy};
+
+        let at = FnRenumbering {
+            new_index: vec![Some(0), None, Some(1), Some(2), None, Some(3)],
+        };
+        let mut plans = ModulePlans::default();
+        plans.types.maps = vec![
+            (PlanTy::Int, PlanTy::Str, 7, 5),
+            (PlanTy::Bool, PlanTy::Int, 8, 4),
+        ];
+
+        renumber_plans(&mut plans, &at);
+
+        assert_eq!(plans.types.maps, vec![(PlanTy::Int, PlanTy::Str, 7, 3)]);
     }
 
     #[test]

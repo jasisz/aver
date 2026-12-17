@@ -107,6 +107,10 @@ impl PlanLayout for CertLayout<'_> {
         self.registry.map_slots(canonical).map(|slots| slots.map)
     }
 
+    fn map_get(&self, canonical: &str) -> Option<u32> {
+        self.fn_map.map_helpers_lookup(canonical).map(|ops| ops.get)
+    }
+
     fn special(&self, name: &str) -> bool {
         let registry = self.registry;
         // An eligible carrier that is a one-field record is a word record
