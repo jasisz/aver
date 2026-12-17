@@ -1680,11 +1680,10 @@ mod tests {
     }
 
     #[test]
-    fn printable_callers_keep_callees_that_use_unplanned_operations() {
-        let (map, _) = plans(
-            r#"
+    fn released_callers_decline_plans_that_name_eliminated_callees() {
+        let source = r#"
 module Calls
-    intent = "Printed call sites survive even when their callees are declined."
+    intent = "Callers of unplanned operations are released to normal optimization."
     exposes [load]
 
 fn load() -> Vector<Int>
@@ -1694,13 +1693,22 @@ fn build(at: Int, done: List<Int>) -> Vector<Int>
     match at < 0
         true -> Vector.fromList(done)
         false -> build(at - 1, List.prepend(at, done))
-"#,
-        );
+"#;
+        // An exported callee stays in the module, so its caller's plan can
+        // still name it. The callee's unplanned operation prevents credit.
+        let (map, _) = plans(&source.replace("exposes [load]", "exposes [load, build]"));
         assert!(matches!(
             plan(&map, "load").body,
             PlanExpr::Call(PlanCallee::Fn(_), _)
         ));
         assert!(reason(&map, "build").contains("Vector.fromList"));
+
+        // Neither function can be certified. Releasing `load` lets it call
+        // the optimized twin of `build`; the unexported original is dead.
+        // Decline the stale plan instead of keeping that original alive.
+        let (map, _) = plans(source);
+        assert!(!map.contains_key("build"), "the original callee is dead");
+        assert!(reason(&map, "load").contains("which the module does not contain"));
     }
 
     #[test]
