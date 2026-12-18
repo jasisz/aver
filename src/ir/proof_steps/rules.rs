@@ -116,6 +116,8 @@ pub enum WallRule {
     VecGetSetSame,
     VecGetSetOther,
     VecLenSet,
+    VecToListAt,
+    VecToListSet,
     VecLenNew,
     VecGetNew,
     // `Option.withDefault` and `Result.withDefault` on each constructor:
@@ -128,7 +130,7 @@ pub enum WallRule {
 }
 
 impl WallRule {
-    pub const ALL: [WallRule; 72] = [
+    pub const ALL: [WallRule; 74] = [
         WallRule::AndTrueL,
         WallRule::AndFalseL,
         WallRule::AndTrueR,
@@ -195,6 +197,8 @@ impl WallRule {
         WallRule::VecGetSetSame,
         WallRule::VecGetSetOther,
         WallRule::VecLenSet,
+        WallRule::VecToListAt,
+        WallRule::VecToListSet,
         WallRule::VecLenNew,
         WallRule::VecGetNew,
         WallRule::OptionDefaultSome,
@@ -272,6 +276,8 @@ impl WallRule {
             WallRule::VecGetSetSame => "vector.get.set_same",
             WallRule::VecGetSetOther => "vector.get.set_other",
             WallRule::VecLenSet => "vector.len.set",
+            WallRule::VecToListAt => "vector.to_list.at",
+            WallRule::VecToListSet => "vector.to_list.set",
             WallRule::VecLenNew => "vector.len.new",
             WallRule::VecGetNew => "vector.get.new",
             WallRule::OptionDefaultSome => "option.with_default.some",
@@ -331,6 +337,8 @@ impl WallRule {
             WallRule::VecGetSetSame => &["v", "i", "x"],
             WallRule::VecGetSetOther => &["v", "i", "x", "j"],
             WallRule::VecLenSet => &["v", "i", "x"],
+            WallRule::VecToListAt => &["v", "i", "x"],
+            WallRule::VecToListSet => &["v", "i", "x"],
             WallRule::VecLenNew => &["n", "x"],
             WallRule::VecGetNew => &["n", "x", "i"],
             WallRule::OptionDefaultSome | WallRule::ResultDefaultOk => &["x", "d"],
@@ -754,6 +762,62 @@ impl WallRule {
                 Eqn::new(vget(written(), jj()), vget(vv(), jj())),
             ),
             WallRule::VecLenSet => (vec![], Eqn::new(vlen(written()), vlen(vv()))),
+            WallRule::VecToListAt => {
+                let list = vb("List.fromVector", vec![vv()], None);
+                (
+                    vec![in_range(ii(), vlen(vv()))],
+                    Eqn::new(
+                        list.clone(),
+                        vb(
+                            "List.concat",
+                            vec![
+                                vb("List.take", vec![list.clone(), ii()], None),
+                                vb(
+                                    "List.prepend",
+                                    vec![
+                                        vb("Option.withDefault", vec![vget(vv(), ii()), x()], None),
+                                        vb(
+                                            "List.drop",
+                                            vec![list, term::binop(BinOp::Add, ii(), i(1))],
+                                            None,
+                                        ),
+                                    ],
+                                    None,
+                                ),
+                            ],
+                            None,
+                        ),
+                    ),
+                )
+            }
+            WallRule::VecToListSet => {
+                let list = vb("List.fromVector", vec![vv()], None);
+                (
+                    vec![in_range(ii(), vlen(vv()))],
+                    Eqn::new(
+                        vb("List.fromVector", vec![written()], None),
+                        vb(
+                            "List.concat",
+                            vec![
+                                vb("List.take", vec![list.clone(), ii()], None),
+                                vb(
+                                    "List.prepend",
+                                    vec![
+                                        x(),
+                                        vb(
+                                            "List.drop",
+                                            vec![list, term::binop(BinOp::Add, ii(), i(1))],
+                                            None,
+                                        ),
+                                    ],
+                                    None,
+                                ),
+                            ],
+                            None,
+                        ),
+                    ),
+                )
+            }
             WallRule::VecLenNew => (
                 vec![is(cmp(BinOp::Lte, i(0), nn()), true)],
                 Eqn::new(vlen(made()), nn()),

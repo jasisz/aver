@@ -255,6 +255,9 @@ fn build_all() -> Vec<Fact> {
         vector_get_after_set(),
         vector_get_after_set_other(),
         vector_len_after_set(),
+        vector_set_out_of_range(),
+        vector_to_list_at(),
+        vector_to_list_after_set(),
         vector_get_below_zero(),
         vector_get_past_end(),
     ]
@@ -2101,6 +2104,88 @@ fn vector_len_after_set() -> Fact {
             WallRule::VecLenSet,
             vec![("v", v()), ("i", i()), ("x", x())],
         ),
+        &[],
+    )
+}
+
+/// Outside a vector's index range, `Vector.set` returns `Option.None`.
+fn vector_set_out_of_range() -> Fact {
+    let (v, i, x) = (|| var("v"), || var("i"), || var("x"));
+    let outside = || {
+        term::bool_or(
+            binop(BinOp::Lt, i(), term::int(&0.into())),
+            binop(BinOp::Gte, i(), vlen(v())),
+        )
+    };
+    vector_fact(
+        "Vector.set.outOfRange",
+        "vector_set_outOfRange",
+        &[("v", Sort::Vector), ("i", Sort::Int), ("x", Sort::Elem)],
+        Some(outside()),
+        (
+            builtin("Vector.set", vec![v(), i(), x()], None),
+            option(crate::ir::hir::BuiltinCtor::OptionNone, vec![]),
+        ),
+        Proof::Rule {
+            rule: WallRule::VecSetOutOfRange,
+            subst: vec![("v".into(), v()), ("i".into(), i()), ("x".into(), x())],
+            premises: vec![Proof::Hyp("when".into())],
+        },
+        &[],
+    )
+}
+
+/// Under an in-range write, the vector's list view is the prefix before the
+/// written index, the new value, and the suffix after it. This is the bridge
+/// that lets ordinary list induction reason about folds over a changed vector.
+fn vector_to_list_after_set() -> Fact {
+    let (v, i, x) = (|| var("v"), || var("i"), || var("x"));
+    let list = || to_list(v());
+    vector_fact(
+        "Vector.toList.afterSet",
+        "vector_toList_afterSet",
+        &[("v", Sort::Vector), ("i", Sort::Int), ("x", Sort::Elem)],
+        Some(in_range(i(), v())),
+        (
+            to_list(written(v(), i(), x())),
+            concat(take(list(), i()), cell(x(), drop(list(), add(i(), one())))),
+        ),
+        Proof::Rule {
+            rule: WallRule::VecToListSet,
+            subst: vec![("v".into(), v()), ("i".into(), i()), ("x".into(), x())],
+            premises: vec![Proof::Hyp("when".into())],
+        },
+        &[],
+    )
+}
+
+/// An in-range position splits a vector's list view into the prefix before
+/// it, the value read there, and the suffix after it. Together with
+/// `Vector.toList.afterSet`, this gives list folds the same surrounding cells
+/// on both sides of a write.
+fn vector_to_list_at() -> Fact {
+    let (v, i, d) = (|| var("v"), || var("i"), || var("d"));
+    let list = || to_list(v());
+    vector_fact(
+        "Vector.toList.at",
+        "vector_toList_at",
+        &[("v", Sort::Vector), ("i", Sort::Int), ("d", Sort::Elem)],
+        Some(in_range(i(), v())),
+        (
+            list(),
+            concat(
+                take(list(), i()),
+                cell(
+                    builtin("Option.withDefault", vec![vget(v(), i()), d()], None),
+                    drop(list(), add(i(), one())),
+                ),
+            ),
+        ),
+        Proof::Rule {
+            rule: WallRule::VecToListAt,
+            subst: vec![("v".into(), v()), ("i".into(), i()), ("x".into(), d())],
+            premises: vec![Proof::Hyp("when".into())],
+        },
         &[],
     )
 }

@@ -20,7 +20,7 @@ module Induct
 
 record Call
     args: List<Term>
-    inner: List<String>
+    inner: List<String> // an empty name marks an enclosing inner arm
 
 record ArmCalls
     arm: Arm
@@ -60,7 +60,7 @@ fn selfCalls(t: Term, f: String, bound: List<String>, ds: List<Def>, fuel: Int) 
 
 verify selfCalls
     selfCalls(Term.TCall("f", [Term.TCall("f", [Term.TVar("t")])]), "f", [], [], 0) => Result.Ok([Call(args = [Term.TCall("f", [Term.TVar("t")])], inner = []), Call(args = [Term.TVar("t")], inner = [])])
-    selfCalls(Term.TMatch(Term.TVar("x"), [Arm(pattern = Pat.PCons("h", "t"), body = Term.TCall("f", [Term.TVar("t")]))]), "f", [], [], 0) => Result.Ok([Call(args = [Term.TVar("t")], inner = ["h", "t"])])
+    selfCalls(Term.TMatch(Term.TVar("x"), [Arm(pattern = Pat.PCons("h", "t"), body = Term.TCall("f", [Term.TVar("t")]))]), "f", [], [], 0) => Result.Ok([Call(args = [Term.TVar("t")], inner = ["", "h", "t"])])
     selfCalls(Term.TCall("g", [Term.TInt(1)]), "f", [], [], 0) => Result.Ok([])
     selfCalls(Term.TCall("orOn", [Term.TVar("h"), Term.TVar("t")]), "any", ["h", "t"], [listAny(), orOn(Term.TCall("any", [Term.TVar("rest")]))], 2) => Result.Ok([Call(args = [Term.TVar("t")], inner = ["h", "t"])])
     selfCalls(Term.TCall("orOn", [Term.TVar("h"), Term.TVar("t")]), "any", [], [listAny(), orOn(Term.TCall("any", [Term.TVar("rest")]))], 0) => Result.Err("any recurses through orOn, which reaches itself without any")
@@ -84,10 +84,10 @@ verify callsFields
     callsFields([], "f", [], [], 0) => Result.Ok([])
 
 fn callsArms(arms: List<Arm>, f: String, bound: List<String>, ds: List<Def>, fuel: Int) -> Result<List<Call>, String>
-    ? "Calls of f in match arms, each arm's pattern names added to what is bound."
+    ? "Calls of f in match arms, each arm marked by an empty name and its pattern names added to what is bound. The marker lets a guarded induction defer its hypothesis until the branch is known."
     match arms
         [] -> Result.Ok([])
-        [a, ..rest] -> Result.Ok(List.concat(selfCalls(a.body, f, List.concat(bound, Kernel.Subst.patNames(a.pattern)), ds, fuel)?, callsArms(rest, f, bound, ds, fuel)?))
+        [a, ..rest] -> Result.Ok(List.concat(selfCalls(a.body, f, List.concat(bound, List.prepend("", Kernel.Subst.patNames(a.pattern))), ds, fuel)?, callsArms(rest, f, bound, ds, fuel)?))
 
 verify callsArms
     callsArms([], "f", [], [], 0) => Result.Ok([])

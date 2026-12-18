@@ -47,7 +47,7 @@ use super::term::{self, Term};
 use super::{Def, Eqn};
 
 /// A recursive call: its arguments, and the names inner match arms bind
-/// around it.
+/// around it. An empty name marks an enclosing arm that binds no name.
 pub type Call = (Vec<Term>, Vec<String>);
 
 /// The self-calls in `t`, in pre-order (a call before the calls inside
@@ -213,6 +213,7 @@ fn walk(
             for arm in arms {
                 let names = term::pattern_binders(&arm.pattern);
                 let before = bound.len();
+                bound.push(String::new());
                 bound.extend(names);
                 walk(&arm.body, read, fuel, bound, out)?;
                 bound.truncate(before);
@@ -875,6 +876,7 @@ pub fn case(
     args: &[Term],
     v: &str,
     general: &[(usize, String)],
+    defer_inner_arms: bool,
     arm: &ResolvedMatchArm,
     binders: &[String],
     ihs: &[String],
@@ -949,7 +951,9 @@ pub fn case(
                 term::free_vars(a, &mut fv);
             }
         }
-        if fv.iter().any(|n| inner.contains(n)) {
+        if (defer_inner_arms && inner.iter().any(String::is_empty))
+            || fv.iter().any(|n| inner.contains(n))
+        {
             let tau = vec![(v.to_string(), term::subst(&call[j], &map)?)];
             out.push((
                 ih.clone(),
@@ -1027,7 +1031,12 @@ pub fn ih_law(
 /// Whether some recursive call of `def` passes, at one of the varied
 /// places `general`, a name an inner match binds: its hypothesis is then
 /// a law ([`ih_law`]).
-pub fn over_inner(def: &Def, ds: &[Def], general: &[(usize, String)]) -> bool {
+pub fn over_inner(
+    def: &Def,
+    ds: &[Def],
+    general: &[(usize, String)],
+    defer_inner_arms: bool,
+) -> bool {
     self_calls(&def.body, def.fn_id, ds)
         .unwrap_or_default()
         .iter()
@@ -1038,7 +1047,8 @@ pub fn over_inner(def: &Def, ds: &[Def], general: &[(usize, String)]) -> bool {
                     term::free_vars(a, &mut fv);
                 }
             }
-            fv.iter().any(|n| inner.contains(n))
+            (defer_inner_arms && inner.iter().any(String::is_empty))
+                || fv.iter().any(|n| inner.contains(n))
         })
 }
 

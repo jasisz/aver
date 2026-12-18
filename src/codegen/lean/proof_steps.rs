@@ -276,6 +276,33 @@ theorem vector_len_set {α : Type} (v : Array α) (i : Int) (x : α) :
   split
   · rfl
   · split <;> simp
+theorem vector_to_list_set {α : Type} (v : Array α) (i : Int) (x : α)
+    (h : (decide (0 <= i) && decide (i < (v.size : Int))) = true) :
+    ((if i < 0 then Option.none else if i < v.size then Option.some (v.set! (Int.toNat i) x) else Option.none).getD v).toList =
+      v.toList.take (Int.toNat i) ++ x :: v.toList.drop (Int.toNat (i + 1)) := by
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+  have h0 : ¬ i < 0 := by omega
+  have hi : i.toNat < v.size := by omega
+  have hone : (i + 1).toNat = i.toNat + 1 := by omega
+  simp [h0, h.2, Array.set!, List.set_eq_take_append_cons_drop, hi, hone]
+theorem vector_to_list_at {α : Type} (v : Array α) (i : Int) (d : α)
+    (h : (decide (0 <= i) && decide (i < (v.size : Int))) = true) :
+    v.toList = v.toList.take (Int.toNat i) ++
+      (if i < 0 then Option.none else v[Int.toNat i]?).getD d ::
+        v.toList.drop (Int.toNat (i + 1)) := by
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+  have h0 : ¬ i < 0 := by omega
+  have hiA : i.toNat < v.size := by omega
+  have hi : i.toNat < v.toList.length := by simpa using hiA
+  have hone : (i + 1).toNat = i.toNat + 1 := by omega
+  simp only [h0, ↓reduceIte, Array.getElem?_eq_getElem hiA, Option.getD_some, hone]
+  have hget : v[i.toNat] = v.toList[i.toNat] := by simp
+  rw [hget]
+  calc
+    v.toList = v.toList.take i.toNat ++ v.toList.drop i.toNat :=
+      (List.take_append_drop i.toNat v.toList).symm
+    _ = v.toList.take i.toNat ++ v.toList[i.toNat] :: v.toList.drop (i.toNat + 1) := by
+      rw [List.drop_eq_getElem_cons hi]
 theorem vector_len_new {α : Type} (n : Int) (x : α) (h : decide (0 <= n) = true) :
     ((Array.replicate (Int.toNat n) x).size : Int) = n := by
   have := of_decide_eq_true h
@@ -454,6 +481,8 @@ fn lemma(rule: WallRule) -> &'static str {
         WallRule::VecGetSetSame => "AverSteps.vector_get_set_same",
         WallRule::VecGetSetOther => "AverSteps.vector_get_set_other",
         WallRule::VecLenSet => "AverSteps.vector_len_set",
+        WallRule::VecToListAt => "AverSteps.vector_to_list_at",
+        WallRule::VecToListSet => "AverSteps.vector_to_list_set",
         WallRule::VecLenNew => "AverSteps.vector_len_new",
         WallRule::VecGetNew => "AverSteps.vector_get_new",
         // `Option.getD` and `Except.withDefault` on a constructor reduce
@@ -687,6 +716,7 @@ impl Renderer<'_> {
                     args,
                     v,
                     general,
+                    !carried.is_empty(),
                     arm,
                     &case.binders,
                     &case.ihs,
@@ -1035,6 +1065,7 @@ impl Renderer<'_> {
                     args,
                     v,
                     general,
+                    !carried.is_empty(),
                     arm,
                     &case.binders,
                     &case.ihs,
@@ -1213,6 +1244,7 @@ impl Renderer<'_> {
                 args,
                 v,
                 general,
+                !carried.is_empty(),
                 arm,
                 &case.binders,
                 &case.ihs,
@@ -1859,8 +1891,12 @@ impl Renderer<'_> {
                 )?;
                 let arms = crate::ir::proof_steps::induct::recursion_arms(def, &self.script.defs)
                     .ok_or("induct: the body is not a match")?;
-                let over =
-                    crate::ir::proof_steps::induct::over_inner(def, &self.script.defs, &general);
+                let over = crate::ir::proof_steps::induct::over_inner(
+                    def,
+                    &self.script.defs,
+                    &general,
+                    !carried.is_empty(),
+                );
                 if over
                     && (rec.guard.is_some()
                         || crate::ir::proof_steps::induct::drops(def, &self.script.defs))
@@ -1939,6 +1975,7 @@ impl Renderer<'_> {
                             args,
                             &v,
                             &general,
+                            !carried.is_empty(),
                             arm,
                             &case.binders,
                             &case.ihs,

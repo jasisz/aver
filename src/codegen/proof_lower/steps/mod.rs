@@ -62,7 +62,7 @@ mod structural;
 
 use crate::codegen::proof_lower::ProofLowerInputs;
 use crate::ir::hir::{ResolvedCallee, ResolvedExpr};
-use crate::ir::proof_steps::term::{Term, canon};
+use crate::ir::proof_steps::term::{self, Term, canon};
 use crate::ir::proof_steps::{Eqn, LawRef, Obligation, Proof, Script, WallRule};
 use crate::ir::{LawTheorem, ProofIR, ProofStrategy};
 
@@ -382,8 +382,10 @@ fn algebra(env: &mut Env, t: &LawTheorem, ob: &Obligation) -> Result<Proof, Stri
 }
 
 fn citations(env: &mut Env, laws: Vec<LawRef>, ob: &Obligation) -> Result<Proof, String> {
-    // A law that would rewrite its own result is left out, with its reason
-    // kept for the refusal.
+    // A law that would rewrite its own result is not a normal-form rule. An
+    // explicitly cited one may still decompose the whole side (or its direct
+    // argument) once; the kernel checks that ordinary law instance, and the
+    // law is removed before rewriting continues.
     let (looping, usable): (Vec<_>, Vec<_>) =
         laws.into_iter().partition(|l| rewrite::loops(l).is_some());
     let reasons: Vec<String> = looping.iter().filter_map(rewrite::loops).collect();
@@ -407,8 +409,64 @@ fn citations(env: &mut Env, laws: Vec<LawRef>, ob: &Obligation) -> Result<Proof,
             format!("{why} ({})", reasons.join("; "))
         }
     };
-    let left = env.rewrite(&ob.lhs, &eqs).map_err(with_reasons)?;
-    let right = env.rewrite(&ob.rhs, &eqs).map_err(with_reasons)?;
+    let mut left = env.rewrite(&ob.lhs, &eqs).map_err(with_reasons)?;
+    let mut right = env.rewrite(&ob.rhs, &eqs).map_err(with_reasons)?;
+    let mut writes = Vec::new();
+    collect_vector_writes(&ob.lhs, &mut writes);
+    collect_vector_writes(&ob.rhs, &mut writes);
+    if looping.iter().any(|l| l.key == "Vector.toList.at") {
+        for chain in [&mut left, &mut right] {
+            for (vector, index, value) in &writes {
+                let subst = vec![
+                    ("v".to_string(), vector.clone()),
+                    ("i".to_string(), index.clone()),
+                    ("x".to_string(), value.clone()),
+                ];
+                let Some((premises, conclusion)) = WallRule::VecToListAt.instantiate(&subst) else {
+                    continue;
+                };
+                let Some(path) = shallow_path(chain.cur(), &conclusion.lhs, &mut Vec::new()) else {
+                    continue;
+                };
+                let mut proofs = Vec::new();
+                for premise in premises {
+                    proofs.push(env.prove_by_evaluation(
+                        &premise.lhs,
+                        &premise.rhs,
+                        SPLIT_DEPTH,
+                    )?);
+                }
+                chain.push_at(
+                    &path,
+                    Proof::Rule {
+                        rule: WallRule::VecToListAt,
+                        subst,
+                        premises: proofs,
+                    },
+                    &conclusion.rhs,
+                );
+                let more = env.rewrite(chain.cur(), &eqs).map_err(&with_reasons)?;
+                let (to, proof) = more.finish();
+                chain.push(proof, to);
+                break;
+            }
+        }
+    }
+    for law in &looping {
+        let equation = Equation::Law(Box::new(law.clone()));
+        for chain in [&mut left, &mut right] {
+            let cur = chain.cur().clone();
+            if let Some((path, proof, to)) =
+                env.expand_shallow_once(&equation, &cur, &mut Vec::new())
+            {
+                env.use_law(law.clone());
+                chain.push_at(&path, proof, &to);
+                let more = env.rewrite(chain.cur(), &eqs).map_err(&with_reasons)?;
+                let (to, proof) = more.finish();
+                chain.push(proof, to);
+            }
+        }
+    }
     if left.cur() == right.cur() {
         Ok(chain::meet(left, right))
     } else {
@@ -419,6 +477,42 @@ fn citations(env: &mut Env, laws: Vec<LawRef>, ob: &Obligation) -> Result<Proof,
             crate::ir::proof_steps::show::term(right.cur(), names)
         ))))
     }
+}
+
+/// Values written by `Vector.set` anywhere in a term. They can instantiate
+/// the unobserved default in the in-range vector-view decomposition.
+fn collect_vector_writes(t: &Term, out: &mut Vec<(Term, Term, Term)>) {
+    if let crate::ir::hir::ResolvedExpr::Call(crate::ir::hir::ResolvedCallee::Builtin(name), args) =
+        &t.node
+        && name == "Vector.set"
+        && args.len() == 3
+    {
+        out.push((args[0].clone(), args[1].clone(), args[2].clone()));
+    }
+    for child in term::children(t) {
+        collect_vector_writes(child, out);
+    }
+}
+
+/// The first occurrence of `target` within two child edges. The updated view
+/// has already expanded before this search, so this selects the companion
+/// original view without descending into the prefix and suffix it contains.
+fn shallow_path(t: &Term, target: &Term, path: &mut Vec<usize>) -> Option<Vec<usize>> {
+    if canon(t) == canon(target) {
+        return Some(path.clone());
+    }
+    if path.len() >= 2 {
+        return None;
+    }
+    for (i, child) in term::children(t).into_iter().enumerate() {
+        path.push(i);
+        let found = shallow_path(child, target, path);
+        path.pop();
+        if found.is_some() {
+            return found;
+        }
+    }
+    None
 }
 
 /// Most open `when` lines of cited laws one attempt splits on, each tried

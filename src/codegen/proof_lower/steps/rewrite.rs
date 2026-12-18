@@ -762,6 +762,35 @@ impl Env<'_> {
         Ok(None)
     }
 
+    /// Apply `eq` once at the outer term or within two child edges,
+    /// even when the result contains the redex again. This is used only for
+    /// an explicitly cited decomposition law: the caller removes the law
+    /// immediately afterwards, so the expansion cannot repeat. The kernel
+    /// checks the resulting ordinary law step like every other rewrite.
+    pub(crate) fn expand_shallow_once(
+        &mut self,
+        eq: &Equation,
+        t: &Term,
+        path: &mut Vec<usize>,
+    ) -> Option<(Vec<usize>, Proof, Term)> {
+        if let Some((proof, to)) = self.try_equation(eq, t) {
+            self.note_law_used(&proof);
+            return Some((path.clone(), proof, to));
+        }
+        if path.len() >= 2 {
+            return None;
+        }
+        for (i, child) in term::children(t).into_iter().enumerate() {
+            path.push(i);
+            let found = self.expand_shallow_once(eq, child, path);
+            path.pop();
+            if found.is_some() {
+                return found;
+            }
+        }
+        None
+    }
+
     /// Rewrite `t` to normal form under the given laws and wall rules.
     pub(crate) fn rewrite(&mut self, t: &Term, eqs: &[Equation]) -> Result<Chain, String> {
         let mut chain = Chain::new(t);

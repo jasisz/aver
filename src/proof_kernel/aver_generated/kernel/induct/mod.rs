@@ -533,7 +533,7 @@ pub fn callsFields(
     }
 }
 
-/// Calls of f in match arms, each arm's pattern names added to what is bound.
+/// Calls of f in match arms, each arm marked by an empty name and its pattern names added to what is bound. The marker lets a guarded induction defer its hypothesis until the branch is known.
 #[inline(always)]
 pub fn callsArms(
     arms @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::term::Arm>,
@@ -550,7 +550,12 @@ pub fn callsArms(
                 &{
                     let __arg7 @ _ = aver_rt::AverList::concat(
                         &bound.clone(),
-                        &crate::proof_kernel::aver_generated::kernel::subst::patNames(&a.pattern),
+                        &aver_rt::AverList::prepend_owned(
+                            ::aver_rt::str_lit!(""),
+                            crate::proof_kernel::aver_generated::kernel::subst::patNames(
+                                &a.pattern,
+                            ),
+                        ),
                     );
                     crate::proof_kernel::aver_generated::kernel::induct::selfCalls(
                         &a.body,

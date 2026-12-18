@@ -1141,7 +1141,10 @@ fn a_recursion_through_a_helper_is_checked_as_if_the_helper_stood_in_the_arm() {
     let calls = super::induct::self_calls(&f.body, FnId(1), &ds).unwrap();
     assert_eq!(calls.len(), 1);
     assert_eq!(term::canon(&calls[0].0[0]), var("t"));
-    assert_eq!(calls[0].1, vec!["h".to_string(), "t".to_string()]);
+    assert_eq!(
+        calls[0].1,
+        vec![String::new(), "h".to_string(), "t".to_string()]
+    );
     assert_eq!(
         super::induct::recursion(&f, &ds),
         Ok(Some(super::induct::Recursion { at: 0, guard: None }))

@@ -106,11 +106,65 @@ fn nested_recursion_refuses_unchanged_rebuilt_and_eager_cycles() {
 }
 
 #[test]
+fn vector_view_folds_and_updated_accumulators_use_checked_steps() {
+    let out = tempfile::tempdir().unwrap();
+    let summary = run(&fixture("vector_view_fold.av"), out.path(), "aver");
+    assert_eq!(summary["passed"], false, "{summary}");
+    for name in [
+        "falseCount.trueInSameContextDoesNotRaiseCount",
+        "falseCount.setTrueDoesNotRaiseCount",
+        "inRange.falseIsOutside",
+        "falseCount.setTrueNeverRaisesCount",
+        "falseCount.afterSetTrueNeverRaisesCount",
+        "setEvery.doesNotRaiseCount",
+        "accumulated.staysNonnegative",
+    ] {
+        assert_eq!(summary["closed_by"][name], "steps", "{summary}");
+        let text =
+            fs::read_to_string(out.path().join(format!("proof_steps/{name}.steps"))).unwrap();
+        assert_eq!(aver::proof_kernel::verdict(&text), Ok(name.to_string()));
+    }
+    for name in [
+        "falseCount.setFalseDoesNotRaiseCount",
+        "accumulated.neverChanges",
+        "subtractPositive.unsoundGeneralization",
+    ] {
+        assert_eq!(summary["closed_by"][name], "open", "{summary}");
+        assert!(
+            !out.path()
+                .join(format!("proof_steps/{name}.steps"))
+                .exists()
+        );
+    }
+    let set = fs::read_to_string(
+        out.path()
+            .join("proof_steps/setEvery.doesNotRaiseCount.steps"),
+    )
+    .unwrap();
+    let set = aver::ir::proof_steps::shared::unshare(&set).unwrap();
+    assert!(
+        set.contains("(have ")
+            && set.contains("falseCount.afterSetTrueNeverRaisesCount")
+            && set.contains("(induct "),
+        "{set}"
+    );
+    let view = fs::read_to_string(
+        out.path()
+            .join("proof_steps/falseCount.setTrueDoesNotRaiseCount.steps"),
+    )
+    .unwrap();
+    assert!(
+        view.contains("vector.to_list.set") && view.contains("vector.to_list.at"),
+        "{view}"
+    );
+}
+
+#[test]
 fn structural_size_rules_refuse_a_nonstrict_part_and_a_circular_hypothesis() {
     let script = |lhs: &str, rhs: &str, proof: &str| {
         format!(
-            "(steps {} (obligation check ((x int) (xs (list int))) (none) {lhs} {rhs}) \
-        (defs) (consts) (sums) (recs) (sigs) (laws) (proof {proof}))",
+            "(steps {} (obligation check (plain) ((x int) (xs (list int))) (none) {lhs} {rhs}) \
+        (defs) (consts) (sums) (recs) (sigs) (shrinks) (laws) (proof {proof}))",
             aver::ir::proof_steps::FORMAT_VERSION
         )
     };
@@ -213,5 +267,25 @@ fn nested_recursion_lean_checks_the_same_steps_without_new_axioms() {
                 "{law}"
             );
         }
+    }
+}
+
+#[test]
+fn vector_view_folds_export_the_same_checked_steps_to_lean() {
+    if !lean_required::lake_available() {
+        return;
+    }
+    let out = tempfile::tempdir().unwrap();
+    let summary = run(&fixture("vector_view_fold.av"), out.path(), "lean");
+    assert_eq!(summary["build_errors"], 0, "{summary}");
+    assert_eq!(summary["sorries"], 2, "{summary}");
+    assert_eq!(summary["declined"], 1, "{summary}");
+    for name in [
+        "falseCount.setTrueDoesNotRaiseCount",
+        "falseCount.afterSetTrueNeverRaisesCount",
+        "setEvery.doesNotRaiseCount",
+        "accumulated.staysNonnegative",
+    ] {
+        assert_eq!(summary["closed_by"][name], "steps", "{summary}");
     }
 }

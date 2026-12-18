@@ -1861,19 +1861,21 @@ verify partAt
     partAt(Kernel.Induct.Call(args = [Term.TVar("t")], inner = ["t"]), [], 0, Varied(v = "x", general = []), "p") => Result.Err("step p: a recursive call reads a name an inner match binds")
     partAt(Kernel.Induct.Call(args = [], inner = []), [], 0, Varied(v = "x", general = []), "p") => Result.Err("step p: a recursive call has too few arguments")
 
-fn overInner(c: Kernel.Induct.Call, vr: Varied) -> Bool
-    ? "Whether the call passes, at a varied place, a name an inner match binds: its hypothesis cannot be stated where the case starts, so it is a law over the varied givens, cited where the name is in scope."
-    anyIn(Kernel.Subst.freeVarsAll(readArgs(c.args, 0 - 1, vr.general, 0)), c.inner)
+fn overInner(c: Kernel.Induct.Call, vr: Varied, carried: List<Hyp>) -> Bool
+    ? "Whether the call must defer its hypothesis until an inner branch: a varied argument reads a name bound there, or a carried guard must be re-established using that branch's condition."
+    Bool.or(Bool.and(List.len(carried) > 0, List.contains(c.inner, "")), anyIn(Kernel.Subst.freeVarsAll(readArgs(c.args, 0 - 1, vr.general, 0)), c.inner))
 
 verify overInner
-    overInner(Kernel.Induct.Call(args = [Term.TVar("t"), Term.TVar("y")], inner = ["y"]), Varied(v = "x", general = [Place(at = 1, name = "ys")])) => true
-    overInner(Kernel.Induct.Call(args = [Term.TVar("t"), Term.TVar("y")], inner = ["y"]), Varied(v = "x", general = [])) => false
-    overInner(Kernel.Induct.Call(args = [Term.TVar("t"), Term.TVar("y")], inner = []), Varied(v = "x", general = [Place(at = 1, name = "ys")])) => false
+    overInner(Kernel.Induct.Call(args = [Term.TVar("t"), Term.TVar("y")], inner = ["y"]), Varied(v = "x", general = [Place(at = 1, name = "ys")]), []) => true
+    overInner(Kernel.Induct.Call(args = [Term.TVar("t"), Term.TVar("y")], inner = ["y"]), Varied(v = "x", general = []), []) => false
+    overInner(Kernel.Induct.Call(args = [Term.TVar("t"), Term.TVar("y")], inner = [""]), Varied(v = "x", general = [Place(at = 1, name = "ys")]), [Hyp(name = "h", eqn = Eqn(lhs = Term.TBool(true), rhs = Term.TBool(true)))]) => true
+    overInner(Kernel.Induct.Call(args = [Term.TVar("t"), Term.TVar("y")], inner = [""]), Varied(v = "x", general = [Place(at = 1, name = "ys")]), []) => false
+    overInner(Kernel.Induct.Call(args = [Term.TVar("t"), Term.TVar("y")], inner = []), Varied(v = "x", general = [Place(at = 1, name = "ys")]), []) => false
 
 fn ihLaws(calls: List<Kernel.Induct.Call>, ihs: List<String>, rename: List<Binding>, j: Int, claim: Eqn, vr: Varied, carried: List<Hyp>, scope: Env, path: String) -> Result<List<Law>, String>
     ? "One law per recursive call that passes at a varied place a name an inner match binds, unless it is named _: the claim at the part the call recurses on, for every value of the varied givens at which the carried hypotheses hold. The induction proves the claim at each part for all of them, so the case may cite it at any."
     match (calls, ihs)
-        ([c, ..moreCalls], [h, ..moreNames]) -> match Bool.and(h != "_", overInner(c, vr))
+        ([c, ..moreCalls], [h, ..moreNames]) -> match Bool.and(h != "_", overInner(c, vr, carried))
             true -> Result.Ok(List.prepend(ihLaw(c, h, rename, j, claim, vr, carried, scope, path)?, ihLaws(moreCalls, moreNames, rename, j, claim, vr, carried, scope, path)?))
             false -> ihLaws(moreCalls, moreNames, rename, j, claim, vr, carried, scope, path)
         _ -> Result.Ok([])
@@ -1915,7 +1917,7 @@ verify withLaws
 
 fn ihTaken(c: Kernel.Induct.Call, h: String, ps: List<Proof>, rename: List<Binding>, j: Int, claim: Eqn, vr: Varied, carried: List<Hyp>, scope: Env, path: String) -> Result<List<Hyp>, String>
     ? "The hypothesis of one call, unless it is named _ or passes at a varied place a name an inner match binds, which gives the law ihLaws states and takes no proofs here."
-    match (h == "_", overInner(c, vr), List.len(ps) == List.len(carried))
+    match (h == "_", overInner(c, vr, carried), List.len(ps) == List.len(carried))
         (true, _, _) -> Result.Ok([])
         (_, true, _) -> match ps
             [] -> Result.Ok([])

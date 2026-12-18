@@ -7855,23 +7855,26 @@ pub fn partAt(
     }
 }
 
-/// Whether the call passes, at a varied place, a name an inner match binds: its hypothesis cannot be stated where the case starts, so it is a law over the varied givens, cited where the name is in scope.
+/// Whether the call must defer its hypothesis until an inner branch: a varied argument reads a name bound there, or a carried guard must be re-established using that branch's condition.
 #[inline(always)]
 pub fn overInner(
     c @ _: &crate::proof_kernel::aver_generated::kernel::induct::Call,
     vr @ _: &crate::proof_kernel::aver_generated::kernel::induct::Varied,
+    carried @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Hyp>,
 ) -> bool {
     crate::proof_kernel::cancel_checkpoint();
-    let __arg3 @ _ = {
-        let __arg2 @ _ = crate::proof_kernel::aver_generated::kernel::check::readArgs(
-            &c.args,
-            aver_rt::AverInt::from_i64(-1),
-            &vr.general,
-            aver_rt::AverInt::from_i64(0),
-        );
-        crate::proof_kernel::aver_generated::kernel::subst::freeVarsAll(&__arg2)
-    };
-    crate::proof_kernel::aver_generated::kernel::check::anyIn(&__arg3, &c.inner)
+    (((((carried).len() as i64) > 0i64) && c.inner.contains(&::aver_rt::str_lit!(""))) || {
+        let __arg4 @ _ = {
+            let __arg3 @ _ = crate::proof_kernel::aver_generated::kernel::check::readArgs(
+                &c.args,
+                aver_rt::AverInt::from_i64(-1),
+                &vr.general,
+                aver_rt::AverInt::from_i64(0),
+            );
+            crate::proof_kernel::aver_generated::kernel::subst::freeVarsAll(&__arg3)
+        };
+        crate::proof_kernel::aver_generated::kernel::check::anyIn(&__arg4, &c.inner)
+    })
 }
 
 /// One law per recursive call that passes at a varied place a name an inner match binds, unless it is named _: the claim at the part the call recurses on, for every value of the varied givens at which the carried hypotheses hold. The induction proves the claim at each part for all of them, so the case may cite it at any.
@@ -7899,7 +7902,9 @@ pub fn ihLaws(
                     unreachable!("Aver Rust codegen: tuple element list mismatch")
                 };
                 if ((&*h != "_")
-                    && crate::proof_kernel::aver_generated::kernel::check::overInner(&c, vr))
+                    && crate::proof_kernel::aver_generated::kernel::check::overInner(
+                        &c, vr, carried,
+                    ))
                 {
                     return Ok(aver_rt::AverList::prepend_owned(
                         crate::proof_kernel::aver_generated::kernel::check::ihLaw(
@@ -8054,7 +8059,7 @@ pub fn ihTaken(
     {
         let __subject = (
             (&*h == "_"),
-            crate::proof_kernel::aver_generated::kernel::check::overInner(c, vr),
+            crate::proof_kernel::aver_generated::kernel::check::overInner(c, vr, &carried),
             (((ps).len() as i64) == ((carried).len() as i64)),
         );
         match __subject {

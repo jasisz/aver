@@ -103,6 +103,73 @@ fn fresh(base: &str, taken: &[String]) -> String {
 }
 
 impl Env<'_> {
+    /// Facts from explicitly cited conditional laws whose premise is an
+    /// induction hypothesis in the current case. A recursive call may pass
+    /// an updated value for a generalised accumulator; the hypothesis is at
+    /// exactly that branch-local value, so it can instantiate a helper law
+    /// that connects the updated value back to the value at case entry.
+    ///
+    /// Each result is still an ordinary `Law` step under the matching
+    /// hypothesis. The caller cuts it into the case with `Have`, so the
+    /// kernel checks both the instantiation and its premise independently.
+    fn cited_from_induction_hypotheses(&mut self) -> Vec<(String, Term, Proof)> {
+        let laws = self.cited_all.clone();
+        let hypotheses = self.hyps.clone();
+        let mut cuts = Vec::new();
+        for law in laws {
+            // An inner-branch induction hypothesis is already available as
+            // a local law and must be instantiated only where that branch's
+            // updated values are in scope. Cutting its original-accumulator
+            // instance here both adds nothing and can hide the useful one.
+            if self.local_laws.contains(&law.key) {
+                continue;
+            }
+            let Some(premise) = &law.premise else {
+                continue;
+            };
+            if term::bool_value(&law.rhs) != Some(true) {
+                continue;
+            }
+            for (hyp, equation) in &hypotheses {
+                if term::bool_value(&equation.rhs) != Some(true) {
+                    continue;
+                }
+                let mut found = Vec::new();
+                if !super::rewrite::matches(
+                    &canon(premise),
+                    &canon(&equation.lhs),
+                    &law.givens,
+                    &mut found,
+                ) {
+                    continue;
+                }
+                let Some(subst) = super::rewrite::ordered(&law.givens, found) else {
+                    continue;
+                };
+                let Ok(fact) = term::subst(&law.lhs, &subst).map(|t| canon(&t)) else {
+                    continue;
+                };
+                if self.hyps.iter().any(|(_, e)| {
+                    term::canon_eq(&e.lhs, &fact) && term::bool_value(&e.rhs) == Some(true)
+                }) || cuts
+                    .iter()
+                    .any(|(_, known, _)| term::canon_eq(known, &fact))
+                {
+                    continue;
+                }
+                let name = self.fresh_hyp();
+                let proof = Proof::Law {
+                    law: law.key.clone(),
+                    subst,
+                    premise: Some(Box::new(Proof::Hyp(hyp.clone()))),
+                };
+                self.use_law(law.clone());
+                cuts.push((name, fact, proof));
+            }
+        }
+        cuts
+    }
+
     /// Prove `ob` by induction: along `f`, the function the law is about,
     /// or, on a given of list type that `f` does not recurse on, on the
     /// list itself. `named` is the given the law's `induction` line names:
@@ -928,7 +995,7 @@ impl Env<'_> {
             self.local_laws.len(),
         );
         let varied_before = self.varied_lists.len();
-        if induct::over_inner(&def, &ds, &general) {
+        if induct::over_inner(&def, &ds, &general, !carried.is_empty()) {
             self.varied_lists.extend(
                 general
                     .iter()
@@ -961,7 +1028,18 @@ impl Env<'_> {
                     })
                     .collect();
                 let case = induct::case(
-                    &def, &ds, &rec, &args, &v, &general, arm, &binders, &names, &ob.lhs, &ob.rhs,
+                    &def,
+                    &ds,
+                    &rec,
+                    &args,
+                    &v,
+                    &general,
+                    !carried.is_empty(),
+                    arm,
+                    &binders,
+                    &names,
+                    &ob.lhs,
+                    &ob.rhs,
                 )
                 .map_err(in_case)?;
                 let here = [(v.clone(), case.value.clone())];
@@ -1026,6 +1104,11 @@ impl Env<'_> {
                     }
                 }
                 self.hyps.extend(taken_ihs);
+                let cited_cuts = self.cited_from_induction_hypotheses();
+                for (name, fact, _) in &cited_cuts {
+                    self.hyps
+                        .push((name.clone(), Eqn::new(fact.clone(), term::boolean(true))));
+                }
                 let scope = self.hyps.clone();
                 // Where the case stops at a call of `f` on the part a
                 // recursive call recurses on, with other values of the
@@ -1133,6 +1216,15 @@ impl Env<'_> {
                         break evaluated(self, &stated, stop)?;
                     }
                 };
+                let proof = cited_cuts
+                    .into_iter()
+                    .rev()
+                    .fold(proof, |body, (name, fact, from)| Proof::Have {
+                        name,
+                        fact,
+                        proof: Box::new(from),
+                        body: Box::new(body),
+                    });
                 cases.push(InductCase {
                     binders,
                     ihs,
