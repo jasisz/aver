@@ -1,4 +1,4 @@
--- AverCert statement schema core (audited, fixed), statement schema 10.
+-- AverCert statement schema core (audited, fixed), statement schema 11.
 --
 -- The single final certificate theorem is
 --   `AverCert.Final.cert : AverCert.Schema.Holds manifest`.
@@ -10,8 +10,8 @@
 -- Schema 9 states every obligation over the one plan grammar (`Grammar`):
 -- the model is the plan's fuel-indexed meaning, and the face is the plan's
 -- signature read through the byte-pinned layout (`Grammar.HasTy`,
--- `Grammar.SRepr`). There are no per-family domains, codomains or
--- representation fields left for a producer to choose. Schema 10 identifies
+-- `Grammar.SRepr`). Schema 11 adds one checker-derived representation domain
+-- for exact Map.get bodies; it is not producer-chosen. Schema 10 identifies
 -- every certified function by its function index alone: a function need not
 -- be exported to be certified, and a name is only a report label.
 import SchemaBase
@@ -47,6 +47,27 @@ structure SumDecl where
   ctors : List (Nat × List Ty)
 deriving Repr, DecidableEq
 
+/-- Complete dependency closure of the restricted `Map<Int,V>.get` body
+    proof. These are byte locations and physical type identities, not trusted
+    semantics. Acceptance confirms every field against the decoded module. -/
+structure MapBodyDecl where
+  mapTy : Nat
+  diffTy : Nat
+  keysTy : Nat
+  valuesTy : Nat
+  hashesTy : Nat
+  keyBox : Nat
+  optionTy : Nat
+  carrier : Nat
+  magnitude : Nat
+  get : Nat
+  reroot : Nat
+  keyHash : Nat
+  intHash : Nat
+  keyEq : Nat
+  intEq : Nat
+deriving Repr, DecidableEq
+
 structure TypeTable where
   /-- The Int carrier struct; `none` exactly in a module without one. -/
   carrier : Option Nat
@@ -67,6 +88,10 @@ structure TypeTable where
   lists : List (Ty × Nat)
   /-- Readable maps: key type, value type, map heap type, lookup helper. -/
   maps : List (Ty × Ty × Nat × Nat) := []
+  /-- Value type and body-proof descriptor for each admitted `Map<Int,V>`.
+      A direct lookup plan may use this path only with the explicit current,
+      Small-Int physical input domain in `Obligation.holdsMapSmall`. -/
+  mapBodies : List (Ty × MapBodyDecl) := []
   /-- Opaque pass-through types by type id: their heap type. -/
   opaques : List (Nat × Nat)
   /-- The passive data segment holding each string literal's bytes. -/
@@ -218,6 +243,10 @@ structure Obligation where
   layout  : MCtx
   code    : CodeTbl
   host    : HostFns → HostTbl
+  /-- Checker-derived representation domain. It is `True` without an exact
+      Map.get body descriptor; otherwise it is the explicit current/null-diff,
+      Small-Int physical-table domain in `MapGetSound.BodyDomain`. -/
+  domain  : (S : CarrierSpec carrier) → Prop := fun _ => True
   self    : Nat
   sig     : Sig
   model   : Nat → List SVal → Option SVal
@@ -228,7 +257,7 @@ structure Obligation where
     returns a represented, well-typed result of the plan's model at that fuel.
     Partial correctness: vacuous on a trap or on fuel exhaustion. -/
 def Obligation.holds (o : Obligation) : Prop :=
-  ∀ (S : CarrierSpec o.carrier) (h : HostFns), HostContracts S h →
+  ∀ (S : CarrierSpec o.carrier) (h : HostFns), HostContracts S h → o.domain S →
     ∀ (fuel : Nat) (svs : List SVal) (ws : List WVal) (r : WVal),
       HasTyL o.layout svs o.sig.params → SReprL S o.layout svs ws →
       wFuncN o.code (o.host h) fuel o.self ws = some r →
@@ -241,7 +270,7 @@ def Obligation.holds (o : Obligation) : Prop :=
 def Obligation.holdsTotal (o : Obligation) : Prop :=
   o.holds ∧
   ∀ (S : CarrierSpec o.carrier) (h : HostFns), HostContracts S h →
-    HostTotal S h o.totalityRole →
+    o.domain S → HostTotal S h o.totalityRole →
     ∀ (svs : List SVal) (ws : List WVal),
       HasTyL o.layout svs o.sig.params → SReprL S o.layout svs ws →
       ∃ n tl, svs = .i n :: tl ∧ ∃ r sv,

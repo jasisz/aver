@@ -95,40 +95,41 @@ theorem lookup_none {β : Type} :
       simp only [List.lookup, hb]
       exact lookup_none h.2
 
-theorem hostAssoc_keys (M : MCtx) (h : HostFns) :
-    (hostAssoc M h).map (·.1) = roleIndices M := by
+theorem hostAssoc_keys (M : MCtx) (tt : TypeTable) (h : HostFns) :
+    (hostAssoc M tt h).map (·.1) = roleIndices M := by
   simp [hostAssoc, roleIndices, helperAssoc, bytesAssoc, mapAssoc, Function.comp_def]
 
 /-- Under distinct role indices, the host table resolves every role to its own
     function; under disjointness, every planned index to nothing. -/
-theorem host_facts {M : MCtx} {fns : List FnEntry} (h : HostFns)
+theorem host_facts {M : MCtx} {fns : List FnEntry} (tt : TypeTable) (h : HostFns)
     (hd : (roleIndices M ++ fns.map (·.funcIdx)).Nodup) :
-    hostOf M h M.box = some (1, boxRef M.carrier) ∧
-    hostOf M h M.add = some (2, h.add) ∧
-    hostOf M h M.sub = some (2, h.sub) ∧
-    hostOf M h M.mul = some (2, h.mul) ∧
-    hostOf M h M.neg = some (1, fun _ => none) ∧
-    hostOf M h M.cmp = some (2, h.cmp) ∧
-    hostOf M h M.eq = some (2, h.eq) ∧
-    hostOf M h M.concat = some (1, h.stringConcat M.str) ∧
-    hostOf M h M.streq = some (2, h.stringEq) ∧
-    hostOf M h M.toIndex = some (1, h.toIndex) ∧
-    hostOf M h M.divmod = some (3, h.divmod) ∧
-    hostOf M h M.bitwise = some (3, h.bitwise) ∧
-    hostOf M h M.toI64Sat = some (1, _root_.AverCert.ListHelpers.satSem M.carrier) ∧
-    hostOf M h M.fromInt =
+    hostOf M tt h M.box = some (1, boxRef M.carrier) ∧
+    hostOf M tt h M.add = some (2, h.add) ∧
+    hostOf M tt h M.sub = some (2, h.sub) ∧
+    hostOf M tt h M.mul = some (2, h.mul) ∧
+    hostOf M tt h M.neg = some (1, fun _ => none) ∧
+    hostOf M tt h M.cmp = some (2, h.cmp) ∧
+    hostOf M tt h M.eq = some (2, h.eq) ∧
+    hostOf M tt h M.concat = some (1, h.stringConcat M.str) ∧
+    hostOf M tt h M.streq = some (2, h.stringEq) ∧
+    hostOf M tt h M.toIndex = some (1, h.toIndex) ∧
+    hostOf M tt h M.divmod = some (3, h.divmod) ∧
+    hostOf M tt h M.bitwise = some (3, h.bitwise) ∧
+    hostOf M tt h M.toI64Sat = some (1, _root_.AverCert.ListHelpers.satSem M.carrier) ∧
+    hostOf M tt h M.fromInt =
       some (1, _root_.AverCert.StringHelpers.fromIntSem M.carrier M.mag M.str) ∧
-    hostOf M h M.toI64Chk = some (1, _root_.AverCert.BytesHelpers.chkSem M.carrier) ∧
-    (∀ x ∈ M.listHelpers, hostOf M h x.2.2 =
+    hostOf M tt h M.toI64Chk = some (1, _root_.AverCert.BytesHelpers.chkSem M.carrier) ∧
+    (∀ x ∈ M.listHelpers, hostOf M tt h x.2.2 =
       some (x.2.1.arity, _root_.AverCert.ListHelpers.helperSem M h.eq h.stringEq x.2.1 x.1)) ∧
-    (∀ x ∈ M.bytesHelpers, hostOf M h x.2 =
+    (∀ x ∈ M.bytesHelpers, hostOf M tt h x.2 =
       some (x.1.arity, _root_.AverCert.BytesHelpers.bytesSem M x.1)) ∧
-    (∀ x ∈ M.mapHelpers, hostOf M h x.2.2 = some (2, h.mapGet x.2.2)) ∧
-    ∀ e ∈ fns, hostOf M h e.funcIdx = none := by
-  have hkeys : ((hostAssoc M h).map (·.1)).Nodup := by
+    (∀ x ∈ M.mapHelpers, hostOf M tt h x.2.2 =
+      some (2, mapSem M tt h x.1 x.2.1 x.2.2)) ∧
+    ∀ e ∈ fns, hostOf M tt h e.funcIdx = none := by
+  have hkeys : ((hostAssoc M tt h).map (·.1)).Nodup := by
     rw [hostAssoc_keys]
     exact (List.nodup_append.mp hd).1
-  have L : ∀ {k v}, (k, v) ∈ hostAssoc M h → hostOf M h k = some v :=
+  have L : ∀ {k v}, (k, v) ∈ hostAssoc M tt h → hostOf M tt h k = some v :=
     fun hm => lookup_of_nodup hkeys hm
   refine ⟨L (by simp [hostAssoc]), L (by simp [hostAssoc]), L (by simp [hostAssoc]),
     L (by simp [hostAssoc]), L (by simp [hostAssoc]), L (by simp [hostAssoc]),
@@ -187,7 +188,7 @@ set_option maxHeartbeats 1200000 in
 theorem planFacts_of_accepted (artifact : ArtifactData) (h : plansAccepted artifact = true) :
     PlanFacts artifact.manifest.subject artifact.manifest.types artifact.manifest.fnPlans := by
   simp only [plansAccepted, consPinned, Bool.and_eq_true, List.all_eq_true] at h
-  obtain ⟨⟨⟨⟨⟨⟨⟨⟨hd, he⟩, _⟩, _⟩, _⟩, _⟩, hc⟩, _⟩, _⟩ := h
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨hd, he⟩, _⟩, _⟩, _⟩, _⟩, hc⟩, _⟩, _⟩, _⟩ := h
   refine ⟨of_decide_eq_true hd, fun e hm => ?_, fun t f hf => ?_⟩
   · have := he e hm
     simp only [entryAccepted, Bool.and_eq_true] at this

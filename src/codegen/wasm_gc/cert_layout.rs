@@ -5,7 +5,9 @@
 
 use std::collections::HashMap;
 
-use crate::codegen::cert::{PlanBytesRole, PlanLayout, PlanListRole, RecordLayout, SumLayout};
+use crate::codegen::cert::{
+    PlanBytesRole, PlanLayout, PlanListRole, PlanMapBody, RecordLayout, SumLayout,
+};
 use crate::ir::{BuiltinId, CtorId, FnId, SymbolTable};
 
 use super::types::TypeRegistry;
@@ -109,6 +111,35 @@ impl PlanLayout for CertLayout<'_> {
 
     fn map_get(&self, canonical: &str) -> Option<u32> {
         self.fn_map.map_helpers_lookup(canonical).map(|ops| ops.get)
+    }
+
+    fn map_body(&self, canonical: &str) -> Option<PlanMapBody> {
+        let (key, value) = super::types::parse_map_kv(canonical)?;
+        if super::types::normalize_compound(key) != "Int" {
+            return None;
+        }
+        let slots = self.registry.map_slots(canonical)?;
+        let ops = self.fn_map.map_helpers_lookup(canonical)?;
+        let key_ops = self.fn_map.map_key_helpers.get("Int")?;
+        Some(PlanMapBody {
+            map_ty: slots.map,
+            diff_ty: slots.diff,
+            keys_ty: slots.keys_array,
+            values_ty: slots.values_array,
+            hashes_ty: slots.hashes_array,
+            key_box: self.registry.primitive_key_box_idx("Int")?,
+            option_ty: self
+                .registry
+                .option_type_idx(&format!("Option<{}>", value.trim()))?,
+            carrier: self.registry.aint_struct_idx?,
+            magnitude: self.registry.aint_mag_array_idx?,
+            get: ops.get,
+            reroot: ops.reroot,
+            key_hash: key_ops.hash,
+            int_hash: self.registry.aint_hash_fn_idx?,
+            key_eq: key_ops.eq,
+            int_eq: self.registry.aint_eq_fn_idx?,
+        })
     }
 
     fn special(&self, name: &str) -> bool {

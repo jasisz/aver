@@ -57,6 +57,7 @@ structure ContractUse where
   divmod : Bool := false
   bitwise : Bool := false
   mapGet : Bool := false
+  mapGetBody : Bool := false
   addTotal : Bool := false
   subTotal : Bool := false
   mulTotal : Bool := false
@@ -83,7 +84,10 @@ def contractUse (artifact : ArtifactData) : ContractUse :=
     eq := calls.contains M.eq
     divmod := calls.contains M.divmod
     bitwise := calls.contains M.bitwise
-    mapGet := M.mapHelpers.any fun x => calls.contains x.2.2
+    mapGet := M.mapHelpers.any fun x =>
+      calls.contains x.2.2 && (mapBodyFor m.types x.1 x.2.1 x.2.2).isNone
+    mapGetBody := M.mapHelpers.any fun x =>
+      calls.contains x.2.2 && (mapBodyFor m.types x.1 x.2.1 x.2.2).isSome
     addTotal := total
     subTotal := total
     mulTotal := totalMul }
@@ -112,6 +116,8 @@ def bitwiseContract : String :=
   "__aint_bitwise (canonical carrier pair, op 0, 1 or 2 -> canonical infinite two's-complement and (0), or (1) or xor (2))"
 def mapGetContract : String :=
   "Map.get (represented persistent map and represented key -> represented Some of the first equal-key value, or None when absent)"
+def mapGetBodyDomain : String :=
+  "Map.get body domain (current Map<Int,V>, diff = null, power-of-two capacity below 2^31, represented open-addressing table, stored and query Ints are Small i64)"
 def addTotalContract : String :=
   "Int.add (carrier add = exact integer addition on represented values; result canonical); total on represented values"
 def subTotalContract : String :=
@@ -132,6 +138,7 @@ def ContractUse.contracts (use : ContractUse) : List String :=
   (if use.divmod then [divmodContract] else []) ++
   (if use.bitwise then [bitwiseContract] else []) ++
   (if use.mapGet then [mapGetContract] else []) ++
+  (if use.mapGetBody then [mapGetBodyDomain] else []) ++
   (if use.addTotal then [addTotalContract] else []) ++
   (if use.subTotal then [subTotalContract] else []) ++
   (if use.mulTotal then [mulTotalContract] else [])

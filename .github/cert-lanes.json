@@ -75,7 +75,14 @@
     "suite": "cert_certify_spec",
     "lane": "rest",
     "mode": "nextest",
-    "filter": "not (test(/^cert_hostile_model_/) or test(/^cert_adt_witness_/) or test(/^cert_projects_/))",
+    "filter": "not (test(/^cert_hostile_model_/) or test(/^cert_adt_witness_/) or test(/^cert_projects_/) or test(/^certify_map_get_body_/))",
+    "partition": "1/1"
+  },
+  {
+    "suite": "cert_certify_spec",
+    "lane": "map-get-body",
+    "mode": "nextest",
+    "filter": "test(=certify_map_get_body_is_byte_exact_domain_explicit_and_hostile_edits_fail)",
     "partition": "1/1"
   },
   {

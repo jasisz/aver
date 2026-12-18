@@ -821,9 +821,11 @@ def helperCalls (M : MCtx) : List Nat :=
 
 /-- `ClaimAxes.contractUse` from the plans' role bits and the List helpers'
     own calls. -/
-def useOfBits (M : MCtx) (rs : List Nat) (total totalMul : Bool) :
+def useOfBits (M : MCtx) (tt : TypeTable) (fns : List FnEntry)
+    (rs : List Nat) (total totalMul : Bool) :
     AverCert.ClaimAxes.ContractUse :=
   let hc := helperCalls M
+  let calls := AverCert.ClaimAxes.usedCalls M fns
   { box := rs.any (bitAt · 0) || hc.contains M.box,
     add := rs.any (bitAt · 1) || hc.contains M.add,
     sub := rs.any (bitAt · 2) || hc.contains M.sub,
@@ -835,7 +837,10 @@ def useOfBits (M : MCtx) (rs : List Nat) (total totalMul : Bool) :
     eq := rs.any (bitAt · 8) || hc.contains M.eq,
     divmod := rs.any (bitAt · 9) || hc.contains M.divmod,
     bitwise := rs.any (bitAt · 10) || hc.contains M.bitwise,
-    mapGet := rs.any (bitAt · 11) || M.mapHelpers.any fun x => hc.contains x.2.2,
+    mapGet := M.mapHelpers.any fun x =>
+      calls.contains x.2.2 && (mapBodyFor tt x.1 x.2.1 x.2.2).isNone,
+    mapGetBody := M.mapHelpers.any fun x =>
+      calls.contains x.2.2 && (mapBodyFor tt x.1 x.2.1 x.2.2).isSome,
     addTotal := total, subTotal := total, mulTotal := totalMul }
 
 /-- `ClaimAxes.checked` with the plans' helper calls read from the role bits. -/
@@ -846,7 +851,7 @@ def checkedBits (artifact : ArtifactData) (rs : List Nat) : Bool :=
   let totalMul := m.obligations.any fun o =>
     o.policy == .simulatesModelTotally && o.totalityRole == .mul
   rs.length == m.fnPlans.length &&
-    (useOfBits M rs total totalMul).contracts == m.subject.contracts
+    (useOfBits M m.types m.fnPlans rs total totalMul).contracts == m.subject.contracts
 
 theorem contains_flatten (a : Nat) : ∀ xs : List (List Nat),
     xs.flatten.contains a = xs.any (·.contains a)
@@ -899,7 +904,7 @@ theorem any_map_bit {M : MCtx} {fns : List FnEntry} :
     any_swap fns M.mapHelpers
       (fun e x => (AverCert.ClaimAxes.wCallsL (fnCode M e.plan).body).contains x.2.2)
 
-set_option maxHeartbeats 800000 in
+set_option maxHeartbeats 2400000 in
 /-- The per-plan role bits give the claim axes. -/
 theorem checked_of_bits {artifact : ArtifactData} {rs : List Nat}
     (hbits : artifact.manifest.fnPlans.map (roleBits (mctxOf artifact.manifest.subject

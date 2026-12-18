@@ -103,6 +103,12 @@ inductive HI where
       and on a word outside the `i64` range. -/
   | i64DivU
   | i64RemU
+  /-- Exact word operations for the Map lookup mask and Small-Int hash.
+      Unlike `BI.i32And`, `i32Mask` is bitwise, not Boolean. -/
+  | i32Mask
+  | i64Xor
+  | i64ShrU
+  | i64Mul
   /-- Code the wall pins by its bytes but does not run: running it is stuck
       (`none`), so a helper reaching it makes no claim on that input. -/
   | dead (body : List HI)
@@ -333,6 +339,38 @@ def hRun (host : HostTbl) : Nat → List HI → List WVal → List WVal → Opti
             hRun host k rest l (.i64v (ofU64 (toU64 x % toU64 y)) :: st')
           else none
       | _ => none
+  | k + 1, .i32Mask :: rest, l, st =>
+      match st with
+      | .i32v y :: .i32v x :: st' =>
+          if inI32 x && inI32 y then
+            hRun host k rest l
+              (.i32v ((BitVec.ofInt 32 x) &&& (BitVec.ofInt 32 y)).toInt :: st')
+          else none
+      | _ => none
+  | k + 1, .i64Xor :: rest, l, st =>
+      match st with
+      | .i64v y :: .i64v x :: st' =>
+          if inI64 x && inI64 y then
+            hRun host k rest l
+              (.i64v ((BitVec.ofInt 64 x) ^^^ (BitVec.ofInt 64 y)).toInt :: st')
+          else none
+      | _ => none
+  | k + 1, .i64ShrU :: rest, l, st =>
+      match st with
+      | .i64v y :: .i64v x :: st' =>
+          if inI64 x && inI64 y then
+            hRun host k rest l
+              (.i64v ((BitVec.ofInt 64 x) >>> ((BitVec.ofInt 64 y).toNat % 64)).toInt :: st')
+          else none
+      | _ => none
+  | k + 1, .i64Mul :: rest, l, st =>
+      match st with
+      | .i64v y :: .i64v x :: st' =>
+          if inI64 x && inI64 y then
+            hRun host k rest l
+              (.i64v ((BitVec.ofInt 64 x) * (BitVec.ofInt 64 y)).toInt :: st')
+          else none
+      | _ => none
   | _ + 1, .dead _ :: _, _, _ => none
   | _ + 1, .rawOp _ :: _, _, _ => none
 
@@ -419,6 +457,10 @@ mutual
     | .i64Sub => some [0x7d]
     | .i64DivU => some [0x80]
     | .i64RemU => some [0x82]
+    | .i32Mask => some [0x71]
+    | .i64Xor => some [0x85]
+    | .i64ShrU => some [0x88]
+    | .i64Mul => some [0x7e]
     | .dead body => encHL M body
     | .rawOp bytes => some bytes
   def encHL (M : MCtx) : List HI → Option (List Nat)

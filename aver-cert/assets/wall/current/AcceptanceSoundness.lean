@@ -1,5 +1,5 @@
 /-
-ACCEPTANCE-SOUNDNESS ASSEMBLY (statement schema 10).
+ACCEPTANCE-SOUNDNESS ASSEMBLY (statement schema 11).
 
 `fn_claim_discharges`: every obligation the wall derives from the plans holds
 at its policy. One application of `GrammarSound.fn_certified_group` over ALL
@@ -150,10 +150,11 @@ theorem helperSem_spec {C : Nat} (S : CarrierSpec C) (M : MCtx) (h : HostFns)
 /-- The runtime helpers the grammar's nodes call, from the named contracts and
     the wall's own runs of the pinned List templates. -/
 theorem xhost_of (hf : PlanFacts s tt fns) (S : CarrierSpec (mctxOf s tt fns).carrier)
-    (h : HostFns) (hc : HostContracts S h) :
-    XHost S (mctxOf s tt fns) (hostOf (mctxOf s tt fns) h) := by
+    (h : HostFns) (hc : HostContracts S h)
+    (domain : _root_.AverCert.MapHelpers.BodyDomain S (mctxOf s tt fns) tt) :
+    XHost S (mctxOf s tt fns) (hostOf (mctxOf s tt fns) tt h) := by
   obtain ⟨_, _, _, _, _, _, _, hConcat, hStreq, hToIndex, hDivmod, hBitwise, hSat, hFromInt, hChk,
-    hHelp, hBytes, hMaps, _⟩ := host_facts (M := mctxOf s tt fns) h hf.distinct
+    hHelp, hBytes, hMaps, _⟩ := host_facts (M := mctxOf s tt fns) tt h hf.distinct
   refine ⟨⟨_, hConcat, fun parts c hr => hc.stringConcat _ parts c hr⟩,
      ⟨_, hStreq, fun a b r hr => hc.stringEq a b r hr⟩,
      ⟨_, hToIndex, hc.toIndex⟩,
@@ -194,19 +195,32 @@ theorem xhost_of (hf : PlanFacts s tt fns) (S : CarrierSpec (mctxOf s tt fns).ca
     unfold MCtx.mapHelper
     rw [hx]
     rfl
-  exact ⟨_, hMaps x hmem, fun m key wm wk r hm hk hrm hrk hrun =>
-    hc.mapGet _ _ _ _ m key wm wk r hhelper hm hk hrm hrk hrun⟩
+  cases hb : mapBodyFor tt x.1 x.2.1 x.2.2 with
+  | none =>
+      refine ⟨_, hMaps x hmem, ?_⟩
+      simpa [mapSem, hb, AverCert.Grammar.MapSpec] using
+        (fun m key wm wk r hm hk hrm hrk hrun =>
+          hc.mapGet _ _ _ _ m key wm wk r hhelper hm hk hrm hrk hrun)
+  | some d =>
+      have hbody := mapBodyFor_some hb
+      rw [hbody.1]
+      refine ⟨_, hMaps x hmem, ?_⟩
+      simpa [mapSem, hb] using
+        (_root_.AverCert.MapHelpers.getSem_spec S (mctxOf s tt fns) tt x.2.1 d
+          hbody.2 domain)
 
 /-- Every planned function is certified at the one model of all plans. -/
 theorem fns_certified (hf : PlanFacts s tt fns)
-    (S : CarrierSpec (mctxOf s tt fns).carrier) (h : HostFns) (hc : HostContracts S h) :
+    (S : CarrierSpec (mctxOf s tt fns).carrier) (h : HostFns) (hc : HostContracts S h)
+    (domain : _root_.AverCert.MapHelpers.BodyDomain S (mctxOf s tt fns) tt) :
     ∀ f p, planOf fns f = some p →
       FnCertified S (mctxOf s tt fns) (codeOf (mctxOf s tt fns) fns)
-        (hostOf (mctxOf s tt fns) h) f p.sig (fun fuel => modelOf fns fuel f) := by
+        (hostOf (mctxOf s tt fns) tt h) f p.sig (fun fuel => modelOf fns fuel f) := by
   obtain ⟨hBox, hAdd, hSub, hMul, hNeg, hCmp, hEq, hConcat, hStreq, hToIndex, hDivmod,
     _, hSat, _, _, hHelp, _, _, hClaims⟩ :=
-    host_facts (M := mctxOf s tt fns) h hf.distinct
-  have R : XHost S (mctxOf s tt fns) (hostOf (mctxOf s tt fns) h) := xhost_of hf S h hc
+    host_facts (M := mctxOf s tt fns) tt h hf.distinct
+  have R : XHost S (mctxOf s tt fns) (hostOf (mctxOf s tt fns) tt h) :=
+    xhost_of hf S h hc domain
   refine fn_certified_group S (boxRef _) h.add h.sub h.mul h.cmp h.eq (fun _ => none)
     (contracts_of S h hc) (fun _ _ _ _ hr => by cases hr) _ _ (mctxOf s tt fns) rfl
     hBox hAdd hSub hMul hNeg hCmp hEq R (planOf fns) (fun _ _ _ => none) ?_ ?_
@@ -233,8 +247,8 @@ theorem groupMembers_mem {g f : Nat} {p : FnPlan} (h : (f, p) ∈ groupMembers f
 /-- The partial half of every derived obligation. -/
 theorem obligation_holds (hf : PlanFacts s tt fns) {e : FnEntry} (he : e ∈ fns) :
     (obligationOf s tt fns e).holds := by
-  intro S h hc fuel svs ws r hT hR hrun
-  exact (fns_certified hf S h hc e.funcIdx e.plan (planOf_mem hf.nodup he)).2.2
+  intro S h hc domain fuel svs ws r hT hR hrun
+  exact (fns_certified hf S h hc domain e.funcIdx e.plan (planOf_mem hf.nodup he)).2.2
     fuel svs ws r hT hR hrun
 
 /-- The total half of an L3 obligation: its call group passed the wall's
@@ -242,7 +256,7 @@ theorem obligation_holds (hf : PlanFacts s tt fns) {e : FnEntry} (he : e ∈ fns
 theorem obligation_total (hf : PlanFacts s tt fns) {e : FnEntry} (he : e ∈ fns)
     {role : TotalityRole} (hck : checkTermGroup (groupMembers fns e.group) = some role) :
     ∀ (S : CarrierSpec (obligationOf s tt fns e).carrier) (h : HostFns), HostContracts S h →
-      HostTotal S h role →
+      (obligationOf s tt fns e).domain S → HostTotal S h role →
       ∀ (svs : List SVal) (ws : List WVal),
         HasTyL (obligationOf s tt fns e).layout svs (obligationOf s tt fns e).sig.params →
         SReprL S (obligationOf s tt fns e).layout svs ws →
@@ -252,7 +266,7 @@ theorem obligation_total (hf : PlanFacts s tt fns) {e : FnEntry} (he : e ∈ fns
           (obligationOf s tt fns e).model (n.natAbs + 1) svs = some sv ∧
           SRepr S (obligationOf s tt fns e).layout sv r ∧
           HasTy (obligationOf s tt fns e).layout sv (obligationOf s tt fns e).sig.ret := by
-  intro S h hc ht
+  intro S h hc domain ht
   let ms := groupMembers fns e.group
   have hnd := hf.nodup
   have hmsnd : (ms.map (·.1)).Nodup := by
@@ -272,12 +286,13 @@ theorem obligation_total (hf : PlanFacts s tt fns) {e : FnEntry} (he : e ∈ fns
     exact planOf_mem hnd he'
   obtain ⟨hBox, hAdd, hSub, hMul, hNeg, hCmp, hEq, hConcat, hStreq, hToIndex, hDivmod,
     _, hSat, _, _, hHelp, _, _, hClaims⟩ :=
-    host_facts (M := mctxOf s tt fns) h hf.distinct
-  have R : XHost S (mctxOf s tt fns) (hostOf (mctxOf s tt fns) h) := xhost_of hf S h hc
-  have hAll := fns_certified hf S h hc
+    host_facts (M := mctxOf s tt fns) tt h hf.distinct
+  have R : XHost S (mctxOf s tt fns) (hostOf (mctxOf s tt fns) tt h) :=
+    xhost_of hf S h hc domain
+  have hAll := fns_certified hf S h hc domain
   have key := fn_certified_total_of_check S (boxRef _) h.add h.sub h.mul h.cmp h.eq
     (fun _ => none) (contracts_of S h hc) (fun _ _ _ _ hr => by cases hr)
-    (codeOf (mctxOf s tt fns) fns) (hostOf (mctxOf s tt fns) h) (mctxOf s tt fns) rfl
+    (codeOf (mctxOf s tt fns) fns) (hostOf (mctxOf s tt fns) tt h) (mctxOf s tt fns) rfl
     hBox hAdd hSub hMul hNeg hCmp hEq R ms role hck (groupOf ms)
     (fun f p hg => groupOf_mem hg) hGall (modelOf fns)
     (by
@@ -327,9 +342,9 @@ theorem fn_claim_discharges (hf : PlanFacts s tt fns) :
           cases hpol
       | some role =>
           rw [hck] at hrole
-          intro S h hc ht
+          intro S h hc domain ht
           rw [hrole] at ht
-          exact obligation_total hf he hck S h hc ht
+          exact obligation_total hf he hck S h hc domain ht
 
 end Discharge
 
@@ -382,7 +397,8 @@ theorem accepted_nonvacuous (artifact : ArtifactData)
   have hwf : declsWellFormed artifact.manifest.subject artifact.manifest.types
       artifact.manifest.fnPlans = true := by
     simp only [plansAccepted, Bool.and_eq_true] at hPlans
-    exact hPlans.1.1.1.2
+    obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨_, _⟩, _⟩, _⟩, _⟩, hwf⟩, _⟩, _⟩, _⟩, _⟩ := hPlans
+    exact hwf
   have hti : typesInhabited (mctxOf artifact.manifest.subject artifact.manifest.types
       artifact.manifest.fnPlans) artifact.manifest.types artifact.manifest.fnPlans = true := by
     simp only [declsWellFormed, Bool.and_eq_true] at hwf
@@ -410,10 +426,10 @@ theorem refTest_exact_of_accepted (artifact : ArtifactData)
   intro M
   have hpin : S3Pin M d.tid d.ctors.length (grp.map (·.1)) = true := by
     simp only [plansAccepted, Bool.and_eq_true] at hPlans
-    have htt := hPlans.1.1.1.1.1.1.2
+    obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨_, _⟩, htt⟩, _⟩, _⟩, _⟩, _⟩, _⟩, _⟩, _⟩ := hPlans
     unfold typeTableConfirmed at htt
     simp only [hg, Bool.and_eq_true, List.all_eq_true] at htt
-    have hs := htt.2.1.1.1.1.1.1.1.1.1.2 d hd
+    have hs := htt.2.1.1.1.1.1.1.1.1.1.1.2 d hd
     simp only [sumConfirmed, Bool.and_eq_true] at hs
     exact hs.2
   exact ctor_refTest_exact hspec hpin ha hb

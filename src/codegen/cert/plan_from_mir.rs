@@ -18,8 +18,9 @@ use std::collections::HashMap;
 
 use aver_cert::{
     FnPlan, ModulePlans, PLAN_NO_SLOT, PlanBinOp, PlanBitwise, PlanBuiltin, PlanBytesRole,
-    PlanCallee, PlanCtor, PlanExpr, PlanIntrinsic, PlanLazy, PlanListRole, PlanLit, PlanPat,
-    PlanPick, PlanRecordDecl, PlanSumDecl, PlanTy, PlanTypeTable, PlanWLeaf, PlanWTree, PlannedFn,
+    PlanCallee, PlanCtor, PlanExpr, PlanIntrinsic, PlanLazy, PlanListRole, PlanLit, PlanMapBody,
+    PlanPat, PlanPick, PlanRecordDecl, PlanSumDecl, PlanTy, PlanTypeTable, PlanWLeaf, PlanWTree,
+    PlannedFn,
 };
 
 use crate::ast::{BinOp, Literal, Spanned};
@@ -83,6 +84,11 @@ pub trait PlanLayout {
     fn tuple(&self, canonical: &str) -> Option<u32>;
     fn map(&self, canonical: &str) -> Option<u32>;
     fn map_get(&self, _canonical: &str) -> Option<u32> {
+        None
+    }
+    /// Complete byte-proof descriptor for the current Small-Int Map.get
+    /// domain, when this exact instantiation has one.
+    fn map_body(&self, _canonical: &str) -> Option<PlanMapBody> {
         None
     }
     /// A type name the emitter represents specially (packed sequence,
@@ -372,6 +378,12 @@ impl TypeTableBuilder {
                 let v = arg(self, 1)?;
                 if !self.table.maps.iter().any(|m| m.0 == k && m.1 == v) {
                     self.table.maps.push((k.clone(), v.clone(), idx, get));
+                }
+                if k == PlanTy::Int
+                    && !self.table.map_bodies.iter().any(|m| m.0 == v)
+                    && let Some(body) = layout.map_body(&canon)
+                {
+                    self.table.map_bodies.push((v.clone(), body));
                 }
                 Ok(PlanTy::Map(Box::new(k), Box::new(v)))
             }

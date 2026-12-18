@@ -206,6 +206,41 @@ def arrayIs (grp : List (List Nat × CertDecode.TypeEntry)) (idx : Nat)
 
 def refTo (i : Nat) : CertDecode.StorageType := .val (.ref 0x63 (Int.ofNat i))
 
+def mutable (s : CertDecode.StorageType) : CertDecode.FieldType := ⟨s, 1⟩
+
+def structExact (grp : List (List Nat × CertDecode.TypeEntry)) (idx : Nat)
+    (fs : List CertDecode.StorageType) : Bool :=
+  match grp[idx]? with
+  | some (_, ⟨_, .structType actual⟩) => actual == fs.map mutable
+  | _ => false
+
+def arrayExact (grp : List (List Nat × CertDecode.TypeEntry)) (idx : Nat)
+    (s : CertDecode.StorageType) : Bool :=
+  match grp[idx]? with
+  | some (_, ⟨_, .arrayType actual⟩) => actual == mutable s
+  | _ => false
+
+/-- Exact six-field Map, five-field diff, three arrays and one-field Int key
+    box for the restricted body-proof descriptor. Every field is mutable in
+    the emitted representation and is checked as such here. -/
+def mapBodyConfirmed (M : MCtx) (tt : TypeTable)
+    (grp : List (List Nat × CertDecode.TypeEntry)) (x : Ty × MapBodyDecl) : Bool :=
+  let v := x.1
+  let d := x.2
+  let i32 : CertDecode.StorageType := .val (.numeric 0x7f)
+  tt.carrier == some d.carrier && tt.mag == some d.magnitude &&
+  tt.maps.contains (.int, v, d.mapTy, d.get) &&
+  tt.options.contains (v, d.optionTy) &&
+  arrayExact grp d.keysTy (refTo d.keyBox) &&
+  (match storagesOf M [v] with
+   | some [sv] => arrayExact grp d.valuesTy sv &&
+       structExact grp d.diffTy [refTo d.mapTy, i32, refTo d.keyBox, sv, i32]
+   | _ => false) &&
+  arrayExact grp d.hashesTy i32 &&
+  structExact grp d.keyBox [refTo d.carrier] &&
+  structExact grp d.mapTy
+    [i32, i32, refTo d.keysTy, refTo d.valuesTy, refTo d.hashesTy, refTo d.diffTy]
+
 /-! ## The pins -/
 
 /-- The carrier declaration is the byte-derived carrier state, and a present
@@ -253,6 +288,8 @@ def ownedStructs (tt : TypeTable) : List Nat :=
   (tt.sums.map fun d => d.root :: d.ctors.map (·.1)).flatten ++
   tt.options.map (·.2) ++ tt.results.map (·.2.2) ++ tt.lists.map (·.2) ++
   tt.vecs.map (·.2) ++ tt.maps.map (·.2.2.1) ++
+  (tt.mapBodies.map fun x =>
+    [x.2.keysTy, x.2.valuesTy, x.2.hashesTy, x.2.diffTy, x.2.keyBox]).flatten ++
   tt.carrier.toList ++ tt.mag.toList ++ tt.str.toList ++
   tt.strVec.toList ++ tt.opaques.map (·.2) ++ tt.bytesArr.toList
 
@@ -285,6 +322,7 @@ def typeTableConfirmed (n len : Nat) (s : Subject) (tt : TypeTable) (fns : List 
         | some [st] => arrayIs grp v.2 st
         | _ => false) &&
       tt.maps.all (fun m => decide (m.2.2.1 < grp.length)) &&
+      tt.mapBodies.all (mapBodyConfirmed M tt grp) &&
       tt.opaques.all (fun o => decide (o.2 < grp.length)) &&
       (match tt.str with
        | some i => arrayIs grp i (.packed 0x78)

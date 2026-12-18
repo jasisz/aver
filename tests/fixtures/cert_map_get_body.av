@@ -1,0 +1,8 @@
+module CertMapGetBody
+  exposes [lookup]
+  intent = "Exercise the restricted current Small-Int Map.get body certificate."
+
+fn lookup(m: Map<Int, Int>, key: Int) -> Option<Int>
+  ? "Looks up a Small-Int key in a current represented map."
+  Map.get(m, key)
+

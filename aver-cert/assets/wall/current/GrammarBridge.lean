@@ -197,14 +197,14 @@ theorem adequate_transfer {m : Manifest} (hm : HoldsCore m) {idx : Nat} {α : Ty
     {args : α → List SVal} {res : α → SVal} (hb : Adequate m idx args res) :
     ∃ o, obligationAt m idx = some o ∧
       ∀ (S : CarrierSpec o.carrier) (h : HostFns), HostContracts S h →
-        ∀ fuel x ws r, SReprL S o.layout (args x) ws →
+        o.domain S → ∀ fuel x ws r, SReprL S o.layout (args x) ws →
           wFuncN o.code (o.host h) fuel o.self ws = some r →
           SRepr S o.layout (res x) r ∧ HasTy o.layout (res x) o.sig.ret := by
   obtain ⟨o, ho, hty, hadq⟩ := hb
   refine ⟨o, ho, ?_⟩
-  intro S h hc fuel x ws r hrep hrun
+  intro S h hc domain fuel x ws r hrep hrun
   obtain ⟨sv, hmod, hrep', hty'⟩ :=
-    holds_of_mem hm (obligationAt_mem ho) S h hc fuel (args x) ws r (hty x) hrep hrun
+    holds_of_mem hm (obligationAt_mem ho) S h hc domain fuel (args x) ws r (hty x) hrep hrun
   have := hadq fuel x sv hmod
   subst this
   exact ⟨hrep', hty'⟩
