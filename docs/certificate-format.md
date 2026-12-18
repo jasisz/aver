@@ -13,7 +13,7 @@ Three identities govern acceptance:
 | Identity | Current value | Where it lives | What it versions |
 |---|---|---|---|
 | Package layout version | `1` (`FORMAT_VERSION`) | `cert-manifest.json` `format.version` | The `cert/` directory layout and the transport envelope |
-| Statement schema version | `10` (`CERT_SCHEMA_VERSION`) | `cert-manifest.json` `schema_version` | The statement: manifest fields, the plan grammar, the obligation shape |
+| Statement schema version | `11` (`CERT_SCHEMA_VERSION`) | `cert-manifest.json` `schema_version` | The statement: manifest fields, the plan grammar, the obligation shape |
 | Wall identity | `sha256:<64 lowercase hex>` | `cert-manifest.json` `format.wall_id` | The exact checker-owned Lean wall plus its pinned Lean toolchain |
 
 A verifier MUST reject a package whose `schema_version` is not exactly the version it implements, whose `format.version` is not exactly `1`, or whose `format.wall_id` does not name a wall embedded in the verifier. There is no version negotiation, no downgrade path, and no filesystem, environment or network fallback for resolving a wall.

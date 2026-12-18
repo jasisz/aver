@@ -313,6 +313,10 @@ fn assert_map_body_wasm_mutation_rejected(
 
 #[test]
 fn certify_map_get_body_is_byte_exact_domain_explicit_and_hostile_edits_fail() {
+    if !lean_required::lake_available() {
+        eprintln!("skipping certify test: `lake` not available");
+        return;
+    }
     let (baseline, manifest) = certify_fixture(
         "tests/fixtures/cert_map_get_body.av",
         &[],
