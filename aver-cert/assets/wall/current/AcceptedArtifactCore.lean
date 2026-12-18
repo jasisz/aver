@@ -1,4 +1,4 @@
--- Lean-side artifact acceptance for the one plan grammar (statement schema 10).
+-- Lean-side artifact acceptance for the one plan grammar (statement schema 11).
 --
 -- A certificate declares its plans (`Manifest.fnPlans`), the module layout
 -- (`Manifest.types`) and the runtime helper indices (`Subject`). This file
@@ -11,6 +11,7 @@
 import TypeTable
 import GrammarTotal
 import StringHelpers
+import MapGetSound
 import WasmSlice
 import CertDecode
 import ArithTemplateDerisk
@@ -60,14 +61,41 @@ def helperAssoc (M : MCtx) (h : HostFns) : List (Nat × (Nat × (List WVal → O
 def bytesAssoc (M : MCtx) : List (Nat × (Nat × (List WVal → Option WVal))) :=
   M.bytesHelpers.map fun x => (x.2, (x.1.arity, _root_.AverCert.BytesHelpers.bytesSem M x.1))
 
-def mapAssoc (M : MCtx) (h : HostFns) : List (Nat × (Nat × (List WVal → Option WVal))) :=
-  M.mapHelpers.map fun x => (x.2.2, (2, h.mapGet x.2.2))
+def mapBodyFor (tt : TypeTable) (k v : Ty) (f : Nat) : Option MapBodyDecl :=
+  if k = .int then
+    (tt.mapBodies.find? fun x => decide (x.1 = v ∧ x.2.get = f)).map (·.2)
+  else none
+
+theorem mapBodyFor_some {tt : TypeTable} {k v : Ty} {f : Nat} {d : MapBodyDecl}
+    (h : mapBodyFor tt k v f = some d) : k = .int ∧ (v, d) ∈ tt.mapBodies := by
+  unfold mapBodyFor at h
+  by_cases hk : k = .int
+  · simp only [hk, ↓reduceIte, Option.map_eq_some_iff] at h
+    obtain ⟨x, hx, rfl⟩ := h
+    have hmem := List.mem_of_find?_eq_some hx
+    have hp := List.find?_some hx
+    simp only [decide_eq_true_eq] at hp
+    obtain ⟨rfl, _⟩ := hp
+    exact ⟨hk, hmem⟩
+  · simp [hk] at h
+
+def mapSem (M : MCtx) (tt : TypeTable) (h : HostFns) (k v : Ty) (f : Nat) :
+    List WVal → Option WVal :=
+  match mapBodyFor tt k v f with
+  | some d => _root_.AverCert.MapHelpers.getSem M
+      (_root_.AverCert.MapHelpers.layoutOf d) v
+  | none => h.mapGet f
+
+def mapAssoc (M : MCtx) (tt : TypeTable) (h : HostFns) :
+    List (Nat × (Nat × (List WVal → Option WVal))) :=
+  M.mapHelpers.map fun x => (x.2.2, (2, mapSem M tt h x.1 x.2.1 x.2.2))
 
 /-- The host table an obligation runs against, as an association list keyed
     by role index: the wall's own `boxRef` at the box index, the contract
     functions at their role indices, and the trap-only function at the (never
     declared) negation index. -/
-def hostAssoc (M : MCtx) (h : HostFns) : List (Nat × (Nat × (List WVal → Option WVal))) :=
+def hostAssoc (M : MCtx) (tt : TypeTable) (h : HostFns) :
+    List (Nat × (Nat × (List WVal → Option WVal))) :=
   [(M.box, (1, boxRef M.carrier)), (M.add, (2, h.add)), (M.sub, (2, h.sub)),
    (M.mul, (2, h.mul)), (M.neg, (1, fun _ => none)), (M.cmp, (2, h.cmp)), (M.eq, (2, h.eq)),
    (M.concat, (1, h.stringConcat M.str)), (M.streq, (2, h.stringEq)),
@@ -75,9 +103,10 @@ def hostAssoc (M : MCtx) (h : HostFns) : List (Nat × (Nat × (List WVal → Opt
    (M.toI64Sat, (1, _root_.AverCert.ListHelpers.satSem M.carrier)),
    (M.fromInt, (1, _root_.AverCert.StringHelpers.fromIntSem M.carrier M.mag M.str)),
    (M.toI64Chk, (1, _root_.AverCert.BytesHelpers.chkSem M.carrier))] ++
-  helperAssoc M h ++ bytesAssoc M ++ mapAssoc M h
+  helperAssoc M h ++ bytesAssoc M ++ mapAssoc M tt h
 
-def hostOf (M : MCtx) (h : HostFns) : HostTbl := fun f => (hostAssoc M h).lookup f
+def hostOf (M : MCtx) (tt : TypeTable) (h : HostFns) : HostTbl :=
+  fun f => (hostAssoc M tt h).lookup f
 
 /-- The role indices of a lowering context, in `hostAssoc` order. -/
 def roleIndices (M : MCtx) : List Nat :=
@@ -114,7 +143,8 @@ def obligationOf (s : Subject) (tt : TypeTable) (fns : List FnEntry) (e : FnEntr
     carrier := (mctxOf s tt fns).carrier
     layout := mctxOf s tt fns
     code := codeOf (mctxOf s tt fns) fns
-    host := hostOf (mctxOf s tt fns)
+    host := fun h => hostOf (mctxOf s tt fns) tt h
+    domain := fun S => _root_.AverCert.MapHelpers.BodyDomain S (mctxOf s tt fns) tt
     self := e.funcIdx
     sig := e.plan.sig
     model := fun fuel => modelOf fns fuel e.funcIdx }
@@ -364,6 +394,66 @@ def mapHelperTypesPinned (n len : Nat) (M : MCtx) : Bool :=
     match valTyD M (.map x.1 x.2.1), valTyD M x.1, valTyD M (.option x.2.1) with
     | some m, some k, some o => roleTypePinned n len x.2.2 [m, k] [o]
     | _, _, _ => false
+
+def mapLayout (d : MapBodyDecl) : _root_.AverCert.MapHelpers.Layout :=
+  { mapTy := d.mapTy, diffTy := d.diffTy, keysTy := d.keysTy, valuesTy := d.valuesTy,
+    hashesTy := d.hashesTy, keyBox := d.keyBox, optionTy := d.optionTy,
+    carrier := d.carrier, magnitude := d.magnitude, get := d.get, reroot := d.reroot,
+    keyHash := d.keyHash, intHash := d.intHash, keyEq := d.keyEq, intEq := d.intEq }
+
+/-- Full byte and function-type pins for the Milestone-A dependency cone.
+    Reroot is signature-pinned because the get template names it, while its
+    body is outside the null-diff execution domain. All other bodies are exact
+    wall templates and no two dependency roles may alias. -/
+def mapBodyPinnedWith (bodyAt : Nat → Option (List Nat))
+    (tyOk : Nat → List _root_.CertDecode.ValType → List _root_.CertDecode.ValType → Bool)
+    (M : MCtx) (v : Ty) (d : MapBodyDecl) : Bool :=
+    let L := mapLayout d
+    natNodup [d.get, d.reroot, d.keyHash, d.intHash, d.keyEq, d.intEq] &&
+    (_root_.AverCert.MapHelpers.Code.bytes M (_root_.AverCert.MapHelpers.getCode M L v)).any
+      (fun b => bodyAt d.get == some b) &&
+    (_root_.AverCert.MapHelpers.Code.bytes M (_root_.AverCert.MapHelpers.hashWrapper L)).any
+      (fun b => bodyAt d.keyHash == some b) &&
+    (_root_.AverCert.MapHelpers.Code.bytes M (_root_.AverCert.MapHelpers.intHashCode L)).any
+      (fun b => bodyAt d.intHash == some b) &&
+    (_root_.AverCert.MapHelpers.Code.bytes M (_root_.AverCert.MapHelpers.eqWrapper L)).any
+      (fun b => bodyAt d.keyEq == some b) &&
+    (_root_.AverCert.MapHelpers.Code.bytes M (_root_.AverCert.MapHelpers.intEqCode L)).any
+      (fun b => bodyAt d.intEq == some b) &&
+    tyOk d.get [refN d.mapTy, refN d.carrier] [refN d.optionTy] &&
+    tyOk d.reroot [refN d.mapTy] [refN d.mapTy] &&
+    tyOk d.keyHash [refN d.carrier] [.numeric 0x7f] &&
+    tyOk d.intHash [refN d.carrier] [.numeric 0x7f] &&
+    tyOk d.keyEq [refN d.carrier, refN d.carrier] [.numeric 0x7f] &&
+    tyOk d.intEq [refN d.carrier, refN d.carrier] [.numeric 0x7f]
+
+def mapBodiesPinnedWith (bodyAt : Nat → Option (List Nat))
+    (tyOk : Nat → List _root_.CertDecode.ValType → List _root_.CertDecode.ValType → Bool)
+    (M : MCtx) (tt : TypeTable) : Bool :=
+  tt.mapBodies.all fun x => mapBodyPinnedWith bodyAt tyOk M x.1 x.2
+
+def mapBodyPinned (n len : Nat) (M : MCtx) (v : Ty) (d : MapBodyDecl) : Bool :=
+    let L := mapLayout d
+    natNodup [d.get, d.reroot, d.keyHash, d.intHash, d.keyEq, d.intEq] &&
+    (_root_.AverCert.MapHelpers.Code.bytes M (_root_.AverCert.MapHelpers.getCode M L v)).any
+      (fun b => bodyBytesAtFuncIndex n len d.get == some b) &&
+    (_root_.AverCert.MapHelpers.Code.bytes M (_root_.AverCert.MapHelpers.hashWrapper L)).any
+      (fun b => bodyBytesAtFuncIndex n len d.keyHash == some b) &&
+    (_root_.AverCert.MapHelpers.Code.bytes M (_root_.AverCert.MapHelpers.intHashCode L)).any
+      (fun b => bodyBytesAtFuncIndex n len d.intHash == some b) &&
+    (_root_.AverCert.MapHelpers.Code.bytes M (_root_.AverCert.MapHelpers.eqWrapper L)).any
+      (fun b => bodyBytesAtFuncIndex n len d.keyEq == some b) &&
+    (_root_.AverCert.MapHelpers.Code.bytes M (_root_.AverCert.MapHelpers.intEqCode L)).any
+      (fun b => bodyBytesAtFuncIndex n len d.intEq == some b) &&
+    roleTypePinned n len d.get [refN d.mapTy, refN d.carrier] [refN d.optionTy] &&
+    roleTypePinned n len d.reroot [refN d.mapTy] [refN d.mapTy] &&
+    roleTypePinned n len d.keyHash [refN d.carrier] [.numeric 0x7f] &&
+    roleTypePinned n len d.intHash [refN d.carrier] [.numeric 0x7f] &&
+    roleTypePinned n len d.keyEq [refN d.carrier, refN d.carrier] [.numeric 0x7f] &&
+    roleTypePinned n len d.intEq [refN d.carrier, refN d.carrier] [.numeric 0x7f]
+
+def mapBodiesPinned (n len : Nat) (M : MCtx) (tt : TypeTable) : Bool :=
+  tt.mapBodies.all fun x => mapBodyPinned n len M x.1 x.2
 
 /-- One declared arith role pinned by TEMPLATE equality: the real code-section
     body at the declared function index equals the canonical helper body
@@ -695,7 +785,8 @@ def plansAccepted (artifact : ArtifactData) : Bool :=
   declsWellFormed m.subject m.types m.fnPlans &&
   consPinned m.types m.fnPlans &&
   listHelpersPinned artifact.modBytes artifact.modLen M &&
-  mapHelperTypesPinned artifact.modBytes artifact.modLen M
+  mapHelperTypesPinned artifact.modBytes artifact.modLen M &&
+  mapBodiesPinned artifact.modBytes artifact.modLen M m.types
 
 /-- The conjuncts of `plansAccepted` other than the per-entry checks. A
     package proves the per-entry checks in chunks, one declaration each, so
@@ -710,7 +801,8 @@ def plansAcceptedRest (artifact : ArtifactData) : Bool :=
   declsWellFormed m.subject m.types m.fnPlans &&
   consPinned m.types m.fnPlans &&
   listHelpersPinned artifact.modBytes artifact.modLen M &&
-  mapHelperTypesPinned artifact.modBytes artifact.modLen M
+  mapHelperTypesPinned artifact.modBytes artifact.modLen M &&
+  mapBodiesPinned artifact.modBytes artifact.modLen M m.types
 
 theorem plansAccepted_of_parts (artifact : ArtifactData)
     (hall : artifact.manifest.fnPlans.all
@@ -719,9 +811,9 @@ theorem plansAccepted_of_parts (artifact : ArtifactData)
         artifact.manifest.fnPlans) = true)
     (hrest : plansAcceptedRest artifact = true) : plansAccepted artifact = true := by
   simp only [plansAcceptedRest, Bool.and_eq_true] at hrest
-  obtain ⟨⟨⟨⟨⟨⟨⟨ha, hc⟩, hd⟩, he⟩, hf⟩, hg⟩, hl⟩, hm⟩ := hrest
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨ha, hc⟩, hd⟩, he⟩, hf⟩, hg⟩, hl⟩, hm⟩, hn⟩ := hrest
   simp only [plansAccepted, Bool.and_eq_true]
-  exact ⟨⟨⟨⟨⟨⟨⟨⟨ha, hall⟩, hc⟩, hd⟩, he⟩, hf⟩, hg⟩, hl⟩, hm⟩
+  exact ⟨⟨⟨⟨⟨⟨⟨⟨⟨ha, hall⟩, hc⟩, hd⟩, he⟩, hf⟩, hg⟩, hl⟩, hm⟩, hn⟩
 
 /-- The manifest's obligations are exactly the ones the wall derives from its
     plans: no obligation field is producer data. -/

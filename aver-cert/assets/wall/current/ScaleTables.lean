@@ -682,6 +682,33 @@ def carrierConfirmedL (cst : Option (Option Nat)) (tt : TypeTable) : Bool :=
   | some none, none, none => true
   | _, _, _ => false
 
+def structExactL (idx : Nat) (fs : List CertDecode.StorageType) : Bool :=
+  match look idx with
+  | some (_, ⟨_, .structType actual⟩) => actual == fs.map mutable
+  | _ => false
+
+def arrayExactL (idx : Nat) (s : CertDecode.StorageType) : Bool :=
+  match look idx with
+  | some (_, ⟨_, .arrayType actual⟩) => actual == mutable s
+  | _ => false
+
+def mapBodyConfirmedL (tt : TypeTable) (x : Ty × MapBodyDecl) : Bool :=
+  let v := x.1
+  let d := x.2
+  let i32 : CertDecode.StorageType := .val (.numeric 0x7f)
+  tt.carrier == some d.carrier && tt.mag == some d.magnitude &&
+  tt.maps.contains (.int, v, d.mapTy, d.get) &&
+  tt.options.contains (v, d.optionTy) &&
+  arrayExactL look d.keysTy (refTo d.keyBox) &&
+  (match storagesOf M [v] with
+   | some [sv] => arrayExactL look d.valuesTy sv &&
+       structExactL look d.diffTy [refTo d.mapTy, i32, refTo d.keyBox, sv, i32]
+   | _ => false) &&
+  arrayExactL look d.hashesTy i32 &&
+  structExactL look d.keyBox [refTo d.carrier] &&
+  structExactL look d.mapTy
+    [i32, i32, refTo d.keysTy, refTo d.valuesTy, refTo d.hashesTy, refTo d.diffTy]
+
 /-- The rec group part of `typeTableConfirmed`, reading entries through `look`,
     `glen` the group's length and `cst` the carrier state. -/
 def tableBody (cst : Option (Option Nat)) (glen : Nat) (tt : TypeTable) : Bool :=
@@ -697,6 +724,7 @@ def tableBody (cst : Option (Option Nat)) (glen : Nat) (tt : TypeTable) : Bool :
     | some [st] => arrayIsL look v.2 st
     | _ => false) &&
   tt.maps.all (fun m => decide (m.2.2.1 < glen)) &&
+  tt.mapBodies.all (mapBodyConfirmedL M look tt) &&
   tt.opaques.all (fun o => decide (o.2 < glen)) &&
   (match tt.str with
    | some i => arrayIsL look i (.packed 0x78)
@@ -738,6 +766,12 @@ theorem carrierConfirmed_eq (n len : Nat) (grp : List (List Nat × TypeEntry)) (
     carrierConfirmed n len grp tt =
       carrierConfirmedL (fun i => grp[i]?) (CertDecode.carrierState n len) tt := rfl
 
+theorem mapBodyConfirmed_eq (M : MCtx) (tt : TypeTable)
+    (grp : List (List Nat × TypeEntry)) :
+    mapBodyConfirmed M tt grp = mapBodyConfirmedL M (fun i => grp[i]?) tt := by
+  funext x
+  rfl
+
 /-- `typeTableConfirmed`, with the rec group's entries read through a
     lookup. -/
 theorem typeTableConfirmed_eq (n len : Nat) (s : Subject) (tt : TypeTable) (fns : List FnEntry) :
@@ -752,7 +786,8 @@ theorem typeTableConfirmed_eq (n len : Nat) (s : Subject) (tt : TypeTable) (fns 
   cases firstRecGroup n len with
   | none => rfl
   | some grp =>
-      simp only [sumConfirmed_eq, recordConfirmed_eq, structIs_eq, arrayIs_eq, carrierConfirmed_eq]
+      simp only [sumConfirmed_eq, recordConfirmed_eq, structIs_eq, arrayIs_eq, carrierConfirmed_eq,
+        mapBodyConfirmed_eq]
       rfl
 
 /-- `typeTableConfirmed` from the declared layouts and the rec group part
@@ -841,7 +876,8 @@ def checkedPols (artifact : AverCert.AcceptedArtifact.ArtifactData) (rs : List N
   let m := artifact.manifest
   let M := mctxOf m.subject m.types m.fnPlans
   rs.length == m.fnPlans.length &&
-    (useOfBits M rs (ps.any (·.1)) (ps.any (·.2))).contracts == m.subject.contracts
+    (useOfBits M m.types m.fnPlans rs (ps.any (·.1)) (ps.any (·.2))).contracts ==
+      m.subject.contracts
 
 theorem pols_cons {α : Type} {l : List α} {f : α → Bool × Bool} {k m : Nat}
     {p1 p2 : List (Bool × Bool)} (h1 : ((l.drop k).take m).map f = p1)

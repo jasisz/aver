@@ -25,6 +25,15 @@ pub const CERT_INTERPRETER_SEQUENCING: &str =
 pub const CERT_GRAMMAR: &str = include_str!("../assets/wall/current/Grammar.lean");
 pub const CERT_GRAMMAR_LOWER: &str = include_str!("../assets/wall/current/GrammarLower.lean");
 pub const CERT_LIST_HELPERS: &str = include_str!("../assets/wall/current/ListHelpers.lean");
+pub const CERT_MAP_HELPERS: &str = include_str!("../assets/wall/current/MapHelpers.lean");
+pub const CERT_MAP_PHYSICAL: &str = include_str!("../assets/wall/current/MapPhysical.lean");
+pub const CERT_MAP_GET_LOOP: &str = include_str!("../assets/wall/current/MapGetLoop.lean");
+pub const CERT_MAP_GET_SPECIALIZE: &str =
+    include_str!("../assets/wall/current/MapGetSpecialize.lean");
+pub const CERT_MAP_GET_PHYSICAL: &str = include_str!("../assets/wall/current/MapGetPhysical.lean");
+pub const CERT_MAP_GET_BLOCK: &str = include_str!("../assets/wall/current/MapGetBlock.lean");
+pub const CERT_MAP_GET_BODY: &str = include_str!("../assets/wall/current/MapGetBody.lean");
+pub const CERT_MAP_GET_SOUND: &str = include_str!("../assets/wall/current/MapGetSound.lean");
 pub const CERT_BYTES_HELPERS: &str = include_str!("../assets/wall/current/BytesHelpers.lean");
 pub const CERT_STRING_HELPERS: &str = include_str!("../assets/wall/current/StringHelpers.lean");
 pub const CERT_GRAMMAR_SOUND: &str = include_str!("../assets/wall/current/GrammarSound.lean");
@@ -63,7 +72,7 @@ pub struct Source {
 
 /// Exact checker-owned source set. Ordering is not part of the identity:
 /// [`compute_id`] sorts by filename before hashing.
-pub const SOURCES: [Source; 33] = [
+pub const SOURCES: [Source; 41] = [
     Source {
         name: "AcceptanceSoundness.lean",
         contents: CERT_ACCEPTANCE_SOUNDNESS,
@@ -137,6 +146,38 @@ pub const SOURCES: [Source; 33] = [
         contents: CERT_LIST_HELPERS,
     },
     Source {
+        name: "MapHelpers.lean",
+        contents: CERT_MAP_HELPERS,
+    },
+    Source {
+        name: "MapGetBlock.lean",
+        contents: CERT_MAP_GET_BLOCK,
+    },
+    Source {
+        name: "MapGetBody.lean",
+        contents: CERT_MAP_GET_BODY,
+    },
+    Source {
+        name: "MapGetLoop.lean",
+        contents: CERT_MAP_GET_LOOP,
+    },
+    Source {
+        name: "MapGetPhysical.lean",
+        contents: CERT_MAP_GET_PHYSICAL,
+    },
+    Source {
+        name: "MapGetSound.lean",
+        contents: CERT_MAP_GET_SOUND,
+    },
+    Source {
+        name: "MapGetSpecialize.lean",
+        contents: CERT_MAP_GET_SPECIALIZE,
+    },
+    Source {
+        name: "MapPhysical.lean",
+        contents: CERT_MAP_PHYSICAL,
+    },
+    Source {
         name: "ModelPrelude.lean",
         contents: CERT_MODEL_PRELUDE,
     },
@@ -200,7 +241,7 @@ pub const SOURCES: [Source; 33] = [
 
 /// Roots whose complete import graph is artifact-independent and can therefore
 /// be cached before a certificate is seen.
-pub const PRISTINE_ROOTS: [&str; 31] = [
+pub const PRISTINE_ROOTS: [&str; 39] = [
     "CertPrelude",
     "CertDecode",
     "ByteWindow",
@@ -214,6 +255,14 @@ pub const PRISTINE_ROOTS: [&str; 31] = [
     "Grammar",
     "GrammarLower",
     "ListHelpers",
+    "MapPhysical",
+    "MapHelpers",
+    "MapGetLoop",
+    "MapGetSpecialize",
+    "MapGetPhysical",
+    "MapGetBlock",
+    "MapGetBody",
+    "MapGetSound",
     "BytesHelpers",
     "StringHelpers",
     "GrammarSound",

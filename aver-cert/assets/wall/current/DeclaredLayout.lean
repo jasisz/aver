@@ -269,6 +269,19 @@ theorem mapHelperTypesPinned_of_layout {n len : Nat} {L : Layout}
   rw [ht]
   rfl
 
+def mapBodiesPinnedL (L : Layout) (n len : Nat) (M : MCtx) (tt : TypeTable) : Bool :=
+  mapBodiesPinnedWith (L.bodyAt n) (roleTypePinnedL L n len) M tt
+
+theorem mapBodiesPinned_of_layout {n len : Nat} {L : Layout}
+    (h : layoutConfirmed n len L = true) (M : MCtx) (tt : TypeTable) :
+    mapBodiesPinned n len M tt = mapBodiesPinnedL L n len M tt := by
+  unfold mapBodiesPinned mapBodiesPinnedL
+  unfold mapBodiesPinnedWith mapBodyPinned mapBodyPinnedWith
+  have hb : bodyBytesAtFuncIndex n len = L.bodyAt n := funext (bodyBytesAtFuncIndex_of_layout h)
+  have ht : roleTypePinned n len = roleTypePinnedL L n len :=
+    funext fun i => funext fun ps => funext fun rs => roleTypePinned_of_layout h i ps rs
+  rw [hb, ht]
+
 /-- `plansAcceptedRest` with the helper types read over the layout. -/
 def plansAcceptedRestL (artifact : ArtifactData) (L : Layout) : Bool :=
   let m := artifact.manifest
@@ -280,7 +293,8 @@ def plansAcceptedRestL (artifact : ArtifactData) (L : Layout) : Bool :=
   declsWellFormed m.subject m.types m.fnPlans &&
   consPinned m.types m.fnPlans &&
   listHelpersPinnedL L artifact.modBytes artifact.modLen M &&
-  mapHelperTypesPinnedL L artifact.modBytes artifact.modLen M
+  mapHelperTypesPinnedL L artifact.modBytes artifact.modLen M &&
+  mapBodiesPinnedL L artifact.modBytes artifact.modLen M m.types
 
 /-- `plansAcceptedRestL` from its conjuncts, each proved on its own: one
     kernel check over all of them keeps every intermediate term of every
@@ -302,10 +316,13 @@ theorem plansAcceptedRestL_of_parts {artifact : ArtifactData} {L : Layout}
     (hhelpers : listHelpersPinnedL L artifact.modBytes artifact.modLen
       (mctxOf artifact.manifest.subject artifact.manifest.types artifact.manifest.fnPlans) = true)
     (hmaps : mapHelperTypesPinnedL L artifact.modBytes artifact.modLen
-      (mctxOf artifact.manifest.subject artifact.manifest.types artifact.manifest.fnPlans) = true) :
+      (mctxOf artifact.manifest.subject artifact.manifest.types artifact.manifest.fnPlans) = true)
+    (hmapBodies : mapBodiesPinnedL L artifact.modBytes artifact.modLen
+      (mctxOf artifact.manifest.subject artifact.manifest.types artifact.manifest.fnPlans)
+      artifact.manifest.types = true) :
     plansAcceptedRestL artifact L = true := by
   simp only [plansAcceptedRestL, declsWellFormed, hidx, htypes, hdata, hroles, heqref, hnewtypes,
-    hinhabited, hcons, hhelpers, hmaps, Bool.and_self]
+    hinhabited, hcons, hhelpers, hmaps, hmapBodies, Bool.and_self]
 
 theorem plansAcceptedRest_of_layout {artifact : ArtifactData} {L : Layout}
     (hL : layoutConfirmed artifact.modBytes artifact.modLen L = true)
@@ -313,7 +330,7 @@ theorem plansAcceptedRest_of_layout {artifact : ArtifactData} {L : Layout}
   unfold plansAcceptedRest
   unfold plansAcceptedRestL at h
   simp only [roleTypesPinned, roleTypePinned_of_layout hL, listHelpersPinned_of_layout hL,
-    mapHelperTypesPinned_of_layout hL]
+    mapHelperTypesPinned_of_layout hL, mapBodiesPinned_of_layout hL]
   exact h
 
 /-! ### Distinct export names -/

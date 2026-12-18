@@ -31,6 +31,7 @@ mod scratch_dir;
 
 use cert_wall::materialize as materialize_wall;
 use scratch_dir::{ScratchDir, temp_dir};
+use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::process::Command;
@@ -223,6 +224,196 @@ fn certify_fixture(fixture: &str, extra: &[&str], prefix: &str) -> (ScratchDir, 
     )
     .expect("manifest is valid JSON");
     (out_dir, manifest)
+}
+
+fn map_body_descriptor(cert_dir: &std::path::Path) -> [u32; 15] {
+    let plans = std::fs::read_to_string(cert_dir.join("Plans.lean")).unwrap();
+    let head = "mapBodies := [(.int, ⟨";
+    let start = plans
+        .find(head)
+        .expect("fixture declares one Map<Int,V> body")
+        + head.len();
+    let end = plans[start..].find('⟩').unwrap() + start;
+    let fields = plans[start..end]
+        .split(',')
+        .map(|field| field.trim().parse::<u32>().unwrap())
+        .collect::<Vec<_>>();
+    fields
+        .try_into()
+        .expect("MapBodyDecl has exactly 15 fields")
+}
+
+fn function_operator_offsets(
+    bytes: &[u8],
+    func_idx: u32,
+    accept: impl Fn(&wasmparser::Operator<'_>) -> bool,
+) -> Vec<usize> {
+    let mut imports = 0u32;
+    let mut ordinal = 0u32;
+    let mut offsets = Vec::new();
+    for payload in wasmparser::Parser::new(0).parse_all(bytes) {
+        match payload.expect("fresh fixture wasm parses") {
+            wasmparser::Payload::ImportSection(reader) => {
+                for group in reader {
+                    for import in group.expect("import group parses") {
+                        let (_, import) = import.expect("import parses");
+                        if matches!(import.ty, wasmparser::TypeRef::Func(_)) {
+                            imports += 1;
+                        }
+                    }
+                }
+            }
+            wasmparser::Payload::CodeSectionEntry(body) => {
+                if imports + ordinal == func_idx {
+                    let mut operators = body.get_operators_reader().unwrap();
+                    while !operators.eof() {
+                        let offset = operators.original_position();
+                        let operator = operators.read().expect("operator parses");
+                        if accept(&operator) {
+                            offsets.push(offset);
+                        }
+                    }
+                }
+                ordinal += 1;
+            }
+            _ => {}
+        }
+    }
+    offsets
+}
+
+fn rebind_wasm_hash(cert_dir: &std::path::Path, bytes: &[u8]) {
+    let digest = Sha256::digest(bytes)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect::<String>();
+    let path = cert_dir.join("cert-manifest.json");
+    let mut manifest: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    manifest["wasm_sha256"] = serde_json::Value::String(digest);
+    std::fs::write(path, serde_json::to_string_pretty(&manifest).unwrap()).unwrap();
+}
+
+fn assert_map_body_wasm_mutation_rejected(
+    baseline: &std::path::Path,
+    case: &str,
+    mutate: impl FnOnce(&mut Vec<u8>, [u32; 15]),
+) {
+    let hostile = temp_dir(&format!("cert-map-get-{case}"));
+    copy_dir_all(baseline, &hostile);
+    let wasm = hostile.join("cert_map_get_body.wasm");
+    let mut bytes = std::fs::read(&wasm).unwrap();
+    let descriptor = map_body_descriptor(&hostile.join("cert"));
+    mutate(&mut bytes, descriptor);
+    std::fs::write(&wasm, &bytes).unwrap();
+    rebind_wasm_hash(&hostile.join("cert"), &bytes);
+    let (ok, report) = check_certificate(&wasm, &hostile.join("cert"));
+    assert!(!ok, "changed {case} must be rejected:\n{report}");
+}
+
+#[test]
+fn certify_map_get_body_is_byte_exact_domain_explicit_and_hostile_edits_fail() {
+    let (baseline, manifest) = certify_fixture(
+        "tests/fixtures/cert_map_get_body.av",
+        &[],
+        "cert-map-get-body",
+    );
+    let wasm = baseline.join("cert_map_get_body.wasm");
+    let cert = baseline.join("cert");
+    let domain = "Map.get body domain (current Map<Int,V>, diff = null, power-of-two capacity below 2^31, represented open-addressing table, stored and query Ints are Small i64)";
+    let legacy = "Map.get (represented persistent map and represented key -> represented Some of the first equal-key value, or None when absent)";
+    assert!(
+        manifest["runtime_contracts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|entry| entry == domain),
+        "the verifier report must disclose the exact body domain: {manifest:#}"
+    );
+    assert!(
+        !manifest["runtime_contracts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|entry| entry == legacy),
+        "a descriptor-backed Map.get must not be reported as a behavioral contract"
+    );
+    let (ok, report) = check_certificate(&wasm, &cert);
+    assert!(
+        ok,
+        "the fresh fixture must pass all five exact body pins and the get proof:\n{report}"
+    );
+
+    assert_map_body_wasm_mutation_rejected(&baseline, "mask", |bytes, body| {
+        let hits = function_operator_offsets(bytes, body[9], |op| {
+            matches!(op, wasmparser::Operator::I32And)
+        });
+        assert_eq!(hits.len(), 2, "get masks the home and next-slot indices");
+        assert_eq!(bytes[hits[0]], 0x71);
+        bytes[hits[0]] = 0x72;
+    });
+    assert_map_body_wasm_mutation_rejected(&baseline, "cached-hash-condition", |bytes, body| {
+        let hits = function_operator_offsets(bytes, body[9], |op| {
+            matches!(op, wasmparser::Operator::I32Eq)
+        });
+        assert_eq!(hits.len(), 2, "get compares cached hash and wrap index");
+        assert_eq!(bytes[hits[0]], 0x46);
+        bytes[hits[0]] = 0x47;
+    });
+    assert_map_body_wasm_mutation_rejected(&baseline, "equality-callee", |bytes, body| {
+        let hits = function_operator_offsets(
+            bytes,
+            body[13],
+            |op| matches!(op, wasmparser::Operator::Call { function_index } if *function_index == body[14]),
+        );
+        assert_eq!(hits.len(), 1, "key equality wrapper calls __aint_eq once");
+        assert!(body[13] < 128, "fixture call target uses a one-byte LEB");
+        assert_eq!(bytes[hits[0]], 0x10);
+        bytes[hits[0] + 1] = body[13] as u8;
+    });
+    assert_map_body_wasm_mutation_rejected(&baseline, "null-return-tag", |bytes, body| {
+        let hits = function_operator_offsets(bytes, body[9], |op| {
+            matches!(op, wasmparser::Operator::I32Const { value: 0 })
+        });
+        let hit = *hits.last().expect("get has a null-return tag");
+        assert_eq!(&bytes[hit..hit + 2], &[0x41, 0x00]);
+        bytes[hit + 1] = 1;
+    });
+    assert_map_body_wasm_mutation_rejected(&baseline, "wrap-comparison", |bytes, body| {
+        let hits = function_operator_offsets(bytes, body[9], |op| {
+            matches!(op, wasmparser::Operator::I32Eq)
+        });
+        assert_eq!(hits.len(), 2, "get compares cached hash and wrap index");
+        let hit = *hits.last().unwrap();
+        assert_eq!(bytes[hit], 0x46);
+        bytes[hit] = 0x47;
+    });
+
+    let hostile = temp_dir("cert-map-get-key-box-type");
+    copy_dir_all(&baseline, &hostile);
+    let plans_path = hostile.join("cert/Plans.lean");
+    let mut plans = std::fs::read_to_string(&plans_path).unwrap();
+    let descriptor = map_body_descriptor(&hostile.join("cert"));
+    let honest = descriptor
+        .iter()
+        .map(u32::to_string)
+        .collect::<Vec<_>>()
+        .join(", ");
+    let mut changed = descriptor;
+    changed[5] += 1;
+    let hostile_descriptor = changed
+        .iter()
+        .map(u32::to_string)
+        .collect::<Vec<_>>()
+        .join(", ");
+    assert!(plans.contains(&honest));
+    plans = plans.replacen(&honest, &hostile_descriptor, 1);
+    std::fs::write(&plans_path, plans).unwrap();
+    let (ok, report) = check_certificate(
+        &hostile.join("cert_map_get_body.wasm"),
+        &hostile.join("cert"),
+    );
+    assert!(!ok, "changed key-box type must be rejected:\n{report}");
 }
 
 /// The certified entry named `name` in a public manifest.
@@ -581,8 +772,8 @@ fn certify_goal_matrix_manifest_tracks_current_surface() {
     );
     assert_eq!(
         manifest["schema_version"].as_u64(),
-        Some(10),
-        "schema 10 binds certified functions by index, over the one plan grammar"
+        Some(11),
+        "schema 11 binds certified functions by index, over the one plan grammar"
     );
     assert_eq!(
         manifest["target"].as_str(),
@@ -599,7 +790,7 @@ fn certify_goal_matrix_manifest_tracks_current_surface() {
         Some(aver::codegen::cert::RUNTIME_ABI),
         "the wasm-gc runtime ABI is pinned exactly"
     );
-    assert_eq!(aver::codegen::cert::CERT_SCHEMA_VERSION, 10);
+    assert_eq!(aver::codegen::cert::CERT_SCHEMA_VERSION, 11);
     // Every certified export carries a plan-equals-source bridge, in obligation
     // order, unless one of its parameters has no decoder in this version — in
     // which case it is listed, with that reason, under `sourceBridgesDeclined`.

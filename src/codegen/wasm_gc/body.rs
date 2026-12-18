@@ -94,6 +94,9 @@ pub(super) struct FnMap {
     /// Key is the canonical `Map<K,V>` Aver string. Body emit looks
     /// the canonical up by inferring the type of the map argument.
     pub(super) map_helpers: std::collections::HashMap<String, super::maps::MapKVHelpers>,
+    /// Per-key hash/equality wrappers used by the Map helpers. Certification
+    /// needs their exact indices to pin the complete lookup dependency cone.
+    pub(super) map_key_helpers: std::collections::HashMap<String, super::maps::KeyHelpers>,
     /// Per-`List<T>` helpers (len / reverse). Key = canonical Aver
     /// string `List<T>`.
     pub(super) list_ops: std::collections::HashMap<String, super::lists::ListOps>,
