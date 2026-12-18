@@ -397,8 +397,9 @@ impl Env<'_> {
                 .as_ref()
                 .is_some_and(|ih| ih.structural && ih.nested_lists.len() < 2);
         let tuple = matches!(on.ty(), Some(Type::Tuple(_)));
+        let indexed = self.structural_indexed_read(&on);
         if (finite && !tuple)
-            || (mentions_any(&on, &self.split_binders) && !nested_list && !tuple)
+            || (mentions_any(&on, &self.split_binders) && !nested_list && !tuple && !indexed)
             || self.hyp_for(&on).is_some()
         {
             return None;
@@ -467,7 +468,9 @@ impl Env<'_> {
         {
             return None;
         }
-        if (mentions_any(&on, &self.split_binders) && !matches!(on.ty(), Some(Type::Tuple(_))))
+        if (mentions_any(&on, &self.split_binders)
+            && !matches!(on.ty(), Some(Type::Tuple(_)))
+            && !self.structural_indexed_read(&on))
             || self.hyp_for(&on).is_some()
         {
             return None;
@@ -485,6 +488,16 @@ impl Env<'_> {
             ctors,
             opened: None,
         })
+    }
+
+    /// An indexed child introduced during size induction is another place
+    /// to use the ordinary Option split. The successful branch still has
+    /// to prove its strict size premise; a repeated subject is excluded by
+    /// hyp_for and the normal depth/fuel budgets still apply.
+    fn structural_indexed_read(&self, on: &Term) -> bool {
+        self.length_ih.as_ref().is_some_and(|ih| ih.structural)
+            && matches!(&on.node, ResolvedExpr::Call(ResolvedCallee::Builtin(b), xs)
+                if b == "Vector.get" && xs.len() == 2)
     }
 
     /// `lhs = rhs` in one case per constructor of `st.on`, each under the

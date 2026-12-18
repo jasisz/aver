@@ -2702,6 +2702,15 @@ pub fn analyze_plans_in_scope(
             );
         } else if supports_single_string_pos_advance(fd) {
             plans.insert(fd.name.clone(), RecursionPlan::StringPosAdvance);
+        } else if let Some(ranks) = cycle_measure_ranks(&[fd], inputs) {
+            // The component analysis applies to self recursion too,
+            // including children reached through successful indexed reads.
+            plans.insert(
+                fd.name.clone(),
+                RecursionPlan::MutualSizeOfRanked {
+                    rank: ranks[&fd.name],
+                },
+            );
         } else {
             issues.push(ProofModeIssue {
                 line: fd.line,

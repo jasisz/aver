@@ -1849,6 +1849,9 @@ impl Env<'_> {
                 }
             }
             ResolvedExpr::Call(ResolvedCallee::Fn(id), args) => {
+                if let Some(rewrite) = self.shorter_rewrite(cur) {
+                    return Ok(Step::Progress(Box::new(rewrite)));
+                }
                 let Some(def) = self.def(*id) else {
                     if self.inputs.recursive_fns.contains(id) {
                         self.note_closed_recursion(*id);
@@ -2787,6 +2790,28 @@ impl Env<'_> {
                             bind(&["v", "i"], vec![w.clone(), j.clone()]),
                             vec![p],
                         )
+                    } else if let Some(list) = builtin(w, "Vector.fromList", 1) {
+                        if matches!(&list[0].node, ResolvedExpr::List(xs) if xs.is_empty()) {
+                            (WallRule::VecGetNil, bind(&["i"], vec![j.clone()]), vec![])
+                        } else if let Some(cell) = builtin(&list[0], "List.prepend", 2) {
+                            if term::canon_eq(j, &int(0)) {
+                                (WallRule::VecGetConsZero, bind(&["x", "l"], cell), vec![])
+                            } else if let Some((true, p)) =
+                                decided(self, term::binop(BinOp::Neq, j.clone(), int(0)))?
+                            {
+                                let mut values = cell;
+                                values.push(j.clone());
+                                (
+                                    WallRule::VecGetConsNext,
+                                    bind(&["x", "l", "i"], values),
+                                    vec![p],
+                                )
+                            } else {
+                                return Ok(None);
+                            }
+                        } else {
+                            return Ok(None);
+                        }
                     } else {
                         return Ok(None);
                     }
@@ -4754,6 +4779,9 @@ impl Env<'_> {
     }
 
     fn evaluate_to_meet(&mut self, lhs: &Term, rhs: &Term, depth: usize) -> Result<Proof, String> {
+        if let Some(proof) = self.shorter_equality(lhs, rhs) {
+            return Ok(proof);
+        }
         if term::bool_value(rhs) == Some(true)
             && let Some(proof) = self.below_size_bound(lhs)
         {
@@ -4768,6 +4796,11 @@ impl Env<'_> {
         let r = self.whnf(rhs)?;
         if term::canon_eq(l.chain.cur(), r.chain.cur()) {
             return Ok(meet(l.chain, r.chain));
+        }
+        if let Some(proof) = self.shorter_equality(l.chain.cur(), r.chain.cur()) {
+            let mut left = l.chain;
+            left.push(proof, r.chain.cur().clone());
+            return Ok(meet(left, r.chain));
         }
         if self.length_ih.is_some()
             && let Some(out) = self.cut_in_shorter(l.chain.cur(), r.chain.cur(), depth)

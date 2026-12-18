@@ -344,6 +344,20 @@ fn arm_scope(
     subject_origin: Option<&Origin>,
     heads_are_parts: bool,
 ) -> Scope {
+    // A successful indexed read is a structural child of its vector.
+    // This is not a list-length edge. Resolve before clearing shadowed
+    // binders, and add exactly one path component for the Some field.
+    let indexed_origin = if heads_are_parts
+        && matches!(pattern, Pattern::Constructor(c, xs) if c == "Option.Some" && xs.len() == 1)
+        && let Expr::FnCall(f, xs) = &subject.node
+        && expr_to_dotted_name(f).as_deref() == Some("Vector.get")
+        && xs.len() == 2
+    {
+        expression_origin(&xs[0], scope)
+    } else {
+        None
+    };
+    let subject_origin = subject_origin.or(indexed_origin.as_ref());
     let mut scoped = scope.clone();
     for bound in pattern_bound_names(pattern) {
         scoped.tracked.remove(bound);

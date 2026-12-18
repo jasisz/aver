@@ -237,6 +237,22 @@ theorem list_contains_cons_other {α : Type} [BEq α] (x : α) (a : List α) (y 
 theorem vector_to_list_of_list {α : Type} (l : List α) : l.toArray.toList = l := List.toList_toArray
 theorem vector_of_list_to_list {α : Type} (v : Array α) : v.toList.toArray = v := Array.toArray_toList
 theorem vector_len_as_list {α : Type} (v : Array α) : (v.size : Int) = (v.toList.length : Int) := by simp
+theorem vector_get_nil {α : Type} (i : Int) :
+    (if i < 0 then Option.none else ([] : List α).toArray[i.toNat]?) = none := by
+  split <;> simp
+theorem vector_get_cons_zero {α : Type} (x : α) (l : List α) :
+    (if (0 : Int) < 0 then Option.none else (x :: l).toArray[(0 : Int).toNat]?) = some x := by simp
+theorem vector_get_cons_next {α : Type} (x : α) (l : List α) (i : Int)
+    (h : (i != 0) = true) :
+    (if i < 0 then Option.none else (x :: l).toArray[i.toNat]?) =
+      (if i - 1 < 0 then Option.none else l.toArray[(i - 1).toNat]?) := by
+  have hi : i ≠ 0 := by simpa using h
+  by_cases hn : i < 0
+  · simp [hn, show i - 1 < 0 by omega]
+  · have hs : i.toNat = (i - 1).toNat + 1 := by omega
+    simp only [if_neg hn, if_neg (show ¬ i - 1 < 0 by omega), List.getElem?_toArray]
+    rw [hs]
+    rfl
 theorem vector_get_negative {α : Type} (v : Array α) (i : Int) (h : decide (i < 0) = true) :
     (if i < 0 then Option.none else v[Int.toNat i]?) = Option.none := by
   simp [of_decide_eq_true h]
@@ -480,6 +496,9 @@ fn lemma(rule: WallRule) -> &'static str {
         WallRule::VecLenToList => "AverSteps.vector_len_as_list",
         WallRule::VecGetNegative => "AverSteps.vector_get_negative",
         WallRule::VecGetPastEnd => "AverSteps.vector_get_past_end",
+        WallRule::VecGetNil => "AverSteps.vector_get_nil",
+        WallRule::VecGetConsZero => "AverSteps.vector_get_cons_zero",
+        WallRule::VecGetConsNext => "AverSteps.vector_get_cons_next",
         WallRule::VecSetOutOfRange => "AverSteps.vector_set_out_of_range",
         WallRule::VecGetSetSame => "AverSteps.vector_get_set_same",
         WallRule::VecGetSetOther => "AverSteps.vector_get_set_other",
@@ -1563,6 +1582,13 @@ impl Renderer<'_> {
                         "have steps_part_{i} : {} := {}; ",
                         self.eqn(e),
                         self.proof(&Proof::Hyp(n.clone()), hyps)?
+                    ));
+                    // The lemma only elaborates on an actual successful
+                    // indexed-read equation. It is proved from Lean core's
+                    // Array membership size bound, not an added axiom.
+                    local.push_str(&format!(
+                        "(try have steps_index_{i} := AverMeasure.indexed_size steps_part_{i}); \
+                         (try have steps_index_rev_{i} := AverMeasure.indexed_size steps_part_{i}.symm); "
                     ));
                 }
                 format!("by {local}simp_all [AverMeasure.array_size_eq]; omega")

@@ -1671,7 +1671,7 @@ fn emit_measured_group(fns: &[&FnDef], measures: &[NativeMeasure], ctx: &Codegen
         // (then the lex rank closes the same-size step); `AverMap.*` is always
         // in scope via the imported prelude, and `try` no-ops where absent.
         lines.push(format!(
-            "{indent}decreasing_by all_goals (first | decreasing_tactic | (simp_wf; (try simp only [AverMap.entries, AverMap.fromList]); (try simp_all [AverMeasure.array_size_eq]); first | omega | (constructor <;> first | rfl | omega)))"
+            "{indent}decreasing_by all_goals (first | decreasing_tactic | (simp_wf; (try dsimp +zetaDelta only at *); (try have := AverMeasure.indexed_size (by assumption)); (try simp only [AverMap.entries, AverMap.fromList]); (try simp_all [AverMeasure.array_size_eq]); first | omega | (grind [→ AverMeasure.array_get_size, AverMeasure.array_size_eq]) | (constructor <;> first | rfl | omega)))"
         ));
         lines.push(String::new());
     }

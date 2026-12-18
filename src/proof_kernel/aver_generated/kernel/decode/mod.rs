@@ -3338,7 +3338,7 @@ pub fn shrinks(
     }
 }
 
-/// A version 20 proof script, including untrusted explicit termination contracts.
+/// A version 21 proof script, including independently checked indexed-child structural descent.
 pub fn script(
     s @ _: &crate::proof_kernel::aver_generated::kernel::sexp::Sexp,
 ) -> Result<crate::proof_kernel::aver_generated::kernel::proof::Script, AverStr> {
@@ -3356,7 +3356,7 @@ pub fn script(
         crate::proof_kernel::aver_generated::kernel::sexp::Sexp::Atom(v) => {
             let v = v.clone();
             match &*v {
-        "20" => {
+        "21" => {
             { let __list_subject = rest; match aver_rt::list_uncons(&__list_subject) { Some((o, __pat5)) => { { let __list_subject = __pat5; match aver_rt::list_uncons(&__list_subject) { Some((__pat6, __pat7)) => { match __pat6 {
         crate::proof_kernel::aver_generated::kernel::sexp::Sexp::Node(__pat8) => {
             { let __list_subject = __pat8; match aver_rt::list_uncons(__list_subject) { Some((__pat9, ds)) => { match __pat9 {

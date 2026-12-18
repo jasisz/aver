@@ -107,6 +107,9 @@ pub fn emit_fn_def_proof(fd: &FnDef, ctx: &CodegenContext) -> Option<String> {
     if !is_pure_fn(fd) {
         return None;
     }
+    if let Some(native) = emit_native_mutual_sizeof_group(&[fd], ctx) {
+        return Some(native);
+    }
 
     if let Some(crate::ir::RecursionContract::ExplicitShrinks { entries, .. }) =
         crate::codegen::common::find_fn_contract_for_fn(ctx, fd).and_then(|c| c.recursion.as_ref())

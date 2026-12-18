@@ -112,6 +112,9 @@ pub enum WallRule {
     VecLenToList,
     VecGetNegative,
     VecGetPastEnd,
+    VecGetNil,
+    VecGetConsZero,
+    VecGetConsNext,
     VecSetOutOfRange,
     VecGetSetSame,
     VecGetSetOther,
@@ -130,7 +133,7 @@ pub enum WallRule {
 }
 
 impl WallRule {
-    pub const ALL: [WallRule; 74] = [
+    pub const ALL: [WallRule; 77] = [
         WallRule::AndTrueL,
         WallRule::AndFalseL,
         WallRule::AndTrueR,
@@ -193,6 +196,9 @@ impl WallRule {
         WallRule::VecLenToList,
         WallRule::VecGetNegative,
         WallRule::VecGetPastEnd,
+        WallRule::VecGetNil,
+        WallRule::VecGetConsZero,
+        WallRule::VecGetConsNext,
         WallRule::VecSetOutOfRange,
         WallRule::VecGetSetSame,
         WallRule::VecGetSetOther,
@@ -272,6 +278,9 @@ impl WallRule {
             WallRule::VecLenToList => "vector.len.to_list",
             WallRule::VecGetNegative => "vector.get.negative",
             WallRule::VecGetPastEnd => "vector.get.past_end",
+            WallRule::VecGetNil => "vector.get.nil",
+            WallRule::VecGetConsZero => "vector.get.cons_zero",
+            WallRule::VecGetConsNext => "vector.get.cons_next",
             WallRule::VecSetOutOfRange => "vector.set.out_of_range",
             WallRule::VecGetSetSame => "vector.get.set_same",
             WallRule::VecGetSetOther => "vector.get.set_other",
@@ -333,6 +342,9 @@ impl WallRule {
             WallRule::VecLenToList => &["v"],
             WallRule::VecGetNegative => &["v", "i"],
             WallRule::VecGetPastEnd => &["v", "i"],
+            WallRule::VecGetNil => &["i"],
+            WallRule::VecGetConsZero => &["x", "l"],
+            WallRule::VecGetConsNext => &["x", "l", "i"],
             WallRule::VecSetOutOfRange => &["v", "i", "x"],
             WallRule::VecGetSetSame => &["v", "i", "x"],
             WallRule::VecGetSetOther => &["v", "i", "x", "j"],
@@ -739,6 +751,27 @@ impl WallRule {
             WallRule::VecGetPastEnd => (
                 vec![is(cmp(BinOp::Gte, ii(), vlen(vv())), true)],
                 Eqn::new(vget(vv(), ii()), none()),
+            ),
+            WallRule::VecGetNil => (
+                vec![],
+                Eqn::new(vget(vb("Vector.fromList", vec![nil()], None), ii()), none()),
+            ),
+            WallRule::VecGetConsZero => (
+                vec![],
+                Eqn::new(
+                    vget(vb("Vector.fromList", vec![cons(x(), l())], None), i(0)),
+                    some(x()),
+                ),
+            ),
+            WallRule::VecGetConsNext => (
+                vec![is(cmp(BinOp::Neq, ii(), i(0)), true)],
+                Eqn::new(
+                    vget(vb("Vector.fromList", vec![cons(x(), l())], None), ii()),
+                    vget(
+                        vb("Vector.fromList", vec![l()], None),
+                        binop(BinOp::Sub, ii(), i(1)),
+                    ),
+                ),
             ),
             WallRule::VecSetOutOfRange => (
                 vec![is(

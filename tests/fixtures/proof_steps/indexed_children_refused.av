@@ -1,0 +1,40 @@
+module IndexedChildrenRefused
+    intent = "A successful read cannot justify a call on an unrelated or rebuilt vector, or a false result."
+
+type Tree
+    Leaf
+    Branch(Vector<Tree>)
+
+fn unrelated(tree: Tree, other: Vector<Tree>) -> Int
+    match tree
+        Tree.Leaf -> 0
+        Tree.Branch(_) -> match Vector.get(other, 0)
+            Option.None -> 0
+            Option.Some(child) -> unrelated(child, other)
+
+verify unrelated law leaf
+    given other: Vector<Tree> = [Vector.fromList([])]
+    unrelated(Tree.Leaf, other) => 0
+
+fn rebuilt(tree: Tree) -> Int
+    match tree
+        Tree.Leaf -> 0
+        Tree.Branch(_) -> match Vector.get(Vector.fromList([tree]), 0)
+            Option.None -> 0
+            Option.Some(child) -> rebuilt(child)
+
+verify rebuilt law leaf
+    given unused: Int = [0]
+    rebuilt(Tree.Leaf) => 0
+
+fn wrong(tree: Tree) -> Int
+    match tree
+        Tree.Leaf -> -1
+        Tree.Branch(children) -> match Vector.get(children, 0)
+            Option.None -> 0
+            Option.Some(child) -> wrong(child)
+
+verify wrong law nonnegative
+    given tree: Tree = [Tree.Branch(Vector.fromList([]))]
+    induction tree
+    wrong(tree) >= 0 holds

@@ -22,7 +22,7 @@ record Edge
     callee: String
 
 fn accepts(group: List<Def>) -> Bool
-    match List.len(group) > 1
+    match List.len(group) > 0
         false -> false
         true -> match select(group, [], 256)
             (ok, _) -> ok
@@ -83,7 +83,7 @@ fn origin(t: Term, scope: List<Binding>) -> Option<Bool>
 fn walk(t: Term, caller: String, ms: List<Measure>, scope: List<Binding>) -> Result<List<Edge>, Unit>
     match t
         Term.TCall(f, xs) -> Result.Ok(List.concat(callEdge(f, xs, caller, ms, scope)?, walkAll(xs, caller, ms, scope)?))
-        Term.TMatch(s, arms) -> Result.Ok(List.concat(walk(s, caller, ms, scope)?, walkArms(arms, origin(s, scope), caller, ms, scope)?))
+        Term.TMatch(s, arms) -> Result.Ok(List.concat(walk(s, caller, ms, scope)?, walkArms(arms, s, origin(s, scope), caller, ms, scope)?))
         Term.TGet(o, _) -> walk(o, caller, ms, scope)
         Term.TBi(_, xs) -> walkAll(xs, caller, ms, scope)
         Term.TOp(_, a, b) -> walkAll([a, b], caller, ms, scope)
@@ -106,10 +106,18 @@ fn walkAll(ts: List<Term>, caller: String, ms: List<Measure>, scope: List<Bindin
         [] -> Result.Ok([])
         [t, ..rest] -> Result.Ok(List.concat(walk(t, caller, ms, scope)?, walkAll(rest, caller, ms, scope)?))
 
-fn walkArms(arms: List<Arm>, part: Option<Bool>, caller: String, ms: List<Measure>, scope: List<Binding>) -> Result<List<Edge>, Unit>
+fn walkArms(arms: List<Arm>, subject: Term, part: Option<Bool>, caller: String, ms: List<Measure>, scope: List<Binding>) -> Result<List<Edge>, Unit>
     match arms
         [] -> Result.Ok([])
-        [a, ..rest] -> Result.Ok(List.concat(walk(a.body, caller, ms, armScope(a.pattern, part, scope))?, walkArms(rest, part, caller, ms, scope)?))
+        [a, ..rest] -> Result.Ok(List.concat(walk(a.body, caller, ms, indexedScope(subject, a.pattern, scope, armScope(a.pattern, part, scope)))?, walkArms(rest, subject, part, caller, ms, scope)?))
+
+fn indexedScope(subject: Term, p: Pat, outer: List<Binding>, inner: List<Binding>) -> List<Binding>
+    ? "Only the Some arm of a read from a tracked vector binds a strict child. Read the vector's origin before the pattern shadows names; keep the child only inside that arm."
+    match (subject, p)
+        (Term.TBi("Vector.get", [vector, _]), Pat.PCtor("Option.Some", [_])) -> match origin(vector, outer)
+            Option.Some(_) -> bindParts(Kernel.Subst.patNames(p), inner)
+            Option.None -> inner
+        _ -> inner
 
 fn armScope(p: Pat, part: Option<Bool>, scope: List<Binding>) -> List<Binding>
     names = Kernel.Subst.patNames(p)
@@ -201,8 +209,21 @@ fn search(small: Term, todo: List<Visit>, seen: List<Visit>, equations: List<Eqn
             (_, true) -> true
             _ -> match List.contains(seen, at)
                 true -> search(small, rest, seen, equations, fuel)
-                false -> search(small, List.concat(visits(parts(at.term)), List.concat(equalTo(at, equations), rest)), List.prepend(at, seen), equations, fuel - 1)
+                false -> search(small, List.concat(visits(List.concat(parts(at.term), indexedParts(at.term, equations))), List.concat(equalTo(at, equations), rest)), List.prepend(at, seen), equations, fuel - 1)
         _ -> false
+
+fn indexedParts(vector: Term, equations: List<Eqn>) -> List<Term>
+    ? "Equations are checked hypotheses in the caller's scope, never producer assertions. Only an exact successful read of this vector supplies an element."
+    match equations
+        [] -> []
+        [e, ..rest] -> List.concat(indexedPart(vector, e.lhs, e.rhs), List.concat(indexedPart(vector, e.rhs, e.lhs), indexedParts(vector, rest)))
+
+fn indexedPart(vector: Term, get: Term, some: Term) -> List<Term>
+    match (get, some)
+        (Term.TBi("Vector.get", [source, _]), Term.TCtor("Option.Some", [child])) -> match view(source) == vector
+            true -> [child]
+            false -> []
+        _ -> []
 
 fn listViewOf(listView: Term, vector: Term) -> Bool
     ? "Array.toList is a strict structural-size part: sizeOf vector = 1 + sizeOf vector.toList. No other computed view is admitted here."

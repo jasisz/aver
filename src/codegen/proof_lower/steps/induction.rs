@@ -1636,7 +1636,7 @@ impl Env<'_> {
     /// The premise of the law of an induction on a list's length at one
     /// instance: that the list is shorter than the bound, then the carried
     /// facts there.
-    fn shorter_premise(&mut self, premise: &Term) -> Option<Proof> {
+    pub(super) fn shorter_premise(&mut self, premise: &Term) -> Option<Proof> {
         let (first, rest) = match &premise.node {
             ResolvedExpr::Call(ResolvedCallee::Builtin(b), args)
                 if b == "Bool.and" && args.len() == 2 =>

@@ -1,0 +1,44 @@
+module VectorGetList
+    intent = "Indexed reads from list-built vectors agree with ordinary recursive selection."
+
+fn at(xs: List<Int>, index: Int) -> Int
+    match xs
+        [] -> -7
+        [x, ..rest] -> match index == 0
+            true -> x
+            false -> at(rest, index - 1)
+
+verify at law negative
+    given xs: List<Int> = [[], [3, 5]]
+    given index: Int = [-2, -1]
+    when index < 0
+    induction xs
+    using []
+    at(xs, index) => -7
+
+verify at law indexed
+    given xs: List<Int> = [[], [3, 5]]
+    given index: Int = [-1, 0, 1, 3]
+    induction xs
+    using []
+    Option.withDefault(Vector.get(Vector.fromList(xs), index), -7) => at(xs, index)
+
+fn first(x: Int, xs: List<Int>) -> Option<Int>
+    Vector.get(Vector.fromList(List.prepend(x, xs)), 0)
+
+verify first law head
+    given x: Int = [0, 5]
+    given xs: List<Int> = [[], [3]]
+    using []
+    first(x, xs) => Option.Some(x)
+
+fn next(x: Int, xs: List<Int>, index: Int) -> Option<Int>
+    Vector.get(Vector.fromList(List.prepend(x, xs)), index)
+
+verify next law tail
+    given x: Int = [0, 5]
+    given xs: List<Int> = [[], [3]]
+    given index: Int = [1, 2]
+    when index > 0
+    using []
+    next(x, xs, index) => Vector.get(Vector.fromList(xs), index - 1)

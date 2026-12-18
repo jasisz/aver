@@ -8,7 +8,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use crate::ir::hir::{ResolvedCallee, ResolvedExpr, ResolvedPattern};
+use crate::ir::hir::{BuiltinCtor, ResolvedCallee, ResolvedCtor, ResolvedExpr, ResolvedPattern};
 use crate::ir::identity::FnId;
 
 use super::{
@@ -62,6 +62,11 @@ pub fn below(smaller: &Term, larger: &Term, equations: &[super::Eqn]) -> bool {
         seen.push((at.clone(), strict));
         for eq in equations {
             let (a, b) = (view(&eq.lhs), view(&eq.rhs));
+            for (get, some) in [(&a, &b), (&b, &a)] {
+                if let Some(child) = indexed_child(&at, get, some) {
+                    todo.push((view(child), true));
+                }
+            }
             if at == a {
                 todo.push((b.clone(), strict));
             }
@@ -74,6 +79,23 @@ pub fn below(smaller: &Term, larger: &Term, equations: &[super::Eqn]) -> bool {
         }
     }
     false
+}
+
+/// Only a checked equality with a successful read creates this edge.
+/// Neither a bare read nor an element of a different vector is a child.
+fn indexed_child<'a>(vector: &Term, get: &Term, some: &'a Term) -> Option<&'a Term> {
+    let ResolvedExpr::Call(ResolvedCallee::Builtin(b), args) = &get.node else {
+        return None;
+    };
+    let ResolvedExpr::Ctor(c, fields) = &some.node else {
+        return None;
+    };
+    (b == "Vector.get"
+        && args.len() == 2
+        && view(&args[0]) == *vector
+        && matches!(c, ResolvedCtor::Builtin(BuiltinCtor::OptionSome))
+        && fields.len() == 1)
+        .then(|| &fields[0])
 }
 
 fn list_view_of(view: &Term, vector: &Term) -> bool {
@@ -133,9 +155,6 @@ pub fn accepts(def: &Def, ds: &[Def]) -> bool {
 
 pub fn measured_place(def: &Def, ds: &[Def]) -> Option<usize> {
     let peers = induct::helpers(def.fn_id, ds);
-    if peers.is_empty() {
-        return None;
-    }
     let group: Vec<&Def> = ds
         .iter()
         .filter(|d| d.fn_id == def.fn_id || peers.contains(&d.fn_id))
@@ -257,6 +276,14 @@ fn walk(
                 return false;
             }
             let part = origin(subject, scope);
+            let indexed = match &subject.node {
+                ResolvedExpr::Call(ResolvedCallee::Builtin(b), xs)
+                    if b == "Vector.get" && xs.len() == 2 =>
+                {
+                    origin(&xs[0], scope)
+                }
+                _ => None,
+            };
             return arms.iter().all(|arm| {
                 let mut inner = scope.clone();
                 let names = term::pattern_binders(&arm.pattern);
@@ -276,6 +303,15 @@ fn walk(
                             }
                         }
                         _ => {}
+                    }
+                }
+                if indexed.is_some()
+                    && let ResolvedPattern::Ctor(c, fields) = &arm.pattern
+                    && matches!(c, ResolvedCtor::Builtin(BuiltinCtor::OptionSome))
+                    && fields.len() == 1
+                {
+                    for n in term::pattern_binders(&arm.pattern) {
+                        inner.insert(n, true);
                     }
                 }
                 walk(&arm.body, caller, selected, &inner, same)

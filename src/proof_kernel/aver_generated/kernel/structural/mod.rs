@@ -130,7 +130,7 @@ pub fn accepts(
     mut group @ _: aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Def>,
 ) -> bool {
     crate::proof_kernel::cancel_checkpoint();
-    if (((group).len() as i64) > 1i64) {
+    if (((group).len() as i64) > 0i64) {
         {
             let (ok, _) = {
                 let __arg2 @ _ = <aver_rt::AverList<Measure>>::empty();
@@ -595,7 +595,7 @@ pub fn walk(
                                     s, scope,
                                 );
                             crate::proof_kernel::aver_generated::kernel::structural::walkArms(
-                                arms, &__arg20, caller, ms, scope,
+                                arms, s, &__arg20, caller, ms, scope,
                             )
                         }?,
                     ));
@@ -748,6 +748,7 @@ pub fn walkAll(
 #[inline(always)]
 pub fn walkArms(
     arms @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::term::Arm>,
+    subject @ _: &crate::proof_kernel::aver_generated::kernel::term::Term,
     part @ _: &Option<bool>,
     caller @ _: AverStr,
     ms @ _: &aver_rt::AverList<Measure>,
@@ -759,22 +760,92 @@ pub fn walkArms(
         match aver_rt::list_uncons(__list_subject) {
             Some((a, rest)) => Ok(aver_rt::AverList::concat(
                 &{
-                    let __arg7 @ _ =
-                        crate::proof_kernel::aver_generated::kernel::structural::armScope(
-                            &a.pattern, part, scope,
-                        );
+                    let __arg9 @ _ = {
+                        let __arg8 @ _ =
+                            crate::proof_kernel::aver_generated::kernel::structural::armScope(
+                                &a.pattern, part, scope,
+                            );
+                        crate::proof_kernel::aver_generated::kernel::structural::indexedScope(
+                            subject.clone(),
+                            &a.pattern,
+                            scope,
+                            __arg8,
+                        )
+                    };
                     crate::proof_kernel::aver_generated::kernel::structural::walk(
                         &a.body,
                         caller.clone(),
                         ms,
-                        &__arg7,
+                        &__arg9,
                     )
                 }?,
                 &crate::proof_kernel::aver_generated::kernel::structural::walkArms(
-                    &rest, part, caller, ms, scope,
+                    &rest, subject, part, caller, ms, scope,
                 )?,
             )),
             None => Ok(aver_rt::AverList::empty()),
+        }
+    }
+}
+
+/// Only the Some arm of a read from a tracked vector binds a strict child. Read the vector's origin before the pattern shadows names; keep the child only inside that arm.
+pub fn indexedScope(
+    mut subject @ _: crate::proof_kernel::aver_generated::kernel::term::Term,
+    p @ _: &crate::proof_kernel::aver_generated::kernel::term::Pat,
+    outer @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::term::Binding>,
+    mut inner @ _: aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::term::Binding>,
+) -> aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::term::Binding> {
+    crate::proof_kernel::cancel_checkpoint();
+    {
+        let (__pat0, __pat1) = (subject, p.clone());
+        {
+            let __t = __pat0;
+            match __t.view() {
+                crate::proof_kernel::aver_generated::kernel::term::Term__view::TBi(
+                    ____pat2_fields,
+                ) => {
+                    let __pat2 = &____pat2_fields.1;
+                    let __pat3 = &____pat2_fields.0;
+                    match &**__pat2 {
+                        "Vector.get" => {
+                            let __list_subject = __pat3;
+                            match aver_rt::list_uncons(__list_subject) {
+                                Some((vector, __pat4)) => {
+                                    let __list_subject = __pat4;
+                                    match aver_rt::list_uncons_cloned(&__list_subject) {
+                                        Some((_, __pat5)) => {
+                                            let __list_subject = __pat5;
+                                            if __list_subject.is_empty() {
+                                                match __pat1 {
+        crate::proof_kernel::aver_generated::kernel::term::Pat::PCtor(__pat6, __pat7) => {
+            match &*__pat6 {
+        "Option.Some" => {
+            { let __list_subject = __pat7; match aver_rt::list_uncons_cloned(&__list_subject) { Some((_, __pat8)) => { { let __list_subject = __pat8; if __list_subject.is_empty() { match crate::proof_kernel::aver_generated::kernel::structural::origin(vector, outer) { Some(_) => { { let __arg14 @ _ = crate::proof_kernel::aver_generated::kernel::subst::patNames(p); crate::proof_kernel::aver_generated::kernel::structural::bindParts(&__arg14, inner) } }, None => { inner } } } else { inner } } }, None => { inner } } }
+        },
+        _ => {
+            inner
+        }
+    }
+        },
+        _ => {
+            inner
+        }
+    }
+                                            } else {
+                                                inner
+                                            }
+                                        }
+                                        None => inner,
+                                    }
+                                }
+                                None => inner,
+                            }
+                        }
+                        _ => inner,
+                    }
+                }
+                _ => inner,
+            }
         }
     }
 }
@@ -1241,7 +1312,7 @@ pub fn search(
                                     }
                                 } else {
                                     {
-                                        let __tco1 = aver_rt::AverList::concat(&{ let __arg7 @ _ = crate::proof_kernel::aver_generated::kernel::structural::parts(&at.term); crate::proof_kernel::aver_generated::kernel::structural::visits(&__arg7) }, &aver_rt::AverList::concat(&crate::proof_kernel::aver_generated::kernel::structural::equalTo(&at, equations), &rest));
+                                        let __tco1 = aver_rt::AverList::concat(&{ let __arg7 @ _ = aver_rt::AverList::concat(&crate::proof_kernel::aver_generated::kernel::structural::parts(&at.term), &crate::proof_kernel::aver_generated::kernel::structural::indexedParts(&at.term, equations)); crate::proof_kernel::aver_generated::kernel::structural::visits(&__arg7) }, &aver_rt::AverList::concat(&crate::proof_kernel::aver_generated::kernel::structural::equalTo(&at, equations), &rest));
                                         let __tco2 = aver_rt::AverList::prepend_owned(at, seen);
                                         let __tco4 = fuel.sub_owned(&aver_rt::AverInt::from_i64(1));
                                         todo = __tco1;
@@ -1256,6 +1327,103 @@ pub fn search(
                 } else {
                     return false;
                 }
+            }
+        }
+    }
+}
+
+/// Equations are checked hypotheses in the caller's scope, never producer assertions. Only an exact successful read of this vector supplies an element.
+#[inline(always)]
+pub fn indexedParts(
+    vector @ _: &crate::proof_kernel::aver_generated::kernel::term::Term,
+    equations @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::term::Eqn>,
+) -> aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::term::Term> {
+    crate::proof_kernel::cancel_checkpoint();
+    {
+        let __list_subject = equations;
+        match aver_rt::list_uncons(__list_subject) {
+            Some((e, rest)) => aver_rt::AverList::concat(
+                &crate::proof_kernel::aver_generated::kernel::structural::indexedPart(
+                    vector,
+                    e.lhs.clone(),
+                    e.rhs.clone(),
+                ),
+                &aver_rt::AverList::concat(
+                    &crate::proof_kernel::aver_generated::kernel::structural::indexedPart(
+                        vector,
+                        e.rhs.clone(),
+                        e.lhs.clone(),
+                    ),
+                    &crate::proof_kernel::aver_generated::kernel::structural::indexedParts(
+                        vector, &rest,
+                    ),
+                ),
+            ),
+            None => aver_rt::AverList::empty(),
+        }
+    }
+}
+
+pub fn indexedPart(
+    vector @ _: &crate::proof_kernel::aver_generated::kernel::term::Term,
+    mut get @ _: crate::proof_kernel::aver_generated::kernel::term::Term,
+    mut some @ _: crate::proof_kernel::aver_generated::kernel::term::Term,
+) -> aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::term::Term> {
+    crate::proof_kernel::cancel_checkpoint();
+    {
+        let (__pat0, __pat1) = (get, some);
+        {
+            let __t = __pat0;
+            match __t.view() {
+                crate::proof_kernel::aver_generated::kernel::term::Term__view::TBi(
+                    ____pat2_fields,
+                ) => {
+                    let __pat2 = &____pat2_fields.1;
+                    let __pat3 = &____pat2_fields.0;
+                    match &**__pat2 {
+                        "Vector.get" => {
+                            let __list_subject = __pat3;
+                            match aver_rt::list_uncons(__list_subject) {
+                                Some((source, __pat4)) => {
+                                    let __list_subject = __pat4;
+                                    match aver_rt::list_uncons_cloned(&__list_subject) {
+                                        Some((_, __pat5)) => {
+                                            let __list_subject = __pat5;
+                                            if __list_subject.is_empty() {
+                                                {
+                                                    let __t = __pat1;
+                                                    match __t.view() {
+        crate::proof_kernel::aver_generated::kernel::term::Term__view::TCtor(____pat6_fields) => {
+            let __pat6 = &____pat6_fields.1;
+            let __pat7 = &____pat6_fields.0;
+            match &**__pat6 {
+        "Option.Some" => {
+            { let __list_subject = __pat7; match aver_rt::list_uncons(__list_subject) { Some((child, __pat8)) => { { let __list_subject = __pat8; if __list_subject.is_empty() { if (&(crate::proof_kernel::aver_generated::kernel::structural::view(source.clone())) == vector) { aver_rt::AverList::prepend_owned(child.clone(), aver_rt::AverList::empty()) } else { aver_rt::AverList::empty() } } else { aver_rt::AverList::empty() } } }, None => { aver_rt::AverList::empty() } } }
+        },
+        _ => {
+            aver_rt::AverList::empty()
+        }
+    }
+        },
+        _ => {
+            aver_rt::AverList::empty()
+        }
+    }
+                                                }
+                                            } else {
+                                                aver_rt::AverList::empty()
+                                            }
+                                        }
+                                        None => aver_rt::AverList::empty(),
+                                    }
+                                }
+                                None => aver_rt::AverList::empty(),
+                            }
+                        }
+                        _ => aver_rt::AverList::empty(),
+                    }
+                }
+                _ => aver_rt::AverList::empty(),
             }
         }
     }

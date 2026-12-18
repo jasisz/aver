@@ -1,0 +1,26 @@
+module SizeEquations
+    intent = "Strong induction uses equations under constructors, with explicit arguments from both sides."
+
+type Tree
+    Leaf(Int)
+    Wrap(Tree)
+    Branch(Vector<Tree>)
+
+fn kept(tree: Tree, spare: Int) -> Tree
+    match tree
+        Tree.Leaf(value) -> Tree.Leaf(value)
+        Tree.Wrap(child) -> Tree.Wrap(kept(child, spare))
+        Tree.Branch(children) -> chosen(children, spare)
+
+fn chosen(children: Vector<Tree>, spare: Int) -> Tree
+    match Vector.get(children, 0)
+        Option.None -> Tree.Leaf(0)
+        Option.Some(child) -> kept(child, spare)
+
+verify kept law irrelevant
+    given tree: Tree = [Tree.Leaf(0), Tree.Wrap(Tree.Leaf(2)), Tree.Branch(Vector.fromList([Tree.Wrap(Tree.Leaf(3))]))]
+    given left: Int = [0, 1]
+    given right: Int = [-1, 2]
+    induction tree
+    using []
+    kept(tree, left) => kept(tree, right)

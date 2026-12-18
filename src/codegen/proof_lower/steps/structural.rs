@@ -21,6 +21,114 @@ fn sized(t: &Term) -> Option<Term> {
 }
 
 impl Env<'_> {
+    /// Use an equation IH as a rewrite at a smaller argument. Generalized
+    /// variables absent from its left side keep their in-scope values;
+    /// the emitted Law step records those choices and proves every premise.
+    pub(crate) fn shorter_rewrite(&mut self, value: &Term) -> Option<(Proof, Term)> {
+        let ih = self.length_ih.as_ref()?;
+        if ih.busy || !ih.structural || term::bool_value(&ih.law.rhs) == Some(true) {
+            return None;
+        }
+        let law = ih.law.clone();
+        let mut found = Vec::new();
+        if !super::rewrite::matches(&law.lhs, value, &law.givens, &mut found) {
+            return None;
+        }
+        for n in &law.givens {
+            if !found.iter().any(|(key, _)| key == n) {
+                let v = term::var(n);
+                let (_, ty) = law.types.iter().find(|(key, _)| key == n)?;
+                v.set_ty(ty.clone());
+                found.push((n.clone(), v));
+            }
+        }
+        let subst = super::rewrite::ordered(&law.givens, found)?;
+        let next = canon(&term::subst(&law.rhs, &subst).ok()?);
+        if term::canon_eq(value, &next) {
+            return None;
+        }
+        let premise = canon(&term::subst(law.premise.as_ref()?, &subst).ok()?);
+        self.length_ih.as_mut()?.busy = true;
+        let proof = self.shorter_premise(&premise);
+        self.length_ih.as_mut()?.busy = false;
+        Some((
+            Proof::Law {
+                law: law.key,
+                subst,
+                premise: Some(Box::new(proof?)),
+            },
+            next,
+        ))
+    }
+
+    /// An equality IH is applied at both sides, so variables occurring
+    /// only on its right are instantiated explicitly too. Congruence
+    /// lifts the checked equality through matching expression shells;
+    /// never descend under match binders. This uses the same Law and
+    /// Subterm rules as predicate induction, with no equality test on
+    /// the result type (which can itself be a recursive container).
+    pub(crate) fn shorter_equality(&mut self, lhs: &Term, rhs: &Term) -> Option<Proof> {
+        let ih = self.length_ih.as_ref()?;
+        if ih.busy || term::bool_value(&ih.law.rhs) == Some(true) {
+            return None;
+        }
+        let law = ih.law.clone();
+        let (lhs, rhs) = (canon(lhs), canon(rhs));
+        if lhs == rhs {
+            return Some(Proof::Refl(lhs));
+        }
+        let mut found = Vec::new();
+        if super::rewrite::matches(&law.lhs, &lhs, &law.givens, &mut found)
+            && super::rewrite::matches(&law.rhs, &rhs, &law.givens, &mut found)
+            && let Some(subst) = super::rewrite::ordered(&law.givens, found)
+            && let Ok(premise) = term::subst(law.premise.as_ref()?, &subst)
+        {
+            self.length_ih.as_mut()?.busy = true;
+            let proof = self.shorter_premise(&canon(&premise));
+            self.length_ih.as_mut()?.busy = false;
+            if let Some(proof) = proof {
+                return Some(Proof::Law {
+                    law: law.key,
+                    subst,
+                    premise: Some(Box::new(proof)),
+                });
+            }
+        }
+        if matches!(lhs.node, ResolvedExpr::Match { .. })
+            || matches!(rhs.node, ResolvedExpr::Match { .. })
+        {
+            return None;
+        }
+        let left = term::children(&lhs);
+        let right = term::children(&rhs);
+        if left.is_empty() || left.len() != right.len() {
+            return None;
+        }
+        let mut shell = lhs.clone();
+        for (i, child) in right.iter().enumerate() {
+            shell = term::with_child(&shell, i, (*child).clone());
+        }
+        if shell != rhs {
+            return None;
+        }
+        let mut terms = vec![lhs.clone()];
+        let mut steps = Vec::new();
+        let mut current = lhs.clone();
+        for (i, (a, b)) in left.iter().zip(right).enumerate() {
+            if *a == b {
+                continue;
+            }
+            let proof = self.shorter_equality(a, b)?;
+            steps.push(Proof::Congr {
+                ctx: term::with_child(&current, i, term::hole()),
+                inner: Box::new(proof),
+            });
+            current = term::with_child(&current, i, b.clone());
+            terms.push(current.clone());
+        }
+        Some(Proof::Trans { terms, steps })
+    }
+
     pub(crate) fn below_size_bound(&mut self, goal: &Term) -> Option<Proof> {
         if !self.length_ih.as_ref()?.structural {
             return None;
