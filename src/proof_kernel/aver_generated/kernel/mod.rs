@@ -18,6 +18,8 @@ pub mod rules;
 
 pub mod sexp;
 
+pub mod structural;
+
 pub mod subst;
 
 pub mod term;

@@ -200,6 +200,27 @@ impl Env<'_> {
         ob: &Obligation,
         depth: usize,
     ) -> Result<Proof, String> {
+        let ds = self.reachable_defs(f);
+        if let Some(def) = self.def(f)
+            && induct::recursion(&def, &ds).is_err()
+            && let Some(place) = crate::ir::proof_steps::structural::measured_place(&def, &ds)
+        {
+            let mut calls = Vec::new();
+            calls_of(&ob.lhs, f, &mut calls);
+            calls_of(&ob.rhs, f, &mut calls);
+            for args in calls {
+                if let Some(t) = args.get(place)
+                    && let ResolvedExpr::Ident(v) = &t.node
+                    && ob
+                        .types
+                        .iter()
+                        .any(|(n, ty)| n == v && matches!(ty, Type::Named { .. }))
+                    && named.is_none_or(|n| n == v)
+                {
+                    return self.prove_by_measure_induction(true, v, ob, depth);
+                }
+            }
+        }
         if let Some(n) = named {
             if !self.recurses_on(f, n, ob) && ob.lists.iter().any(|l| l == n) {
                 return self
@@ -525,7 +546,7 @@ impl Env<'_> {
     /// Induction on the list given `v` for every value of the givens in
     /// `general`, the cell case under the claim at the tail at those
     /// givens as they stand and at each set of values in `at`.
-    fn list_induction_over(
+    pub(super) fn list_induction_over(
         &mut self,
         v: &str,
         general: &[String],
@@ -1167,6 +1188,8 @@ type Tried = (Term, Vec<(String, Eqn)>, Option<Proof>);
 /// at most as long as the bound.
 #[derive(Debug, Clone)]
 pub(crate) struct LengthIh {
+    pub structural: bool,
+    pub nested_lists: Vec<String>,
     pub law: crate::ir::proof_steps::LawRef,
     pub bound_hyp: String,
     /// Each instance looked at, the hypotheses in scope then, and its
@@ -1223,6 +1246,16 @@ impl Env<'_> {
         ob: &Obligation,
         depth: usize,
     ) -> Result<Proof, String> {
+        self.prove_by_measure_induction(false, v, ob, depth)
+    }
+
+    fn prove_by_measure_induction(
+        &mut self,
+        structural: bool,
+        v: &str,
+        ob: &Obligation,
+        depth: usize,
+    ) -> Result<Proof, String> {
         let mut fv = Vec::new();
         term::free_vars(&ob.lhs, &mut fv);
         term::free_vars(&ob.rhs, &mut fv);
@@ -1258,8 +1291,8 @@ impl Env<'_> {
         self.next_ih += 1;
         let ih = format!("ih{}", self.next_ih);
         let facts: Vec<Term> = carried.iter().map(|(_, e)| e.lhs.clone()).collect();
-        let law = crate::ir::proof_steps::length_ih(
-            &ih, v, &general, &ob.types, &bound, &facts, &ob.lhs, &ob.rhs,
+        let law = crate::ir::proof_steps::measure_ih(
+            structural, &ih, v, &general, &ob.types, &bound, &facts, &ob.lhs, &ob.rhs,
         );
         let n = term::var(&bound);
         n.set_ty(Type::Int);
@@ -1269,7 +1302,7 @@ impl Env<'_> {
         }
         let at_most = term::binop(
             crate::ast::BinOp::Lte,
-            term::builtin("List.len", vec![list.clone()], Some(Type::Int)),
+            crate::ir::proof_steps::structural::measure(structural, list.clone()),
             n,
         );
         let kept: Vec<(String, Eqn)> = self
@@ -1285,6 +1318,8 @@ impl Env<'_> {
             Eqn::new(canon(&at_most), term::boolean(true)),
         ));
         let outer = self.length_ih.replace(LengthIh {
+            structural,
+            nested_lists: Vec::new(),
             law,
             bound_hyp: bound_hyp.clone(),
             tried: Vec::new(),
@@ -1292,7 +1327,7 @@ impl Env<'_> {
         });
         // The list as `[]` and as a cell first, where the function reads it;
         // the claim as it stands otherwise.
-        let body = match (depth > 0)
+        let body = match (!structural && depth > 0)
             .then(|| self.split_list_var(&list, &ob.lhs, &ob.rhs, depth, false))
             .flatten()
         {
@@ -1302,6 +1337,7 @@ impl Env<'_> {
         self.length_ih = outer;
         self.hyps = saved;
         Ok(Proof::InductLength {
+            structural,
             var: v.to_string(),
             lhs: canon(&ob.lhs),
             rhs: canon(&ob.rhs),
@@ -1365,6 +1401,12 @@ impl Env<'_> {
         let mut found = Vec::new();
         for side in [lhs, rhs] {
             instances(side, &law, &mut Vec::new(), &mut found);
+        }
+        if self.length_ih.as_ref().is_some_and(|ih| ih.structural) {
+            let mut facts = Vec::new();
+            super::structural::fact_instances(lhs, &law, &mut facts);
+            super::structural::fact_instances(rhs, &law, &mut facts);
+            found.extend(facts.into_iter().map(|fact| (fact, Vec::new())));
         }
         let level = self.hyps.len();
         let mut cuts: Vec<(String, Term, Proof)> = Vec::new();
@@ -1500,7 +1542,11 @@ impl Env<'_> {
             }
             _ => (premise.clone(), None),
         };
-        let shorter = self.below_bound(&first)?;
+        let shorter = if self.length_ih.as_ref()?.structural {
+            self.below_size_bound(&first)?
+        } else {
+            self.below_bound(&first)?
+        };
         match rest {
             None => Some(shorter),
             Some(b) => {

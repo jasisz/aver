@@ -352,6 +352,8 @@ fn proofOf(tag: String, args: List<Sexp>) -> Result<Proof, String>
         "listinduct" -> listInductProof(args)
         "listcases" -> listCasesProof(args)
         "leninduct" -> lenInductProof(args)
+        "sizeinduct" -> sizeInductProof(args)
+        "subterm" -> subtermProof(args)
         "ring" -> ringProof(args)
         "linear" -> linearProof(args)
         _ -> Result.Err("unknown rule {tag}")
@@ -885,9 +887,9 @@ verify sigs
     sigs([Sexp.Node([Sexp.Atom("f"), Sexp.Node([Sexp.Atom("int")]), Sexp.Atom("bool")])]) => Result.Ok([FnSig(name = "f", params = [Ty.TyInt], ret = Ty.TyBool)])
 
 fn script(s: Sexp) -> Result<Script, String>
-    ? "(steps 16 (obligation …) (defs …) (consts …) (sums …) (recs …) (sigs …) (laws …) (proof …)); version 16 only."
+    ? "(steps 17 (obligation …) (defs …) (consts …) (sums …) (recs …) (sigs …) (laws …) (proof …)); version 17 only."
     match s
-        Sexp.Node([Sexp.Atom("steps"), Sexp.Atom("16"), o, Sexp.Node([Sexp.Atom("defs"), ..ds]), Sexp.Node([Sexp.Atom("consts"), ..cs]), Sexp.Node([Sexp.Atom("sums"), ..ss]), Sexp.Node([Sexp.Atom("recs"), ..rs]), Sexp.Node([Sexp.Atom("sigs"), ..gs]), Sexp.Node([Sexp.Atom("laws"), ..ls]), Sexp.Node([Sexp.Atom("proof"), p])]) -> scriptOf(law(o, "obligation")?, defs(ds)?, consts(cs)?, sums(ss)?, recs(rs)?, sigs(gs)?, laws(ls)?, proof(p)?)
+        Sexp.Node([Sexp.Atom("steps"), Sexp.Atom("17"), o, Sexp.Node([Sexp.Atom("defs"), ..ds]), Sexp.Node([Sexp.Atom("consts"), ..cs]), Sexp.Node([Sexp.Atom("sums"), ..ss]), Sexp.Node([Sexp.Atom("recs"), ..rs]), Sexp.Node([Sexp.Atom("sigs"), ..gs]), Sexp.Node([Sexp.Atom("laws"), ..ls]), Sexp.Node([Sexp.Atom("proof"), p])]) -> scriptOf(law(o, "obligation")?, defs(ds)?, consts(cs)?, sums(ss)?, recs(rs)?, sigs(gs)?, laws(ls)?, proof(p)?)
         Sexp.Node([Sexp.Atom("steps"), Sexp.Atom(v), ..rest]) -> Result.Err("unsupported step format version {v}")
         _ -> Result.Err("not a step script")
 
@@ -900,3 +902,16 @@ fn scriptOf(ob: Law, ds: List<Def>, cs: List<Const>, ss: List<Sum>, rs: List<Rec
 
 verify scriptOf
     scriptOf(Law(key = "k", givens = [], premise = [], lhs = Term.TUnit, rhs = Term.TUnit), [], [], [], [], [], Cited(laws = [], facts = []), Proof.PRefl(Term.TUnit)) => Result.Ok(Script(obligation = Law(key = "k", givens = [], premise = [], lhs = Term.TUnit, rhs = Term.TUnit), defs = [], consts = [], sums = [], recs = [], sigs = [], laws = [], facts = [], proof = Proof.PRefl(Term.TUnit)))
+
+fn sizeInductProof(args: List<Sexp>) -> Result<Proof, String>
+    ? "(sizeinduct NAME TERM TERM [(carry NAME…)] (GENERAL…) (BOUND HYP LAW) PROOF)"
+    match args
+        [Sexp.Atom(v), l, r, ..rest] -> match carried(rest)?
+            (ns, [gs, Sexp.Node([Sexp.Atom(n), Sexp.Atom(hn), Sexp.Atom(ih)]), c]) -> Result.Ok(Proof.PSizeInduct(v, term(l)?, term(r)?, ns, atoms(items(gs)?)?, n, hn, ih, proof(c)?))
+            _ -> Result.Err("malformed sizeinduct")
+        _ -> Result.Err("malformed sizeinduct")
+
+fn subtermProof(args: List<Sexp>) -> Result<Proof, String>
+    match args
+        [a, b, hs] -> Result.Ok(Proof.PSubterm(term(a)?, term(b)?, atoms(items(hs)?)?))
+        _ -> Result.Err("malformed subterm")

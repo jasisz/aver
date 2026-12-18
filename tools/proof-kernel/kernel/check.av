@@ -4,7 +4,7 @@ module Check
         "definitions and the hypotheses in scope, and compare the last one with the claim."
         "A refused step is named by its path from the root of the proof."
     exposes [Env, conclude, checkScript, emptyEnv]
-    depends [Kernel.Term, Kernel.Subst, Kernel.Proof, Kernel.Rules, Kernel.Eval, Kernel.Finite, Kernel.Induct, Kernel.Ring, Kernel.Types]
+    depends [Kernel.Term, Kernel.Subst, Kernel.Proof, Kernel.Rules, Kernel.Eval, Kernel.Finite, Kernel.Induct, Kernel.Structural, Kernel.Ring, Kernel.Types]
     effects []
 
 record Env
@@ -344,6 +344,8 @@ fn conclude(p: Proof, env: Env, path: String) -> Result<Eqn, String>
         Proof.PListInduct(v, l, r, carry, n, h, t, general, ihs, c) -> listInduct(v, Eqn(lhs = l, rhs = r), carry, n, h, t, general, ihs, c, env, path)
         Proof.PListCases(v, l, r, n, h, t, c) -> splitList(v, Eqn(lhs = l, rhs = r), n, h, t, c, env, path)
         Proof.PLenInduct(v, l, r, carry, general, n, hn, ih, c) -> lenInduct(v, Eqn(lhs = l, rhs = r), carry, general, [n, hn, ih], c, env, path)
+        Proof.PSizeInduct(v, l, r, carry, general, n, hn, ih, c) -> sizeInduct(v, Eqn(lhs = l, rhs = r), carry, general, [n, hn, ih], c, env, path)
+        Proof.PSubterm(a, b, hs) -> subterm(a, b, hs, env, path)
         Proof.PRing(l, r) -> ring(l, r, env, path)
         Proof.PLinear(g, v, hs, ws, cs) -> linear(g, v, hs, ws, cs, env, path)
 
@@ -2194,3 +2196,33 @@ fn factLaws(fs: List<Fact>) -> List<Law>
 
 verify factLaws
     factLaws([]) => []
+
+fn sizeInduct(v: String, claim: Eqn, carry: List<String>, general: List<String>, names: List<String>, c: Proof, env: Env, path: String) -> Result<Eqn, String>
+    ? "Strong induction on the natural structural size of a typed value. The case proves the claim at size at most n, assuming it for every value of size less than n. Only facts explicitly carried survive generalisation. Natural-number induction justifies this rule, including the zero-size case; it assumes no equation about a recursive function."
+    carried = namedHyps(carry, env.hyps, path)?
+    typedNames([v], env, path)?
+    match (List.contains(general, v), names)
+        (true, _) -> refuse(path, "{v} is both inducted on and generalised")
+        (_, [n, hn, ih]) -> match freshAll(names, List.concat(takenNames(claim, env.hyps), hypLabels(env.hyps)), env, [])
+            false -> refuse(path, "the names are not fresh")
+            true -> sizeCase(v, claim, carried, general, n, hn, Law(key = ih, givens = typedNames(List.prepend(v, general), env, path)?, premise = [conjoined(Term.TOp("<", Term.TBi("__proof_size", [Term.TVar(v)]), Term.TVar(n)), factsOf(carried, path)?)], lhs = claim.lhs, rhs = claim.rhs), c, env, path)
+        _ -> refuse(path, "a size induction names a bound, its hypothesis and its law")
+
+fn sizeCase(v: String, claim: Eqn, carried: List<Hyp>, general: List<String>, n: String, hn: String, ih: Law, c: Proof, env: Env, path: String) -> Result<Eqn, String>
+    ? "The one case of a size induction: c proves the claim with the Int n and the hypothesis hn in scope, and the law ih cited as any other."
+    bounded = Hyp(name = hn, eqn = Eqn(lhs = Term.TOp("<=", Term.TBi("__proof_size", [Term.TVar(v)]), Term.TVar(n)), rhs = Term.TBool(true)))
+    hyps = List.prepend(bounded, List.concat(carried, notMentioningAny(env.hyps, List.prepend(v, general))))
+    caseProves(c, claim, Env(defs = env.defs, consts = env.consts, laws = List.prepend(ih, env.laws), hyps = hyps, vars = List.prepend(Kernel.Term.typed(n, Ty.TyInt), env.vars), sums = env.sums, recs = env.recs, sigs = env.sigs), "{path}/below")?
+    Result.Ok(claim)
+
+fn subterm(a: Term, b: Term, hs: List<String>, env: Env, path: String) -> Result<Eqn, String>
+    typeOf(a, env, path)?
+    typeOf(b, env, path)?
+    match Kernel.Structural.below(a, b, hypEquations(namedHyps(hs, env.hyps, path)?))
+        true -> Result.Ok(Eqn(lhs = Term.TOp("<", Term.TBi("__proof_size", [a]), Term.TBi("__proof_size", [b])), rhs = Term.TBool(true)))
+        false -> refuse(path, "not a strict structural part")
+
+fn hypEquations(hs: List<Hyp>) -> List<Eqn>
+    match hs
+        [] -> []
+        [h, ..rest] -> List.prepend(h.eqn, hypEquations(rest))

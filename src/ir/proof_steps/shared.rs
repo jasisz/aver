@@ -363,9 +363,9 @@ mod tests {
 
     #[test]
     fn a_part_written_twice_is_named_once_and_reads_back_as_written() {
-        let text = "; by P\n(steps 16\n (proof (trans ((call f (v x) (v y) (v z)) (call f (v x) (v y) (v z))) (refl (call f (v x) (v y) (v z))))))\n";
+        let text = "; by P\n(steps 17\n (proof (trans ((call f (v x) (v y) (v z)) (call f (v x) (v y) (v z))) (refl (call f (v x) (v y) (v z))))))\n";
         let shared = share(text);
-        assert!(shared.starts_with("; by P\n(shared ((#0 (call f (v x) (v y) (v z))))\n(steps 16"));
+        assert!(shared.starts_with("; by P\n(shared ((#0 (call f (v x) (v y) (v z))))\n(steps 17"));
         assert!(shared.len() < text.len());
         assert_eq!(round(text), parse(text).unwrap().print());
     }
@@ -374,7 +374,7 @@ mod tests {
     fn nested_parts_name_the_inner_part_first() {
         let inner = "(call g (v aaaa) (v bbbb) (v cccc))";
         let outer = format!("(op + {inner} {inner})");
-        let text = format!("(steps 16 (proof (trans ({outer} {outer} {inner}) {outer})))");
+        let text = format!("(steps 17 (proof (trans ({outer} {outer} {inner}) {outer})))");
         let shared = share(&text);
         assert!(shared.contains(&format!("(#0 {inner})")));
         assert!(shared.contains("(#1 (op + #0 #0))"));
@@ -383,13 +383,13 @@ mod tests {
 
     #[test]
     fn unsharing_writes_the_parts_back_where_they_stand() {
-        let text = "; by P\n(steps 16\n (proof (trans ((call f (v x) (v y) (v z)) (call f (v x) (v y) (v z))) (refl (call f (v x) (v y) (v z))))))\n";
+        let text = "; by P\n(steps 17\n (proof (trans ((call f (v x) (v y) (v z)) (call f (v x) (v y) (v z))) (refl (call f (v x) (v y) (v z))))))\n";
         assert_eq!(unshare(&share(text)).unwrap(), text);
     }
 
     #[test]
     fn nothing_to_share_leaves_the_text_alone() {
-        let text = "(steps 16 (proof (refl (v x))))";
+        let text = "(steps 17 (proof (refl (v x))))";
         assert_eq!(share(text), text);
     }
 

@@ -25,7 +25,7 @@ pub(crate) struct Stuck {
     /// The definition whose `match` reads the subject; `None` for a
     /// `match` that stands in a side as it is.
     fn_id: Option<FnId>,
-    on: Term,
+    pub(crate) on: Term,
     ctors: Vec<(SplitCtor, Fields)>,
     /// Where `on` is a call of a recursive definition stopped at its own
     /// subject: the split on that subject, tried where this one does not
@@ -369,7 +369,15 @@ impl Env<'_> {
             root = o;
         }
         let finite = matches!(&root.node, ResolvedExpr::Ident(n) if self.finite.contains(n));
-        if finite || mentions_any(&on, &self.split_binders) || self.hyp_for(&on).is_some() {
+        let nested_list = matches!(on.ty(), Some(Type::List(_)))
+            && self
+                .length_ih
+                .as_ref()
+                .is_some_and(|ih| ih.structural && ih.nested_lists.len() < 2);
+        if finite
+            || (mentions_any(&on, &self.split_binders) && !nested_list)
+            || self.hyp_for(&on).is_some()
+        {
             return None;
         }
         let fuel = self.fuel;

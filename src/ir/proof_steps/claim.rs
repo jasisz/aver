@@ -369,5 +369,11 @@ pub fn claim_with(
         | Proof::InductLength { lhs, rhs, .. }
         | Proof::ListCases { lhs, rhs, .. } => Ok(Eqn::new(canon(lhs), canon(rhs))),
         Proof::Linear { goal, value, .. } => Ok(Eqn::new(canon(goal), term::boolean(*value))),
+        Proof::Subterm {
+            smaller, larger, ..
+        } => Ok(Eqn::new(
+            super::structural::order(smaller.clone(), larger.clone()),
+            term::boolean(true),
+        )),
     }
 }

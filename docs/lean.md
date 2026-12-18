@@ -303,6 +303,37 @@ The law stays open until both are in the file; then both close by steps, and eve
 
 `aver proof --check` lists every law with what closed it: `closed by steps`, `closed by tactic`, or `not closed` followed by where the steps producer stopped. `--backend aver` prints the same for the steps it checks, and `--check-json` carries it in `closed_by`. For each law or obligation closed by steps, `--check-json` also says under `trust` what its proof stands on, read from the script the kernel checked: the kernel rules its steps apply (`rules`, also those in the proofs of the builtin facts it cites), whether it uses the kernel's evaluation (`compute`) or its `ring` or `linear` arithmetic, and the earlier laws (`laws`) and builtin facts (`facts`) it cites. A cited law has an entry of its own. The script of a law with `because` lines proves nothing again: each obligation has a script of its own, and the law's script cites them as laws, one cut per reason and then the implication, so the kernel checks how they compose and the law closes only when every obligation does, together with the laws they cite. A step proof the kernel written in Aver has accepted but Lean refuses is a bug in the producer or the kernel, not a reason to fall back: it fails the run and names the law. `tools/steps_ratchet.py` keeps both levels per law for the corpus (`tools/steps-baseline.json`), so a law that falls from steps to tactics, or a tactic portfolio withdrawn once steps replace it, is a visible change to that baseline. A law a change adds to the steps level was closed by the kernel written in Aver; on a pull request it is checked under Lean as well (`steps_ratchet.py --lean-gains`, only in the files that gained one), so the Aver kernel alone never earns that credit.
 
+### Recursion through nested containers
+
+The steps kernel admits a mutually recursive component when one parameter of
+each member measures a finite constructor tree. Constructor fields, list heads
+and list tails are smaller; aliases and list/vector views preserve the measure.
+Every call within the component must pass that value or a smaller part. Calls
+that preserve it must form an acyclic graph, giving a decreasing phase rank.
+The check includes eager local bindings, argument expressions and pattern
+shadowing. It checks the complete component even when a proof opens only a
+base case. Rebuilt arguments and unchanged cycles remain refused. The search
+visits at most 256 partial parameter assignments and fails closed on exhaustion.
+
+For nested induction, format 17 adds `sizeinduct` and `subterm`. Strong induction
+on a value’s natural structural size supplies the hypothesis for smaller
+values. A `subterm` step checks a path of constructor parts and named, proved
+equalities. Inner list induction carries its proved size bound, which permits
+the outer hypothesis at each head and the list hypothesis at each tail.
+The producer currently searches up to two nested list inductions over list
+binders; it does not yet generalize a computed list view into a new induction
+variable. Existing
+successful proofs retain their normal forms; failed searches retry with nested
+components open.
+
+Lean checks native mutual definitions with its `sizeOf` measure and phase rank,
+including `List.fromVector`, and checks the induction theorem from core natural
+number induction. No mathlib or new axioms are required. The termination gate
+uses a container-view-invariant measure; the explicit `subterm` rule uses
+Lean’s actual structural size (an Array wrapper adds one), not that invariant
+measure. Kernel source changes are regenerated with
+`python3 tools/regenerate_proof_kernel.py --aver-bin target/debug/aver`.
+
 ## What "kernel-genuine" does and does not cover
 
 Kernel-genuine is a precise and narrow claim: the Lean kernel checked the proof of *the theorem as translated*. It certifies the tactics. It does not certify the translation. The Aver→Lean statement translator, the code that turns your `verify law` into a Lean proposition, is part of the trusted base. If the translator renders `Int.div` with the wrong rounding, or mistranslates a `when` guard, the kernel will still certify a true theorem about the wrong statement, and `verify` will still be green.

@@ -35,6 +35,8 @@ type Proof
     PListInduct(String, Term, Term, List<String>, Proof, String, String, List<String>, List<IhAt>, Proof)
     PListCases(String, Term, Term, Proof, String, String, Proof)
     PLenInduct(String, Term, Term, List<String>, List<String>, String, String, String, Proof)
+    PSizeInduct(String, Term, Term, List<String>, List<String>, String, String, String, Proof)
+    PSubterm(Term, Term, List<String>)
     PRing(Term, Term)
     PLinear(Term, Bool, List<String>, List<Int>, List<Cut>)
 

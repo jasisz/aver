@@ -1,4 +1,4 @@
-(steps 16
+(steps 17
  (obligation everyRecordIsCanonical ((r (named R))) (none)
   (v r)
   (rec R (value (ctor One.Only))))

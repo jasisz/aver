@@ -143,6 +143,22 @@ theorem list_measure_induct {α : Type} {motive : List α → Prop}
       exact step (x.length : Int) x (decide_eq_true (Int.le_refl _))
         (fun w hw => ih w (by have := of_decide_eq_true hw; omega))
   exact key l.length l (Nat.le_refl _)
+theorem size_measure_induct {α : Type} [SizeOf α] {motive : α → Prop}
+    (step : ∀ (n : Int) (v : α), decide ((sizeOf v : Int) ≤ n) = true →
+      (∀ w : α, decide ((sizeOf w : Int) < n) = true → motive w) → motive v)
+    (l : α) : motive l := by
+  have key : ∀ (k : Nat) (x : α), sizeOf x ≤ k → motive x := by
+    intro k
+    induction k with
+    | zero =>
+      intro x hx
+      exact step (sizeOf x : Int) x (decide_eq_true (Int.le_refl _))
+        (fun w hw => absurd (of_decide_eq_true hw) (by omega))
+    | succ k ih =>
+      intro x hx
+      exact step (sizeOf x : Int) x (decide_eq_true (Int.le_refl _))
+        (fun w hw => ih w (by have := of_decide_eq_true hw; omega))
+  exact key (sizeOf l) l (Nat.le_refl _)
 theorem pos_of_le_false {n : Int} (h : decide (n <= 0) = false) : 0 < n := by
   have := of_decide_eq_false h
   omega
@@ -1304,6 +1320,7 @@ impl Renderer<'_> {
     #[allow(clippy::too_many_arguments)]
     fn induct_on_length(
         &mut self,
+        structural: bool,
         var: &str,
         lhs: &Term,
         rhs: &Term,
@@ -1337,8 +1354,9 @@ impl Renderer<'_> {
         }
         let types = &self.script.obligation.types;
         let facts: Vec<Term> = held.iter().map(|(_, e)| e.lhs.clone()).collect();
-        let law =
-            crate::ir::proof_steps::length_ih(ih, var, general, types, bound, &facts, lhs, rhs);
+        let law = crate::ir::proof_steps::measure_ih(
+            structural, ih, var, general, types, bound, &facts, lhs, rhs,
+        );
         let n = term::var(bound);
         n.set_ty(crate::ast::Type::Int);
         let list = term::var(var);
@@ -1347,7 +1365,7 @@ impl Renderer<'_> {
         }
         let at_most = term::binop(
             BinOp::Lte,
-            term::builtin("List.len", vec![list], Some(crate::ast::Type::Int)),
+            crate::ir::proof_steps::structural::measure(structural, list),
             n,
         );
         let mut scope: Hyps = hyps.iter().filter(|(_, e)| !mentions(e)).cloned().collect();
@@ -1428,7 +1446,12 @@ impl Renderer<'_> {
             format!("fun {} => ", inner.join(" "))
         };
         Ok(format!(
-            "(AverSteps.list_measure_induct (motive := fun {v} => {motive}) (fun {} {v} {} {below} => {inner}have {} : {ih_type} := ({ih_value}); {step}) {v}{}{})",
+            "(AverSteps.{} (motive := fun {v} => {motive}) (fun {} {v} {} {below} => {inner}have {} : {ih_type} := ({ih_value}); {step}) {v}{}{})",
+            if structural {
+                "size_measure_induct"
+            } else {
+                "list_measure_induct"
+            },
             lean(bound),
             self.hyp_name(bound_hyp),
             lean(ih),
@@ -1491,6 +1514,22 @@ impl Renderer<'_> {
             | Proof::Proj { .. }
             | Proof::Cell { .. }
             | Proof::UnfoldConst { .. } => "rfl".to_string(),
+            Proof::Subterm { hyps: names, .. } => {
+                let mut local = String::new();
+                for (i, n) in names.iter().enumerate() {
+                    let (_, e) = hyps
+                        .iter()
+                        .rev()
+                        .find(|(h, _)| h == n)
+                        .ok_or_else(|| format!("subterm: {n} is not in scope"))?;
+                    local.push_str(&format!(
+                        "have steps_part_{i} : {} := {}; ",
+                        self.eqn(e),
+                        self.proof(&Proof::Hyp(n.clone()), hyps)?
+                    ));
+                }
+                format!("by {local}simp_all; omega")
+            }
             Proof::Symm(inner) => {
                 let flipped = Eqn::new(eq.rhs.clone(), eq.lhs.clone());
                 format!("Eq.symm {}", self.proof_in(inner, hyps, Some(&flipped))?)
@@ -1767,8 +1806,18 @@ impl Renderer<'_> {
                 }
                 let lean = super::syntax::aver_name_to_lean;
                 let h = self.hyp_name(hyp);
+                // Nested inductive types call this parameter `motive_1`.
+                // User sums have no type parameters, so supply the motive
+                // positionally rather than depending on Lean's binder name.
+                let elimination = if matches!(on.ty(), Some(crate::ast::Type::Named { .. }))
+                    && recursor != "Nat.rec"
+                {
+                    format!("@{cases_on} (fun")
+                } else {
+                    format!("{cases_on} (motive := fun")
+                };
                 let mut s = format!(
-                    "({cases_on} (motive := fun steps_split => {} = steps_split → {}) ({})",
+                    "({elimination} steps_split => {} = steps_split → {}) ({})",
                     self.expr(on),
                     self.eqn(&eq),
                     self.expr(on)
@@ -2044,6 +2093,7 @@ impl Renderer<'_> {
                 )
             }
             Proof::InductLength {
+                structural,
                 var,
                 lhs,
                 rhs,
@@ -2054,7 +2104,18 @@ impl Renderer<'_> {
                 ih,
                 body,
             } => self.induct_on_length(
-                var, lhs, rhs, carried, general, bound, bound_hyp, ih, body, &eq, hyps,
+                *structural,
+                var,
+                lhs,
+                rhs,
+                carried,
+                general,
+                bound,
+                bound_hyp,
+                ih,
+                body,
+                &eq,
+                hyps,
             )?,
             // Each decided comparison becomes a Prop fact and Lean's core
             // decision procedure for linear integer arithmetic closes the

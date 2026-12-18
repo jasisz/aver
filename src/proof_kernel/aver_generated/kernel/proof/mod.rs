@@ -27,8 +27,10 @@ use ::aver_rt::aver_list_match;
         19 PListInduct(Proof__PListInduct),
         20 PListCases(Proof__PListCases),
         21 PLenInduct(Proof__PLenInduct),
-        22 PRing(Proof__PRing),
-        23 PLinear(Proof__PLinear),
+        22 PSizeInduct(Proof__PSizeInduct),
+        23 PSubterm(Proof__PSubterm),
+        24 PRing(Proof__PRing),
+        25 PLinear(Proof__PLinear),
     }
 }
 
@@ -339,8 +341,36 @@ impl aver_rt::WalkHash for Proof {
                 let left = aver_rt::WalkHash::stream(&f.8, state, left);
                 left
             }
-            Proof__view::PRing(f) => {
+            Proof__view::PSizeInduct(f) => {
                 std::hash::Hash::hash(&22u32, state);
+                if left == 0 {
+                    return 0;
+                }
+                let left = left - 1;
+                std::hash::Hash::hash(&f.0, state);
+                let left = aver_rt::WalkHash::stream(&f.1, state, left);
+                let left = aver_rt::WalkHash::stream(&f.2, state, left);
+                std::hash::Hash::hash(&f.3, state);
+                std::hash::Hash::hash(&f.4, state);
+                std::hash::Hash::hash(&f.5, state);
+                std::hash::Hash::hash(&f.6, state);
+                std::hash::Hash::hash(&f.7, state);
+                let left = aver_rt::WalkHash::stream(&f.8, state, left);
+                left
+            }
+            Proof__view::PSubterm(f) => {
+                std::hash::Hash::hash(&23u32, state);
+                if left == 0 {
+                    return 0;
+                }
+                let left = left - 1;
+                let left = aver_rt::WalkHash::stream(&f.0, state, left);
+                let left = aver_rt::WalkHash::stream(&f.1, state, left);
+                std::hash::Hash::hash(&f.2, state);
+                left
+            }
+            Proof__view::PRing(f) => {
+                std::hash::Hash::hash(&24u32, state);
                 if left == 0 {
                     return 0;
                 }
@@ -350,7 +380,7 @@ impl aver_rt::WalkHash for Proof {
                 left
             }
             Proof__view::PLinear(f) => {
-                std::hash::Hash::hash(&23u32, state);
+                std::hash::Hash::hash(&25u32, state);
                 let left = aver_rt::WalkHash::stream(&f.1, state, left);
                 std::hash::Hash::hash(&f.0, state);
                 std::hash::Hash::hash(&f.2, state);
@@ -577,13 +607,31 @@ impl aver_rt::WalkHash for Proof {
                 std::hash::Hash::hash(&f.7, h);
                 std::hash::Hasher::write_u64(h, aver_rt::WalkHash::walk_hash(&f.8, walk));
             }),
-            Proof__view::PRing(f) => walk.node(self, |walk, h| {
+            Proof__view::PSizeInduct(f) => walk.node(self, |walk, h| {
                 std::hash::Hash::hash(&22u32, h);
+                std::hash::Hash::hash(&f.0, h);
+                std::hash::Hasher::write_u64(h, aver_rt::WalkHash::walk_hash(&f.1, walk));
+                std::hash::Hasher::write_u64(h, aver_rt::WalkHash::walk_hash(&f.2, walk));
+                std::hash::Hash::hash(&f.3, h);
+                std::hash::Hash::hash(&f.4, h);
+                std::hash::Hash::hash(&f.5, h);
+                std::hash::Hash::hash(&f.6, h);
+                std::hash::Hash::hash(&f.7, h);
+                std::hash::Hasher::write_u64(h, aver_rt::WalkHash::walk_hash(&f.8, walk));
+            }),
+            Proof__view::PSubterm(f) => walk.node(self, |walk, h| {
+                std::hash::Hash::hash(&23u32, h);
+                std::hash::Hasher::write_u64(h, aver_rt::WalkHash::walk_hash(&f.0, walk));
+                std::hash::Hasher::write_u64(h, aver_rt::WalkHash::walk_hash(&f.1, walk));
+                std::hash::Hash::hash(&f.2, h);
+            }),
+            Proof__view::PRing(f) => walk.node(self, |walk, h| {
+                std::hash::Hash::hash(&24u32, h);
                 std::hash::Hasher::write_u64(h, aver_rt::WalkHash::walk_hash(&f.0, walk));
                 std::hash::Hasher::write_u64(h, aver_rt::WalkHash::walk_hash(&f.1, walk));
             }),
             Proof__view::PLinear(f) => walk.node(self, |walk, h| {
-                std::hash::Hash::hash(&23u32, h);
+                std::hash::Hash::hash(&25u32, h);
                 std::hash::Hasher::write_u64(h, aver_rt::WalkHash::walk_hash(&f.1, walk));
                 std::hash::Hash::hash(&f.0, h);
                 std::hash::Hash::hash(&f.2, h);
@@ -1288,6 +1336,84 @@ impl aver_rt::thin::HandOver for Proof__PLenInduct {
 
 #[derive(Clone, Debug, Eq, Hash)]
 #[repr(C)]
+pub struct Proof__PSizeInduct(
+    pub AverStr,
+    pub crate::proof_kernel::aver_generated::kernel::term::Term,
+    pub crate::proof_kernel::aver_generated::kernel::term::Term,
+    pub aver_rt::AverList<AverStr>,
+    pub aver_rt::AverList<AverStr>,
+    pub AverStr,
+    pub AverStr,
+    pub AverStr,
+    pub Proof,
+);
+
+impl PartialEq for Proof__PSizeInduct {
+    fn eq(&self, other: &Self) -> bool {
+        std::ptr::eq(self, other)
+            || self.0 == other.0
+                && self.5 == other.5
+                && self.6 == other.6
+                && self.7 == other.7
+                && self.1 == other.1
+                && self.2 == other.2
+                && self.3 == other.3
+                && self.4 == other.4
+                && self.8 == other.8
+    }
+}
+
+impl aver_rt::WalkEq for Proof__PSizeInduct {
+    fn walk_eq<'v>(&'v self, other: &'v Self, walk: aver_rt::Walk<'_, 'v>) -> bool {
+        self.0 == other.0
+            && self.5 == other.5
+            && self.6 == other.6
+            && self.7 == other.7
+            && self.1.walk_eq(&other.1, walk)
+            && self.2.walk_eq(&other.2, walk)
+            && self.3 == other.3
+            && self.4 == other.4
+            && self.8.walk_eq(&other.8, walk)
+    }
+}
+
+impl aver_rt::thin::HandOver for Proof__PSizeInduct {
+    fn hand_over(self, pending: aver_rt::thin::Pending<'_>) {
+        aver_rt::thin::HandOver::hand_over(self.1, pending);
+        aver_rt::thin::HandOver::hand_over(self.2, pending);
+        aver_rt::thin::HandOver::hand_over(self.8, pending);
+    }
+}
+
+#[derive(Clone, Debug, Eq, Hash)]
+#[repr(C)]
+pub struct Proof__PSubterm(
+    pub crate::proof_kernel::aver_generated::kernel::term::Term,
+    pub crate::proof_kernel::aver_generated::kernel::term::Term,
+    pub aver_rt::AverList<AverStr>,
+);
+
+impl PartialEq for Proof__PSubterm {
+    fn eq(&self, other: &Self) -> bool {
+        std::ptr::eq(self, other) || self.0 == other.0 && self.1 == other.1 && self.2 == other.2
+    }
+}
+
+impl aver_rt::WalkEq for Proof__PSubterm {
+    fn walk_eq<'v>(&'v self, other: &'v Self, walk: aver_rt::Walk<'_, 'v>) -> bool {
+        self.0.walk_eq(&other.0, walk) && self.1.walk_eq(&other.1, walk) && self.2 == other.2
+    }
+}
+
+impl aver_rt::thin::HandOver for Proof__PSubterm {
+    fn hand_over(self, pending: aver_rt::thin::Pending<'_>) {
+        aver_rt::thin::HandOver::hand_over(self.0, pending);
+        aver_rt::thin::HandOver::hand_over(self.1, pending);
+    }
+}
+
+#[derive(Clone, Debug, Eq, Hash)]
+#[repr(C)]
 pub struct Proof__PRing(
     pub crate::proof_kernel::aver_generated::kernel::term::Term,
     pub crate::proof_kernel::aver_generated::kernel::term::Term,
@@ -1435,6 +1561,12 @@ impl Proof {
             Some(Proof__pair::PLenInduct(a0, b0)) => {
                 walk.node(self, other, false, |walk| a0.walk_eq(b0, walk))
             }
+            Some(Proof__pair::PSizeInduct(a0, b0)) => {
+                walk.node(self, other, false, |walk| a0.walk_eq(b0, walk))
+            }
+            Some(Proof__pair::PSubterm(a0, b0)) => {
+                walk.node(self, other, false, |walk| a0.walk_eq(b0, walk))
+            }
             Some(Proof__pair::PRing(a0, b0)) => {
                 walk.node(self, other, false, |walk| a0.walk_eq(b0, walk))
             }
@@ -1476,10 +1608,12 @@ impl Proof {
             Proof__view::PRefl(..) => 17,
             Proof__view::PRing(..) => 18,
             Proof__view::PRule(..) => 19,
-            Proof__view::PSplit(..) => 20,
-            Proof__view::PSymm(..) => 21,
-            Proof__view::PTrans(..) => 22,
-            Proof__view::PUnfold(..) => 23,
+            Proof__view::PSizeInduct(..) => 20,
+            Proof__view::PSplit(..) => 21,
+            Proof__view::PSubterm(..) => 22,
+            Proof__view::PSymm(..) => 23,
+            Proof__view::PTrans(..) => 24,
+            Proof__view::PUnfold(..) => 25,
         }
     }
 }
@@ -1595,11 +1729,25 @@ impl Ord for Proof {
                 .then_with(|| (&a.0).cmp((&b.0)))
                 .then_with(|| (&a.1).cmp((&b.1)))
                 .then_with(|| (&a.2).cmp((&b.2))),
+            Some(Proof__pair::PSizeInduct(a, b)) => std::cmp::Ordering::Equal
+                .then_with(|| (&a.0).cmp((&b.0)))
+                .then_with(|| (&a.1).cmp((&b.1)))
+                .then_with(|| (&a.2).cmp((&b.2)))
+                .then_with(|| (&a.3).cmp((&b.3)))
+                .then_with(|| (&a.4).cmp((&b.4)))
+                .then_with(|| (&a.5).cmp((&b.5)))
+                .then_with(|| (&a.6).cmp((&b.6)))
+                .then_with(|| (&a.7).cmp((&b.7)))
+                .then_with(|| (&a.8).cmp((&b.8))),
             Some(Proof__pair::PSplit(a, b)) => std::cmp::Ordering::Equal
                 .then_with(|| (&a.0).cmp((&b.0)))
                 .then_with(|| (&a.1).cmp((&b.1)))
                 .then_with(|| (&a.2).cmp((&b.2)))
                 .then_with(|| (&a.3).cmp((&b.3))),
+            Some(Proof__pair::PSubterm(a, b)) => std::cmp::Ordering::Equal
+                .then_with(|| (&a.0).cmp((&b.0)))
+                .then_with(|| (&a.1).cmp((&b.1)))
+                .then_with(|| (&a.2).cmp((&b.2))),
             Some(Proof__pair::PSymm(a, b)) => {
                 std::cmp::Ordering::Equal.then_with(|| (&a.0).cmp((&b.0)))
             }
@@ -1779,6 +1927,30 @@ impl aver_rt::AverDisplay for Proof {
                     (&f.6).aver_display_inner(),
                     (&f.7).aver_display_inner(),
                     (&f.8).aver_display_inner()
+                ]
+                .join(", ")
+            ),
+            Proof__view::PSizeInduct(f) => format!(
+                "PSizeInduct({})",
+                vec![
+                    (&f.0).aver_display_inner(),
+                    (&f.1).aver_display_inner(),
+                    (&f.2).aver_display_inner(),
+                    (&f.3).aver_display_inner(),
+                    (&f.4).aver_display_inner(),
+                    (&f.5).aver_display_inner(),
+                    (&f.6).aver_display_inner(),
+                    (&f.7).aver_display_inner(),
+                    (&f.8).aver_display_inner()
+                ]
+                .join(", ")
+            ),
+            Proof__view::PSubterm(f) => format!(
+                "PSubterm({})",
+                vec![
+                    (&f.0).aver_display_inner(),
+                    (&f.1).aver_display_inner(),
+                    (&f.2).aver_display_inner()
                 ]
                 .join(", ")
             ),

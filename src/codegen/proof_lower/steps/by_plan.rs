@@ -429,6 +429,12 @@ fn needed_defs(goal: &Script, proof: &Proof) -> Vec<Def> {
                 named(body, out);
             }
             Proof::Linear { goal, .. } => terms.push(goal),
+            Proof::Subterm {
+                smaller, larger, ..
+            } => {
+                terms.push(smaller);
+                terms.push(larger);
+            }
             Proof::Hyp(_) | Proof::UnfoldConst { .. } => {}
         }
         for t in terms {

@@ -672,6 +672,9 @@ end AverSampleHash"#,
 }
 
 const LEAN_PRELUDE_AVER_MEASURE: &str = r#"namespace AverMeasure
+theorem array_size_eq [SizeOf α] (xs : Array α) : sizeOf xs = 1 + sizeOf xs.toList := by
+  cases xs
+  rfl
 def list (elemMeasure : α → Nat) : List α → Nat
   | [] => 1
   | x :: xs => elemMeasure x + list elemMeasure xs + 1

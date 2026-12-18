@@ -1056,7 +1056,7 @@ fn both_kernels_split_a_list_given_into_its_two_cases_and_refuse_mutations() {
     // The tail `t` of the first split no longer occurs in the claim, but it
     // stays a list variable: a later split may not name an element `t`,
     // which a split on `t` would then take for a list.
-    let reused = "(steps 16\n (obligation k ((xs (list int))) (none) (b true) (b true))\n (defs)\n (consts)\n (sums)\n (recs)\n (sigs)\n (laws)\n (proof (listcases xs (b true) (b true) (refl (b true)) (h t) (listcases xs (b true) (b true) (refl (b true)) (t u) (refl (b true))))))\n";
+    let reused = "(steps 17\n (obligation k ((xs (list int))) (none) (b true) (b true))\n (defs)\n (consts)\n (sums)\n (recs)\n (sigs)\n (laws)\n (proof (listcases xs (b true) (b true) (refl (b true)) (h t) (listcases xs (b true) (b true) (refl (b true)) (t u) (refl (b true))))))\n";
     let refused = aver::proof_kernel::verdict(reused);
     assert!(
         refused
@@ -1733,11 +1733,11 @@ fn a_recursion_through_a_helper_is_read_as_if_the_helper_stood_in_its_place() {
     // `anyNonZero` calls `nonZeroOrOn`, which calls it back on the tail.
     assert_eq!(closed["anyNonZero.setHeadIsEnough"], "steps", "{summary}");
     assert_eq!(closed["anyNonZero.concatenation"], "steps", "{summary}");
-    // `evenLength` and `oddLength` each descend on their own list: a
-    // mutual recursion steps still do not open.
+    // Both members descend on their lists, so the component rule opens
+    // this mutual recursion without inlining either helper into the other.
     assert_eq!(
         closed["evenLength.twoMoreKeepsIt"],
-        "open",
+        "steps",
         "{}",
         format_output(&result)
     );
@@ -1746,6 +1746,11 @@ fn a_recursion_through_a_helper_is_read_as_if_the_helper_stood_in_its_place() {
             .into_iter()
             .collect();
     let law = fs::read_to_string(&files["anyNonZero.concatenation"]).unwrap();
+    let mutual = fs::read_to_string(&files["evenLength.twoMoreKeepsIt"]).unwrap();
+    assert_eq!(
+        aver::proof_kernel::verdict(&mutual),
+        Ok("evenLength.twoMoreKeepsIt".to_string())
+    );
     assert_eq!(
         aver::proof_kernel::verdict(&law),
         Ok("anyNonZero.concatenation".to_string())
@@ -4710,7 +4715,7 @@ fn joining_texts_is_never_read_as_int_arithmetic() {
     // made by hand.
     let script = |ty: &str| {
         format!(
-            "(steps 16 (obligation k ((a {ty}) (b {ty})) (none) (op + (v a) (v b)) (op + (v b) (v a))) (defs) (consts) (sums) (recs) (sigs) (laws) (proof (ring (op + (v a) (v b)) (op + (v b) (v a)))))"
+            "(steps 17 (obligation k ((a {ty}) (b {ty})) (none) (op + (v a) (v b)) (op + (v b) (v a))) (defs) (consts) (sums) (recs) (sigs) (laws) (proof (ring (op + (v a) (v b)) (op + (v b) (v a)))))"
         )
     };
     assert_eq!(
@@ -6647,7 +6652,7 @@ const PICK_FALSE_LAWS: [&str; 5] = [
 /// (`0.0 / 0.0`) the VM answers otherwise. The rule that finds the element
 /// in front, like `x == x`, holds only at a type whose `==` is equality, so
 /// both kernels refuse it.
-const CONTAINS_FINDS_ITSELF: &str = "(steps 16
+const CONTAINS_FINDS_ITSELF: &str = "(steps 17
   (obligation containsFloat.alwaysFindsSelf ((x float)) (none)
     (bi List.contains (bi List.prepend (v x) (list)) (v x))
     (b true))
@@ -8869,7 +8874,7 @@ fn a_law_about_a_refined_given_is_cited_only_at_a_value_its_type_admits() {
     let minus_one = "(rec Natural (value (neg (i 1))))";
     let at_minus_one = |law: &str, premise: &str| {
         format!(
-            "(steps 16\n (obligation holds.ofMinusOne ((x int)) (none) (call isNonNegative {minus_one}) (b true))\n (defs)\n (consts)\n (sums)\n (recs\n  (rec Natural eq (value int)))\n (sigs\n  (isNonNegative ((named Natural)) bool))\n (laws\n  {law})\n (proof (law isNonNegative.always ((n {minus_one})){premise})))\n"
+            "(steps 17\n (obligation holds.ofMinusOne ((x int)) (none) (call isNonNegative {minus_one}) (b true))\n (defs)\n (consts)\n (sums)\n (recs\n  (rec Natural eq (value int)))\n (sigs\n  (isNonNegative ((named Natural)) bool))\n (laws\n  {law})\n (proof (law isNonNegative.always ((n {minus_one})){premise})))\n"
         )
     };
     let computed = format!(" (compute (op >= (get {minus_one} value) (i 0)) (b true))");

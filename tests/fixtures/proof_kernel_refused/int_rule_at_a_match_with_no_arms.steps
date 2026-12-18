@@ -1,4 +1,4 @@
-(steps 16
+(steps 17
  (obligation holeDiffers () (none)
   (op != (match (i 0)) (i 1))
   (bi Bool.not (op == (match (i 0)) (i 1))))

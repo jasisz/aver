@@ -1351,14 +1351,20 @@ fn constructor(p: &Proof) -> &'static str {
         Proof::Induct { .. } => "induct",
         Proof::InductList { .. } => "listinduct",
         Proof::ListCases { .. } => "listcases",
-        Proof::InductLength { .. } => "leninduct",
+        Proof::InductLength {
+            structural: false, ..
+        } => "leninduct",
+        Proof::InductLength {
+            structural: true, ..
+        } => "sizeinduct",
+        Proof::Subterm { .. } => "subterm",
         Proof::Linear { .. } => "linear",
         Proof::Ring { .. } => "ring",
         Proof::Enum { .. } => "enum",
     }
 }
 
-const CONSTRUCTORS: [&str; 24] = [
+const CONSTRUCTORS: [&str; 26] = [
     "have",
     "refl",
     "symm",
@@ -1380,6 +1386,8 @@ const CONSTRUCTORS: [&str; 24] = [
     "listinduct",
     "listcases",
     "leninduct",
+    "sizeinduct",
+    "subterm",
     "linear",
     "ring",
     "enum",
@@ -1738,11 +1746,12 @@ fn every_step_constructor_is_accepted_and_refused_by_the_kernel() {
     // xs = xs by induction on its length; `body` proves it with the law
     // at the shorter lists in scope. The law cited at `xs` itself has only
     // the bound `List.len(xs) <= n` to prove that `xs` is shorter.
-    let len_induct = |body: Proof| {
+    let len_induct = |structural: bool, body: Proof| {
         let mut s = script(
             var("xs"),
             var("xs"),
             Proof::InductLength {
+                structural,
                 var: "xs".into(),
                 lhs: var("xs"),
                 rhs: var("xs"),
@@ -1762,6 +1771,17 @@ fn every_step_constructor_is_accepted_and_refused_by_the_kernel() {
         law: "ih".into(),
         subst: vec![("xs".into(), var("xs"))],
         premise: Some(Box::new(Proof::Hyp("hn".into()))),
+    };
+    let subterm = |large: super::Term| {
+        script(
+            super::structural::order(a(), large.clone()),
+            term::boolean(true),
+            Proof::Subterm {
+                smaller: a(),
+                larger: large,
+                hyps: Vec::new(),
+            },
+        )
     };
     let concat_nil = Proof::Rule {
         rule: WallRule::ConcatNil,
@@ -1917,7 +1937,15 @@ fn every_step_constructor_is_accepted_and_refused_by_the_kernel() {
             list_cases(Proof::Refl(cell("h", "t"))),
             list_cases(Proof::Refl(var("xs"))),
         ),
-        (len_induct(Proof::Refl(var("xs"))), len_induct(at_itself)),
+        (
+            len_induct(false, Proof::Refl(var("xs"))),
+            len_induct(false, at_itself.clone()),
+        ),
+        (
+            len_induct(true, Proof::Refl(var("xs"))),
+            len_induct(true, at_itself),
+        ),
+        (subterm(term::list(vec![a()])), subterm(a())),
         (linear(1), linear(0)),
         (ring(2), ring(3)),
         (enum_split(vec![false, true]), enum_split(vec![false])),

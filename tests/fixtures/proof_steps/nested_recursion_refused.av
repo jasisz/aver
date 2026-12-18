@@ -1,0 +1,47 @@
+module NestedRecursionRefused
+    intent = "Looking like a nested walk supplies no termination evidence."
+
+type Tree
+    Leaf
+    Node(List<Tree>)
+
+fn stuck(t: Tree) -> Int
+    match t
+        Tree.Leaf -> 1
+        Tree.Node(xs) -> stuckAll(xs, t)
+
+fn stuckAll(xs: List<Tree>, original: Tree) -> Int
+    match xs
+        [] -> 0
+        [_, ..rest] -> stuck(original) + stuckAll(rest, original)
+
+verify stuck law leaf
+    given unused: Int = [0]
+    stuck(Tree.Leaf) => 1
+
+fn rebuilt(t: Tree) -> Int
+    match t
+        Tree.Leaf -> 1
+        Tree.Node(xs) -> rebuildAll(xs)
+
+fn rebuildAll(xs: List<Tree>) -> Int
+    match xs
+        [] -> 0
+        [x, ..rest] -> rebuilt(Tree.Node([x])) + rebuildAll(rest)
+
+verify rebuilt law leaf
+    given unused: Int = [0]
+    rebuilt(Tree.Leaf) => 1
+
+fn eager(t: Tree) -> Int
+    ignored = eagerAll([t])
+    1
+
+fn eagerAll(xs: List<Tree>) -> Int
+    match xs
+        [] -> 0
+        [x, ..rest] -> eager(x) + eagerAll(rest)
+
+verify eager law leaf
+    given unused: Int = [0]
+    eager(Tree.Leaf) => 1

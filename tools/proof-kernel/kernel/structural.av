@@ -1,0 +1,234 @@
+module Structural
+    intent =
+        "A structural termination rule for an entire mutually recursive component."
+        "One parameter per member measures the finite constructor tree, counting list"
+        "cells and their elements; Vector and List views have the same size. Every"
+        "in-component call passes that value or a proper part. The unchanged edges"
+        "must be acyclic, supplying a phase rank: (size, phase) strictly decreases."
+        "All eager bindings and call arguments are checked, and pattern scopes erase"
+        "shadowed origins. Search is bounded; exhaustion refuses, never assumes."
+    exposes [accepts, below]
+    depends [Kernel.Term, Kernel.Proof, Kernel.Subst]
+    effects []
+
+record Measure
+    def: Def
+    at: Int
+    param: String
+
+record Edge
+    caller: String
+    callee: String
+
+fn accepts(group: List<Def>) -> Bool
+    match List.len(group) > 1
+        false -> false
+        true -> match select(group, [], 256)
+            (ok, _) -> ok
+
+fn select(todo: List<Def>, chosen: List<Measure>, fuel: Int) -> Tuple<Bool, Int>
+    match (fuel > 0, todo)
+        (false, _) -> (false, 0)
+        (true, []) -> (checked(chosen), fuel - 1)
+        (true, [d, ..rest]) -> choose(d.params, 0, d, rest, chosen, fuel - 1)
+
+fn choose(ps: List<TypedVar>, j: Int, d: Def, todo: List<Def>, chosen: List<Measure>, fuel: Int) -> Tuple<Bool, Int>
+    match (fuel > 0, ps)
+        (true, [p, ..rest]) -> match select(todo, List.concat(chosen, [Measure(def = d, at = j, param = p.name)]), fuel)
+            (true, left) -> (true, left)
+            (false, left) -> choose(rest, j + 1, d, todo, chosen, left)
+        _ -> (false, fuel)
+
+fn checked(ms: List<Measure>) -> Bool
+    match members(ms, ms)
+        Result.Err(_) -> false
+        Result.Ok(es) -> acyclic(memberNames(ms), es)
+
+fn memberNames(ms: List<Measure>) -> List<String>
+    match ms
+        [] -> []
+        [m, ..rest] -> List.prepend(m.def.name, memberNames(rest))
+
+fn members(todo: List<Measure>, ms: List<Measure>) -> Result<List<Edge>, Unit>
+    match todo
+        [] -> Result.Ok([])
+        [m, ..rest] -> Result.Ok(List.concat(localCalls(m.def.lets, m.def.body, m.def.name, ms, [Kernel.Term.bind(m.param, Term.TBool(false))])?, members(rest, ms)?))
+
+fn localCalls(ls: List<Binding>, body: Term, caller: String, ms: List<Measure>, scope: List<Binding>) -> Result<List<Edge>, Unit>
+    match ls
+        [] -> walk(body, caller, ms, scope)
+        [b, ..rest] -> Result.Ok(List.concat(walk(b.value, caller, ms, scope)?, localCalls(rest, body, caller, ms, bindOrigin(b.name, origin(b.value, scope), scope))?))
+
+fn bindOrigin(n: String, value: Option<Bool>, scope: List<Binding>) -> List<Binding>
+    kept = Kernel.Subst.unbind(scope, [n])
+    match value
+        Option.None -> kept
+        Option.Some(strict) -> List.prepend(Kernel.Term.bind(n, Term.TBool(strict)), kept)
+
+fn origin(t: Term, scope: List<Binding>) -> Option<Bool>
+    match t
+        Term.TVar(n) -> match Kernel.Subst.lookup(n, scope)
+            Option.Some(Term.TBool(strict)) -> Option.Some(strict)
+            _ -> Option.None
+        Term.TGet(o, _) -> match origin(o, scope)
+            Option.Some(_) -> Option.Some(true)
+            _ -> Option.None
+        Term.TBi("List.fromVector", [x]) -> origin(x, scope)
+        Term.TBi("Vector.fromList", [x]) -> origin(x, scope)
+        Term.TBi("List.drop", [x, _]) -> origin(x, scope)
+        Term.TBi("List.take", [x, _]) -> origin(x, scope)
+        _ -> Option.None
+
+fn walk(t: Term, caller: String, ms: List<Measure>, scope: List<Binding>) -> Result<List<Edge>, Unit>
+    match t
+        Term.TCall(f, xs) -> Result.Ok(List.concat(callEdge(f, xs, caller, ms, scope)?, walkAll(xs, caller, ms, scope)?))
+        Term.TMatch(s, arms) -> Result.Ok(List.concat(walk(s, caller, ms, scope)?, walkArms(arms, origin(s, scope), caller, ms, scope)?))
+        Term.TGet(o, _) -> walk(o, caller, ms, scope)
+        Term.TBi(_, xs) -> walkAll(xs, caller, ms, scope)
+        Term.TOp(_, a, b) -> walkAll([a, b], caller, ms, scope)
+        Term.TNeg(a) -> walk(a, caller, ms, scope)
+        Term.TCtor(_, xs) -> walkAll(xs, caller, ms, scope)
+        Term.TParts(xs) -> walkAll(xs, caller, ms, scope)
+        Term.TList(xs) -> walkAll(xs, caller, ms, scope)
+        Term.TTuple(xs) -> walkAll(xs, caller, ms, scope)
+        Term.TRec(_, fs) -> walkAll(fieldValues(fs), caller, ms, scope)
+        Term.TUpd(_, b, fs) -> walkAll(List.prepend(b, fieldValues(fs)), caller, ms, scope)
+        _ -> Result.Ok([])
+
+fn fieldValues(fs: List<Field>) -> List<Term>
+    match fs
+        [] -> []
+        [f, ..rest] -> List.prepend(f.value, fieldValues(rest))
+
+fn walkAll(ts: List<Term>, caller: String, ms: List<Measure>, scope: List<Binding>) -> Result<List<Edge>, Unit>
+    match ts
+        [] -> Result.Ok([])
+        [t, ..rest] -> Result.Ok(List.concat(walk(t, caller, ms, scope)?, walkAll(rest, caller, ms, scope)?))
+
+fn walkArms(arms: List<Arm>, part: Option<Bool>, caller: String, ms: List<Measure>, scope: List<Binding>) -> Result<List<Edge>, Unit>
+    match arms
+        [] -> Result.Ok([])
+        [a, ..rest] -> Result.Ok(List.concat(walk(a.body, caller, ms, armScope(a.pattern, part, scope))?, walkArms(rest, part, caller, ms, scope)?))
+
+fn armScope(p: Pat, part: Option<Bool>, scope: List<Binding>) -> List<Binding>
+    names = Kernel.Subst.patNames(p)
+    kept = Kernel.Subst.unbind(scope, names)
+    match part
+        Option.None -> kept
+        Option.Some(strict) -> match p
+            Pat.PVar(n) -> bindOrigin(n, Option.Some(strict), kept)
+            Pat.PCons(_, _) -> bindParts(names, kept)
+            Pat.PCtor(_, _) -> bindParts(names, kept)
+            Pat.PTuple(_) -> bindParts(names, kept)
+            _ -> kept
+
+fn bindParts(ns: List<String>, scope: List<Binding>) -> List<Binding>
+    match ns
+        [] -> scope
+        [n, ..rest] -> bindParts(rest, bindOrigin(n, Option.Some(true), scope))
+
+fn callEdge(f: String, xs: List<Term>, caller: String, ms: List<Measure>, scope: List<Binding>) -> Result<List<Edge>, Unit>
+    match ms
+        [] -> Result.Ok([])
+        [m, ..rest] -> match f == m.def.name
+            false -> callEdge(f, xs, caller, rest, scope)
+            true -> match List.len(xs) == List.len(m.def.params)
+                false -> Result.Err(Unit)
+                true -> match argument(xs, m.at, scope)
+                    Option.None -> Result.Err(Unit)
+                    Option.Some(true) -> Result.Ok([])
+                    Option.Some(false) -> Result.Ok([Edge(caller = caller, callee = f)])
+
+fn argument(xs: List<Term>, at: Int, scope: List<Binding>) -> Option<Bool>
+    match xs
+        [] -> Option.None
+        [x, ..rest] -> match at == 0
+            true -> origin(x, scope)
+            false -> argument(rest, at - 1, scope)
+
+fn acyclic(ns: List<String>, es: List<Edge>) -> Bool
+    match ns
+        [] -> true
+        _ -> match nonsinks(ns, ns, es)
+            rest -> match List.len(rest) < List.len(ns)
+                true -> acyclic(rest, es)
+                false -> false
+
+fn nonsinks(todo: List<String>, ns: List<String>, es: List<Edge>) -> List<String>
+    match todo
+        [] -> []
+        [n, ..rest] -> match outgoing(n, ns, es)
+            true -> List.prepend(n, nonsinks(rest, ns, es))
+            false -> nonsinks(rest, ns, es)
+
+fn outgoing(n: String, ns: List<String>, es: List<Edge>) -> Bool
+    match es
+        [] -> false
+        [e, ..rest] -> Bool.or(Bool.and(e.caller == n, List.contains(ns, e.callee)), outgoing(n, ns, rest))
+
+verify origin
+    origin(Term.TBi("List.fromVector", [Term.TVar("xs")]), [Kernel.Term.bind("xs", Term.TBool(true))]) => Option.Some(true)
+    origin(Term.TBi("List.prepend", [Term.TVar("x"), Term.TVar("xs")]), [Kernel.Term.bind("xs", Term.TBool(true))]) => Option.None
+
+verify armScope
+    armScope(Pat.PVar("xs"), Option.None, [Kernel.Term.bind("xs", Term.TBool(true))]) => []
+    armScope(Pat.PVar("xs"), Option.Some(false), []) => [Kernel.Term.bind("xs", Term.TBool(false))]
+
+verify acyclic
+    acyclic(["a", "b"], [Edge(caller = "a", callee = "b")]) => true
+    acyclic(["a", "b"], [Edge(caller = "a", callee = "b"), Edge(caller = "b", callee = "a")]) => false
+    acyclic(["a"], [Edge(caller = "a", callee = "a")]) => false
+
+record Visit
+    term: Term
+    strict: Bool
+
+fn below(small: Term, large: Term, equations: List<Eqn>) -> Bool
+    ? "Equality edges and proper constructor parts justify strict size order. A view alone never suffices."
+    search(view(small), [Visit(term = view(large), strict = false)], [], equations, 256)
+
+fn view(t: Term) -> Term
+    match t
+        Term.TBi("List.fromVector", [Term.TBi("Vector.fromList", [x])]) -> view(x)
+        Term.TBi("Vector.fromList", [Term.TBi("List.fromVector", [x])]) -> view(x)
+        _ -> t
+
+fn search(small: Term, todo: List<Visit>, seen: List<Visit>, equations: List<Eqn>, fuel: Int) -> Bool
+    match (todo, fuel > 0)
+        ([at, ..rest], true) -> match Bool.and(at.term == small, at.strict)
+            true -> true
+            false -> match List.contains(seen, at)
+                true -> search(small, rest, seen, equations, fuel)
+                false -> search(small, List.concat(visits(parts(at.term)), List.concat(equalTo(at, equations), rest)), List.prepend(at, seen), equations, fuel - 1)
+        _ -> false
+
+fn parts(t: Term) -> List<Term>
+    match t
+        Term.TCtor(_, xs) -> xs
+        Term.TTuple(xs) -> match List.len(xs) >= 2
+            true -> xs
+            false -> []
+        Term.TList([x, ..rest]) -> [x, Term.TList(rest)]
+        Term.TBi("List.prepend", [x, xs]) -> [x, xs]
+        Term.TRec(_, fs) -> fieldValues(fs)
+        Term.TBi("Vector.fromList", [xs]) -> [xs]
+        _ -> []
+
+fn visits(ts: List<Term>) -> List<Visit>
+    match ts
+        [] -> []
+        [t, ..rest] -> List.prepend(Visit(term = view(t), strict = true), visits(rest))
+
+fn equalTo(at: Visit, es: List<Eqn>) -> List<Visit>
+    match es
+        [] -> []
+        [e, ..rest] -> match (at.term == view(e.lhs), at.term == view(e.rhs))
+            (true, _) -> List.prepend(Visit(term = view(e.rhs), strict = at.strict), equalTo(at, rest))
+            (_, true) -> List.prepend(Visit(term = view(e.lhs), strict = at.strict), equalTo(at, rest))
+            _ -> equalTo(at, rest)
+
+verify below
+    below(Term.TVar("x"), Term.TVar("t"), [Eqn(lhs = Term.TVar("t"), rhs = Term.TCtor("T.Node", [Term.TBi("Vector.fromList", [Term.TBi("List.prepend", [Term.TVar("x"), Term.TVar("xs")])])]))]) => true
+    below(Term.TVar("t"), Term.TVar("t"), []) => false
+    below(Term.TVar("x"), Term.TVar("t"), [Eqn(lhs = Term.TVar("x"), rhs = Term.TVar("t"))]) => false
+    below(Term.TVar("x"), Term.TTuple([Term.TVar("x")]), []) => false

@@ -4709,6 +4709,16 @@ impl Env<'_> {
     }
 
     fn evaluate_to_meet(&mut self, lhs: &Term, rhs: &Term, depth: usize) -> Result<Proof, String> {
+        if term::bool_value(rhs) == Some(true)
+            && let Some(proof) = self.below_size_bound(lhs)
+        {
+            return Ok(proof);
+        }
+        if self.length_ih.as_ref().is_some_and(|ih| ih.structural)
+            && let Some(proof) = self.cut_in_shorter(lhs, rhs, depth)
+        {
+            return proof;
+        }
         let l = self.whnf(lhs)?;
         let r = self.whnf(rhs)?;
         if term::canon_eq(l.chain.cur(), r.chain.cur()) {
@@ -4721,6 +4731,24 @@ impl Env<'_> {
             let mut left = l.chain;
             left.push(out?, rc);
             return Ok(meet(left, r.chain));
+        }
+        if depth > 0
+            && self.length_ih.as_ref().is_some_and(|ih| ih.structural)
+            && let Some(st) = self
+                .stuck_subject(l.chain.cur(), true)
+                .or_else(|| self.stuck_subject(r.chain.cur(), true))
+        {
+            if matches!(st.on.ty(), Some(crate::ast::Type::List(_))) {
+                if let Some(proof) =
+                    self.nested_list_induction(&st.on, l.chain.cur(), r.chain.cur(), depth - 1)
+                {
+                    let mut left = l.chain;
+                    left.push(proof, r.chain.cur().clone());
+                    return Ok(meet(left, r.chain));
+                }
+            } else {
+                return self.split_on(st, lhs, rhs, depth);
+            }
         }
         let g = match l.blocked.clone().or(r.blocked.clone()) {
             Some(g) => g,

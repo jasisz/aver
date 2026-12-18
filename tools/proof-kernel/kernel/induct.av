@@ -15,7 +15,7 @@ module Induct
         "itself only directly and every call passes, at one place, a list shorter than the one"
         "there, wherever in its body the call stands. See src/ir/proof_steps/induct.rs."
     exposes [Call, Place, Varied, ArmCalls, Recursion, selfCalls, recursion, openGate, refuseMutualRecursion, varied, nthTerm, namesCalled]
-    depends [Kernel.Term, Kernel.Subst, Kernel.Proof]
+    depends [Kernel.Term, Kernel.Subst, Kernel.Proof, Kernel.Structural]
     effects []
 
 record Call
@@ -411,7 +411,7 @@ fn openGate(d: Def, ds: List<Def>) -> Result<Unit, String>
     ? "Whether steps may open d: its recursion, read through the definitions of ds it calls back through, passes the gate; or every cycle through d passes one whose recursion does (rooted); or every call shortens a list (shortens)."
     match recursion(d, ds)
         Result.Ok(_) -> Result.Ok(Unit)
-        Result.Err(why) -> match Bool.or(rooted(d, ds, ds), shortens(d, ds))
+        Result.Err(why) -> match Bool.or(Bool.or(rooted(d, ds, ds), shortens(d, ds)), nested(d, ds))
             true -> Result.Ok(Unit)
             false -> Result.Err(why)
 
@@ -690,12 +690,23 @@ fn eachNotMutual(todo: List<Def>, ds: List<Def>) -> Result<Unit, String>
     ? "Check each definition in turn."
     match todo
         [] -> Result.Ok(Unit)
-        [d, ..rest] -> match Bool.and(reaches(callees(d, ds), d.name, ds, [], List.len(ds)), Bool.not(rooted(d, ds, ds)))
+        [d, ..rest] -> match Bool.and(reaches(callees(d, ds), d.name, ds, [], List.len(ds)), Bool.not(Bool.or(rooted(d, ds, ds), nested(d, ds))))
             true -> Result.Err("{d.name} is part of a mutual recursion")
             false -> eachNotMutual(rest, ds)
 
 verify eachNotMutual
     eachNotMutual([], []) => Result.Ok(Unit)
+
+fn nested(d: Def, ds: List<Def>) -> Bool
+    ? "The complete component, including every helper cycle, has one structural measure."
+    Kernel.Structural.accepts(component(d.name, ds, ds))
+
+fn component(f: String, todo: List<Def>, ds: List<Def>) -> List<Def>
+    match todo
+        [] -> []
+        [d, ..rest] -> match Bool.and(reachesFrom(f, d.name, ds), reachesFrom(d.name, f, ds))
+            true -> List.prepend(d, component(f, rest, ds))
+            false -> component(f, rest, ds)
 
 fn reaches(frontier: List<String>, target: String, ds: List<Def>, seen: List<String>, fuel: Int) -> Bool
     ? "Whether target is among the definitions reachable from the frontier; fuel is the number of definitions, enough for any path that does not repeat."

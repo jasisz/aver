@@ -417,6 +417,8 @@ fn typeOf(t: Term, e: TyEnv) -> Result<Ty, String>
         Term.THole -> Result.Err("the hole has no type")
         Term.TGet(r, f) -> fieldType(typeOf(r, e)?, f, e)
         Term.TCall(f, xs) -> callType(f, typesOf(xs, e)?, e)
+        Term.TBi("__proof_size", [x]) -> match typeOf(x, e)?
+            _ -> Result.Ok(Ty.TyInt)
         Term.TBi(n, xs) -> builtinType(n, typesOf(xs, e)?)
         Term.TOp(o, a, b) -> opType(o, typeOf(a, e)?, typeOf(b, e)?)
         Term.TNeg(a) -> must(typeOf(a, e)?, Ty.TyInt, "a negation")

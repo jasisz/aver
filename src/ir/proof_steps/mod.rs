@@ -31,6 +31,7 @@ pub mod rules;
 pub mod sexpr;
 pub mod shared;
 pub mod show;
+pub mod structural;
 pub mod term;
 pub mod trust;
 
@@ -40,7 +41,7 @@ pub use term::Term;
 use crate::ir::identity::FnId;
 
 /// Version of the step data. Bump on any change a replayer could observe.
-pub const FORMAT_VERSION: u32 = 16;
+pub const FORMAT_VERSION: u32 = 17;
 
 /// The types a script declares for the kernel's type checks: every sum
 /// (each constructor with its field types) and every record (each field
@@ -335,6 +336,8 @@ pub enum Proof {
     /// every value of `general` where the carried hypotheses hold, cited as
     /// any other law. The names are fresh for everything in scope.
     InductLength {
+        /// Use constructor-tree size instead of list length (sizeinduct).
+        structural: bool,
         var: String,
         lhs: Term,
         rhs: Term,
@@ -344,6 +347,13 @@ pub enum Proof {
         bound_hyp: String,
         ih: String,
         body: Box<Proof>,
+    },
+    /// Strict structural size order, justified by constructor parts and
+    /// the named, already proved equalities, using Lean's structural size.
+    Subterm {
+        smaller: Term,
+        larger: Term,
+        hyps: Vec<String>,
     },
     /// `goal = value` for an Int comparison `goal`: its opposite and the
     /// hypotheses `hyps`, each read as `p >= 0`, then the rows `cuts`
@@ -601,6 +611,21 @@ pub fn length_ih(
     lhs: &Term,
     rhs: &Term,
 ) -> LawRef {
+    measure_ih(false, ih, var, general, types, bound, facts, lhs, rhs)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn measure_ih(
+    structural: bool,
+    ih: &str,
+    var: &str,
+    general: &[String],
+    types: &[(String, crate::ast::Type)],
+    bound: &str,
+    facts: &[Term],
+    lhs: &Term,
+    rhs: &Term,
+) -> LawRef {
     let givens: Vec<String> = std::iter::once(var.to_string())
         .chain(general.iter().cloned())
         .collect();
@@ -612,7 +637,7 @@ pub fn length_ih(
     n.set_ty(crate::ast::Type::Int);
     let shorter = term::binop(
         crate::ast::BinOp::Lt,
-        term::builtin("List.len", vec![list], Some(crate::ast::Type::Int)),
+        structural::measure(structural, list),
         n,
     );
     let mut parts: Vec<Term> = std::iter::once(shorter)
@@ -776,6 +801,7 @@ impl Proof {
             | Proof::UnfoldConst { .. }
             | Proof::Compute { .. }
             | Proof::Ring { .. }
+            | Proof::Subterm { .. }
             | Proof::Linear { .. } => {}
             Proof::Symm(p) => p.each_step(f),
             Proof::Trans { steps, .. } => steps.iter().for_each(|p| p.each_step(f)),
@@ -826,6 +852,12 @@ impl Proof {
         let all = |ts: &[Term], f: &mut dyn FnMut(&Term)| ts.iter().for_each(f);
         match self {
             Proof::Refl(t) | Proof::Proj { term: t } | Proof::Cell { list: t } => f(t),
+            Proof::Subterm {
+                smaller, larger, ..
+            } => {
+                f(smaller);
+                f(larger);
+            }
             Proof::Hyp(_) | Proof::UnfoldConst { .. } => {}
             Proof::Symm(p) => p.each_term(f),
             Proof::Trans { terms, steps } => {
@@ -974,7 +1006,8 @@ impl Proof {
             | Proof::Compute { .. }
             | Proof::UnfoldConst { .. }
             | Proof::Ring { .. }
-            | Proof::Linear { .. } => 0,
+            | Proof::Linear { .. }
+            | Proof::Subterm { .. } => 0,
             Proof::Symm(p) => p.size(),
             Proof::Trans { steps, .. } => steps.iter().map(Proof::size).sum(),
             Proof::Congr { inner, .. } => inner.size(),

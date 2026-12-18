@@ -58,6 +58,7 @@ mod memo;
 mod nonlinear;
 mod rewrite;
 mod split;
+mod structural;
 
 use crate::codegen::proof_lower::ProofLowerInputs;
 use crate::ir::hir::{ResolvedCallee, ResolvedExpr};
@@ -616,7 +617,8 @@ fn each_part<'a>(p: &'a Proof, f: &mut dyn FnMut(&'a Proof)) {
         | Proof::Proj { .. }
         | Proof::Cell { .. }
         | Proof::Compute { .. }
-        | Proof::Ring { .. } => {}
+        | Proof::Ring { .. }
+        | Proof::Subterm { .. } => {}
     }
 }
 
@@ -635,8 +637,10 @@ fn split_calls(p: &Proof, out: &mut Vec<crate::ir::identity::FnId>) {
 pub(super) fn uses_hyp(p: &Proof, name: &str) -> bool {
     let mut found = match p {
         Proof::Hyp(n) => n == name,
-        Proof::Linear { hyps, .. } => hyps.iter().any(|n| n == name),
-        Proof::Induct { carried, .. } => carried.iter().any(|n| n == name),
+        Proof::Linear { hyps, .. } | Proof::Subterm { hyps, .. } => hyps.iter().any(|n| n == name),
+        Proof::Induct { carried, .. }
+        | Proof::InductLength { carried, .. }
+        | Proof::InductList { carried, .. } => carried.iter().any(|n| n == name),
         _ => false,
     };
     each_part(p, &mut |q| found = found || uses_hyp(q, name));
@@ -967,9 +971,16 @@ fn prove_part(
     // what evaluation found ([`memo`]), which replays it exactly.
     let mode = memo::mode();
     let shared = (mode != memo::Mode::Off).then(std::rc::Rc::default);
+    let nested_shared = (mode != memo::Mode::Off).then(std::rc::Rc::default);
+    let open_nested = std::cell::Cell::new(false);
     let fresh = || {
         let mut env = fresh_env(inputs, ob, known, using, earlier, auto);
-        env.memo = shared.clone();
+        env.open_nested = open_nested.get();
+        env.memo = if open_nested.get() {
+            nested_shared.clone()
+        } else {
+            shared.clone()
+        };
         env.memo_mode = mode;
         env.fuel = fuel;
         env
@@ -978,7 +989,13 @@ fn prove_part(
         let mut env = fresh();
         (algebra(&mut env, t, ob)?, env)
     } else {
-        let first = search(&fresh, using, ob, induct_on, hints, Resume::default());
+        let mut first = search(&fresh, using, ob, induct_on, hints, Resume::default());
+        if first.found.is_none() {
+            // More unfolding can hide a shape used by a cited law. Keep
+            // successful existing proofs; retry failures with nested groups.
+            open_nested.set(true);
+            first = search(&fresh, using, ob, induct_on, hints, Resume::default());
+        }
         match first.found {
             // A table may close a part where the attempt that met it, or a
             // later one, closes the whole without a table, by a smaller

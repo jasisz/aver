@@ -1464,27 +1464,57 @@ pub fn typeOf(
                 let r = &__r_fields.0;
                 let f = __r_fields.1.clone();
                 {
-                    let __arg28 @ _ =
+                    let __arg30 @ _ =
                         crate::proof_kernel::aver_generated::kernel::types::typeOf(r, e)?;
-                    crate::proof_kernel::aver_generated::kernel::types::fieldType(&__arg28, f, e)
+                    crate::proof_kernel::aver_generated::kernel::types::fieldType(&__arg30, f, e)
                 }
             }
             crate::proof_kernel::aver_generated::kernel::term::Term__view::TCall(__f_fields) => {
                 let f = __f_fields.1.clone();
                 let xs = &__f_fields.0;
                 {
-                    let __arg29 @ _ =
+                    let __arg31 @ _ =
                         crate::proof_kernel::aver_generated::kernel::types::typesOf(xs, e)?;
-                    crate::proof_kernel::aver_generated::kernel::types::callType(f, __arg29, e)
+                    crate::proof_kernel::aver_generated::kernel::types::callType(f, __arg31, e)
                 }
             }
             crate::proof_kernel::aver_generated::kernel::term::Term__view::TBi(__n_fields) => {
                 let n = __n_fields.1.clone();
                 let xs = &__n_fields.0;
-                {
-                    let __arg30 @ _ =
-                        crate::proof_kernel::aver_generated::kernel::types::typesOf(xs, e)?;
-                    crate::proof_kernel::aver_generated::kernel::types::builtinType(n, __arg30)
+                match &*n {
+                    "__proof_size" => {
+                        let __list_subject = xs;
+                        match aver_rt::list_uncons(__list_subject) {
+                            Some((x, __pat0)) => {
+                                let __list_subject = __pat0;
+                                if __list_subject.is_empty() {
+                                    {
+                                        let _ = crate::proof_kernel::aver_generated::kernel::types::typeOf(x, e)?;
+                                        Ok(crate::proof_kernel::aver_generated::kernel::term::Ty::TyInt)
+                                    }
+                                } else {
+                                    {
+                                        let __arg32 @ _ = crate::proof_kernel::aver_generated::kernel::types::typesOf(xs, e)?;
+                                        crate::proof_kernel::aver_generated::kernel::types::builtinType(n, __arg32)
+                                    }
+                                }
+                            }
+                            None => {
+                                let __arg33 @ _ =
+                                    crate::proof_kernel::aver_generated::kernel::types::typesOf(
+                                        xs, e,
+                                    )?;
+                                crate::proof_kernel::aver_generated::kernel::types::builtinType(
+                                    n, __arg33,
+                                )
+                            }
+                        }
+                    }
+                    _ => {
+                        let __arg34 @ _ =
+                            crate::proof_kernel::aver_generated::kernel::types::typesOf(xs, e)?;
+                        crate::proof_kernel::aver_generated::kernel::types::builtinType(n, __arg34)
+                    }
                 }
             }
             crate::proof_kernel::aver_generated::kernel::term::Term__view::TOp(__o_fields) => {
@@ -1492,13 +1522,13 @@ pub fn typeOf(
                 let a = &__o_fields.1;
                 let b = &__o_fields.2;
                 {
-                    let __arg31 @ _ =
+                    let __arg35 @ _ =
                         crate::proof_kernel::aver_generated::kernel::types::typeOf(a, e)?;
                     {
-                        let __arg32 @ _ =
+                        let __arg36 @ _ =
                             crate::proof_kernel::aver_generated::kernel::types::typeOf(b, e)?;
                         crate::proof_kernel::aver_generated::kernel::types::opType(
-                            o, __arg31, __arg32,
+                            o, __arg35, __arg36,
                         )
                     }
                 }
@@ -1506,14 +1536,14 @@ pub fn typeOf(
             crate::proof_kernel::aver_generated::kernel::term::Term__view::TNeg(__a_fields) => {
                 let a = &__a_fields.0;
                 {
-                    let __arg33 @ _ =
+                    let __arg37 @ _ =
                         crate::proof_kernel::aver_generated::kernel::types::typeOf(a, e)?;
                     {
-                        let __arg34 @ _ =
+                        let __arg38 @ _ =
                             crate::proof_kernel::aver_generated::kernel::term::Ty::TyInt;
                         crate::proof_kernel::aver_generated::kernel::types::must(
-                            &__arg33,
-                            __arg34,
+                            &__arg37,
+                            __arg38,
                             ::aver_rt::str_lit!("a negation"),
                         )
                     }
@@ -1523,9 +1553,9 @@ pub fn typeOf(
                 let c = __c_fields.1.clone();
                 let xs = &__c_fields.0;
                 {
-                    let __arg35 @ _ =
+                    let __arg39 @ _ =
                         crate::proof_kernel::aver_generated::kernel::types::typesOf(xs, e)?;
-                    crate::proof_kernel::aver_generated::kernel::types::ctorType(c, __arg35, e)
+                    crate::proof_kernel::aver_generated::kernel::types::ctorType(c, __arg39, e)
                 }
             }
             crate::proof_kernel::aver_generated::kernel::term::Term__view::TMatch(__s_fields) => {
@@ -1537,13 +1567,13 @@ pub fn typeOf(
                         Err(::aver_rt::str_lit!("a match with no arms has no type"))
                     } else {
                         {
-                            let __arg36 @ _ =
+                            let __arg40 @ _ =
                                 crate::proof_kernel::aver_generated::kernel::types::typeOf(s, e)?;
                             {
-                                let __arg37 @ _ =
+                                let __arg41 @ _ =
                                     crate::proof_kernel::aver_generated::kernel::term::Ty::TyAny;
                                 crate::proof_kernel::aver_generated::kernel::types::armsType(
-                                    __arg36, arms, __arg37, e,
+                                    __arg40, arms, __arg41, e,
                                 )
                             }
                         }
@@ -1553,9 +1583,9 @@ pub fn typeOf(
             crate::proof_kernel::aver_generated::kernel::term::Term__view::TParts(__xs_fields) => {
                 let xs = &__xs_fields.0;
                 {
-                    let __arg38 @ _ =
+                    let __arg42 @ _ =
                         crate::proof_kernel::aver_generated::kernel::types::typesOf(xs, e)?;
-                    crate::proof_kernel::aver_generated::kernel::types::partsType(&__arg38)
+                    crate::proof_kernel::aver_generated::kernel::types::partsType(&__arg42)
                 }
             }
             crate::proof_kernel::aver_generated::kernel::term::Term__view::TList(__xs_fields) => {
@@ -1563,13 +1593,13 @@ pub fn typeOf(
                 Ok(
                     crate::proof_kernel::aver_generated::kernel::term::Ty::TyList(
                         crate::proof_kernel::aver_generated::kernel::term::Ty__TyList({
-                            let __arg39 @ _ =
+                            let __arg43 @ _ =
                                 crate::proof_kernel::aver_generated::kernel::types::typesOf(xs, e)?;
                             {
-                                let __arg40 @ _ =
+                                let __arg44 @ _ =
                                     crate::proof_kernel::aver_generated::kernel::term::Ty::TyAny;
                                 crate::proof_kernel::aver_generated::kernel::types::joinAll(
-                                    &__arg39, __arg40,
+                                    &__arg43, __arg44,
                                 )
                             }
                         }?),
@@ -1596,18 +1626,18 @@ pub fn typeOf(
                 let b = &__n_fields.1;
                 let fs = &__n_fields.2;
                 {
-                    let __arg44 @ _ = {
-                        let __arg41 @ _ =
+                    let __arg48 @ _ = {
+                        let __arg45 @ _ =
                             crate::proof_kernel::aver_generated::kernel::types::typeOf(b, e)?;
                         {
-                            let __arg42 @ _ =
+                            let __arg46 @ _ =
                                 crate::proof_kernel::aver_generated::kernel::term::Ty::TyNamed(
                                     crate::proof_kernel::aver_generated::kernel::term::Ty__TyNamed(
                                         n.clone(),
                                     ),
                                 );
                             {
-                                let __arg43 @ _ = aver_rt::AverStr::from({
+                                let __arg47 @ _ = aver_rt::AverStr::from({
                                     let mut __b = {
                                         let mut __b = aver_rt::Buffer::with_capacity(29usize);
                                         __b.push_str(&::aver_rt::str_lit!("an update of "));
@@ -1617,12 +1647,12 @@ pub fn typeOf(
                                     __b
                                 });
                                 crate::proof_kernel::aver_generated::kernel::types::must(
-                                    &__arg41, __arg42, __arg43,
+                                    &__arg45, __arg46, __arg47,
                                 )
                             }
                         }
                     }?;
-                    crate::proof_kernel::aver_generated::kernel::types::fieldsFit(n, fs, __arg44, e)
+                    crate::proof_kernel::aver_generated::kernel::types::fieldsFit(n, fs, __arg48, e)
                 }
             }
         }

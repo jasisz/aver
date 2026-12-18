@@ -1814,8 +1814,9 @@ pub fn openGate(
     match crate::proof_kernel::aver_generated::kernel::induct::recursion(d, ds) {
         Ok(_) => Ok(()),
         Err(why @ _) => {
-            if (crate::proof_kernel::aver_generated::kernel::induct::rooted(d, ds, ds)
+            if ((crate::proof_kernel::aver_generated::kernel::induct::rooted(d, ds, ds)
                 || crate::proof_kernel::aver_generated::kernel::induct::shortens(d, ds))
+                || crate::proof_kernel::aver_generated::kernel::induct::nested(d, ds))
             {
                 Ok(())
             } else {
@@ -2893,9 +2894,11 @@ pub fn eachNotMutual(
                                 )
                             }
                         }
-                    } && (!crate::proof_kernel::aver_generated::kernel::induct::rooted(
+                    } && (!(crate::proof_kernel::aver_generated::kernel::induct::rooted(
                         d, ds, ds,
-                    ))) {
+                    ) || crate::proof_kernel::aver_generated::kernel::induct::nested(
+                        d, ds,
+                    )))) {
                         return Err(aver_rt::AverStr::from({
                             let mut __b = {
                                 let mut __b = aver_rt::Buffer::with_capacity(46usize);
@@ -2931,6 +2934,61 @@ pub fn eachNotMutual(
                 }
                 None => {
                     return Ok(());
+                }
+            }
+        }
+    }
+}
+
+/// The complete component, including every helper cycle, has one structural measure.
+#[inline(always)]
+pub fn nested(
+    d @ _: &crate::proof_kernel::aver_generated::kernel::proof::Def,
+    ds @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Def>,
+) -> bool {
+    crate::proof_kernel::cancel_checkpoint();
+    let __arg2 @ _ =
+        crate::proof_kernel::aver_generated::kernel::induct::component(&d.name, ds, ds);
+    crate::proof_kernel::aver_generated::kernel::structural::accepts(__arg2)
+}
+
+#[inline]
+pub fn component(
+    f @ _: &AverStr,
+    todo @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Def>,
+    ds @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Def>,
+) -> aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Def> {
+    let mut __hold1: aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Def>;
+    let mut todo @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Def> =
+        todo;
+    loop {
+        crate::proof_kernel::cancel_checkpoint();
+        {
+            let __list_subject = todo;
+            match aver_rt::list_uncons(__list_subject) {
+                Some((d, rest)) => {
+                    if (crate::proof_kernel::aver_generated::kernel::induct::reachesFrom(
+                        f, &d.name, ds,
+                    ) && crate::proof_kernel::aver_generated::kernel::induct::reachesFrom(
+                        &d.name, f, ds,
+                    )) {
+                        return aver_rt::AverList::prepend_owned(
+                            d.clone(),
+                            crate::proof_kernel::aver_generated::kernel::induct::component(
+                                f, &rest, ds,
+                            ),
+                        );
+                    } else {
+                        {
+                            let __tco1 = rest;
+                            __hold1 = __tco1;
+                            todo = &__hold1;
+                            continue;
+                        }
+                    }
+                }
+                None => {
+                    return aver_rt::AverList::empty();
                 }
             }
         }

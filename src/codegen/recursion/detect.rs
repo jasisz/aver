@@ -1903,8 +1903,10 @@ fn arg_is_non_growing(expr: &Spanned<Expr>) -> bool {
         // a wrong size-claim only makes the SCC's native `termination_by` fail
         // to elaborate (fall back to fuel), never a false theorem.
         Expr::FnCall(callee, args) => {
-            expr_to_dotted_name(callee).as_deref() == Some("Map.entries")
-                && args.len() == 1
+            matches!(
+                expr_to_dotted_name(callee).as_deref(),
+                Some("Map.entries" | "List.fromVector")
+            ) && args.len() == 1
                 && arg_is_non_growing(&args[0])
         }
         _ => false,
@@ -1997,9 +1999,22 @@ pub(crate) fn scc_computed_measure_arg<'a>(
     fns: &[&'a FnDef],
     measured: &dyn Fn(&FnDef) -> Vec<usize>,
 ) -> Option<(&'a FnDef, &'a FnDef, usize, &'a Spanned<Expr>)> {
+    // The cycle analysis already checked the origin of this expression.
+    // Lean can see Array's list field decrease through `toList` directly.
+    fn array_view(e: &Spanned<Expr>) -> bool {
+        matches!(&e.node, Expr::FnCall(f, xs)
+            if expr_to_dotted_name(f).as_deref() == Some("List.fromVector") && xs.len() == 1)
+    }
     let names: HashSet<String> = fns.iter().map(|fd| fd.name.clone()).collect();
     fns.iter().find_map(|fd| {
-        let computed = let_bound_names(fd.body.as_ref());
+        let mut computed = let_bound_names(fd.body.as_ref());
+        for stmt in fd.body.stmts() {
+            if let Stmt::Binding(n, _, e) = stmt
+                && array_view(e)
+            {
+                computed.remove(n);
+            }
+        }
         collect_calls_from_body(fd.body.as_ref())
             .into_iter()
             .filter_map(|(callee_raw, args)| {
@@ -2009,9 +2024,9 @@ pub(crate) fn scc_computed_measure_arg<'a>(
                 let peer = fns.iter().find(|peer| peer.name == callee)?;
                 measured(peer).into_iter().find_map(|idx| {
                     let arg = *args.get(idx)?;
-                    local_name_of(arg)
-                        .is_none_or(|name| computed.contains(name))
-                        .then_some((*fd, *peer, idx, arg))
+                    (local_name_of(arg).is_none_or(|name| computed.contains(name))
+                        && !array_view(arg))
+                    .then_some((*fd, *peer, idx, arg))
                 })
             })
     })
@@ -2077,7 +2092,9 @@ pub(crate) fn supports_mutual_sizeof_ranked(
     if component.len() < 2 {
         return None;
     }
-    let same_edges = forwarded_same_edges(component)?;
+    let Some(same_edges) = forwarded_same_edges(component) else {
+        return cycle_measure_ranks(component, inputs);
+    };
     let names: HashSet<String> = component.iter().map(|fd| fd.name.clone()).collect();
     let ranks = match ranks_from_same_edges(&names, &same_edges) {
         Some(ranks) => ranks,

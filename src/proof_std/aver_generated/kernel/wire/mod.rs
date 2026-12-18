@@ -1207,7 +1207,7 @@ pub fn proofText(p @ _: &crate::proof_std::aver_generated::kernel::proof::Proof)
                 let ts = &__ts_fields.0;
                 let ps = &__ts_fields.1;
                 {
-                    let __arg87 @ _ = aver_rt::AverStr::from({
+                    let __arg99 @ _ = aver_rt::AverStr::from({
                         let mut __b = {
                             let mut __b = {
                                 let mut __b = aver_rt::Buffer::with_capacity(24usize);
@@ -1216,11 +1216,11 @@ pub fn proofText(p @ _: &crate::proof_std::aver_generated::kernel::proof::Proof)
                             };
                             __b.push_display(
                                 &({
-                                    let __arg86 @ _ =
+                                    let __arg98 @ _ =
                                         crate::proof_std::aver_generated::kernel::wire::termTexts(
                                             ts,
                                         );
-                                    crate::proof_std::aver_generated::kernel::wire::spaced(&__arg86)
+                                    crate::proof_std::aver_generated::kernel::wire::spaced(&__arg98)
                                 }),
                             );
                             __b
@@ -1229,9 +1229,9 @@ pub fn proofText(p @ _: &crate::proof_std::aver_generated::kernel::proof::Proof)
                         __b
                     });
                     {
-                        let __arg88 @ _ =
+                        let __arg100 @ _ =
                             crate::proof_std::aver_generated::kernel::wire::proofTexts(ps);
-                        crate::proof_std::aver_generated::kernel::wire::headed(__arg87, &__arg88)
+                        crate::proof_std::aver_generated::kernel::wire::headed(__arg99, &__arg100)
                     }
                 }
             }
@@ -1271,7 +1271,7 @@ pub fn proofText(p @ _: &crate::proof_std::aver_generated::kernel::proof::Proof)
                 let ys = &__f_fields.3;
                 let pre = &__f_fields.4;
                 {
-                    let __arg91 @ _ = aver_rt::AverStr::from({
+                    let __arg103 @ _ = aver_rt::AverStr::from({
                         let mut __b = {
                             let mut __b = {
                                 let mut __b = {
@@ -1299,7 +1299,7 @@ pub fn proofText(p @ _: &crate::proof_std::aver_generated::kernel::proof::Proof)
                                         __b.push_str(&::aver_rt::str_lit!(" ("));
                                         __b
                                     };
-                                    __b.push_display(&({ let __arg89 @ _ = crate::proof_std::aver_generated::kernel::wire::termTexts(xs); crate::proof_std::aver_generated::kernel::wire::spaced(&__arg89) }));
+                                    __b.push_display(&({ let __arg101 @ _ = crate::proof_std::aver_generated::kernel::wire::termTexts(xs); crate::proof_std::aver_generated::kernel::wire::spaced(&__arg101) }));
                                     __b
                                 };
                                 __b.push_str(&::aver_rt::str_lit!(") ("));
@@ -1307,11 +1307,13 @@ pub fn proofText(p @ _: &crate::proof_std::aver_generated::kernel::proof::Proof)
                             };
                             __b.push_display(
                                 &({
-                                    let __arg90 @ _ =
+                                    let __arg102 @ _ =
                                         crate::proof_std::aver_generated::kernel::wire::termTexts(
                                             ys,
                                         );
-                                    crate::proof_std::aver_generated::kernel::wire::spaced(&__arg90)
+                                    crate::proof_std::aver_generated::kernel::wire::spaced(
+                                        &__arg102,
+                                    )
                                 }),
                             );
                             __b
@@ -1320,9 +1322,9 @@ pub fn proofText(p @ _: &crate::proof_std::aver_generated::kernel::proof::Proof)
                         __b
                     });
                     {
-                        let __arg92 @ _ =
+                        let __arg104 @ _ =
                             crate::proof_std::aver_generated::kernel::wire::proofTexts(pre);
-                        crate::proof_std::aver_generated::kernel::wire::headed(__arg91, &__arg92)
+                        crate::proof_std::aver_generated::kernel::wire::headed(__arg103, &__arg104)
                     }
                 }
             }
@@ -1367,7 +1369,7 @@ pub fn proofText(p @ _: &crate::proof_std::aver_generated::kernel::proof::Proof)
                                             __b.push_str(&::aver_rt::str_lit!(" ("));
                                             __b
                                         };
-                                        __b.push_display(&({ let __arg93 @ _ = crate::proof_std::aver_generated::kernel::wire::termTexts(ys); crate::proof_std::aver_generated::kernel::wire::spaced(&__arg93) }));
+                                        __b.push_display(&({ let __arg105 @ _ = crate::proof_std::aver_generated::kernel::wire::termTexts(ys); crate::proof_std::aver_generated::kernel::wire::spaced(&__arg105) }));
                                         __b
                                     };
                                     __b.push_str(&::aver_rt::str_lit!(") "));
@@ -1447,7 +1449,7 @@ pub fn proofText(p @ _: &crate::proof_std::aver_generated::kernel::proof::Proof)
                 let bs = &__id_fields.1;
                 let ps = &__id_fields.2;
                 {
-                    let __arg94 @ _ = aver_rt::AverStr::from({
+                    let __arg106 @ _ = aver_rt::AverStr::from({
                         let mut __b = {
                             let mut __b = {
                                 let mut __b = {
@@ -1467,9 +1469,9 @@ pub fn proofText(p @ _: &crate::proof_std::aver_generated::kernel::proof::Proof)
                         __b
                     });
                     {
-                        let __arg95 @ _ =
+                        let __arg107 @ _ =
                             crate::proof_std::aver_generated::kernel::wire::proofTexts(ps);
-                        crate::proof_std::aver_generated::kernel::wire::headed(__arg94, &__arg95)
+                        crate::proof_std::aver_generated::kernel::wire::headed(__arg106, &__arg107)
                     }
                 }
             }
@@ -1478,7 +1480,7 @@ pub fn proofText(p @ _: &crate::proof_std::aver_generated::kernel::proof::Proof)
                 let bs = &__k_fields.1;
                 let ps = &__k_fields.2;
                 {
-                    let __arg96 @ _ = aver_rt::AverStr::from({
+                    let __arg108 @ _ = aver_rt::AverStr::from({
                         let mut __b = {
                             let mut __b = {
                                 let mut __b = {
@@ -1498,9 +1500,9 @@ pub fn proofText(p @ _: &crate::proof_std::aver_generated::kernel::proof::Proof)
                         __b
                     });
                     {
-                        let __arg97 @ _ =
+                        let __arg109 @ _ =
                             crate::proof_std::aver_generated::kernel::wire::proofTexts(ps);
-                        crate::proof_std::aver_generated::kernel::wire::headed(__arg96, &__arg97)
+                        crate::proof_std::aver_generated::kernel::wire::headed(__arg108, &__arg109)
                     }
                 }
             }
@@ -1587,7 +1589,7 @@ pub fn proofText(p @ _: &crate::proof_std::aver_generated::kernel::proof::Proof)
                 let ks = &__on_fields.2;
                 let cs = &__on_fields.3;
                 {
-                    let __arg99 @ _ = aver_rt::AverStr::from({
+                    let __arg111 @ _ = aver_rt::AverStr::from({
                         let mut __b = {
                             let mut __b = {
                                 let mut __b = {
@@ -1613,11 +1615,13 @@ pub fn proofText(p @ _: &crate::proof_std::aver_generated::kernel::proof::Proof)
                             };
                             __b.push_display(
                                 &({
-                                    let __arg98 @ _ =
+                                    let __arg110 @ _ =
                                         crate::proof_std::aver_generated::kernel::wire::termTexts(
                                             ks,
                                         );
-                                    crate::proof_std::aver_generated::kernel::wire::spaced(&__arg98)
+                                    crate::proof_std::aver_generated::kernel::wire::spaced(
+                                        &__arg110,
+                                    )
                                 }),
                             );
                             __b
@@ -1626,9 +1630,9 @@ pub fn proofText(p @ _: &crate::proof_std::aver_generated::kernel::proof::Proof)
                         __b
                     });
                     {
-                        let __arg100 @ _ =
+                        let __arg112 @ _ =
                             crate::proof_std::aver_generated::kernel::wire::splitCaseTexts(cs);
-                        crate::proof_std::aver_generated::kernel::wire::headed(__arg99, &__arg100)
+                        crate::proof_std::aver_generated::kernel::wire::headed(__arg111, &__arg112)
                     }
                 }
             }
@@ -1686,7 +1690,7 @@ pub fn proofText(p @ _: &crate::proof_std::aver_generated::kernel::proof::Proof)
                 let r = &__v_fields.2;
                 let cs = &__v_fields.3;
                 {
-                    let __arg101 @ _ = aver_rt::AverStr::from({
+                    let __arg113 @ _ = aver_rt::AverStr::from({
                         let mut __b = {
                             let mut __b = {
                                 let mut __b = {
@@ -1716,9 +1720,9 @@ pub fn proofText(p @ _: &crate::proof_std::aver_generated::kernel::proof::Proof)
                         __b
                     });
                     {
-                        let __arg102 @ _ =
+                        let __arg114 @ _ =
                             crate::proof_std::aver_generated::kernel::wire::proofTexts(cs);
-                        crate::proof_std::aver_generated::kernel::wire::headed(__arg101, &__arg102)
+                        crate::proof_std::aver_generated::kernel::wire::headed(__arg113, &__arg114)
                     }
                 }
             }
@@ -1768,7 +1772,7 @@ pub fn proofText(p @ _: &crate::proof_std::aver_generated::kernel::proof::Proof)
                 let carried = &__f_fields.4;
                 let cs = &__f_fields.5;
                 {
-                    let __arg104 @ _ = aver_rt::AverStr::from({
+                    let __arg116 @ _ = aver_rt::AverStr::from({
                         let mut __b = {
                             let mut __b = {
                                 let mut __b = {
@@ -1790,7 +1794,7 @@ pub fn proofText(p @ _: &crate::proof_std::aver_generated::kernel::proof::Proof)
                                                 __b.push_str(&::aver_rt::str_lit!(" ("));
                                                 __b
                                             };
-                                            __b.push_display(&({ let __arg103 @ _ = crate::proof_std::aver_generated::kernel::wire::termTexts(xs); crate::proof_std::aver_generated::kernel::wire::spaced(&__arg103) }));
+                                            __b.push_display(&({ let __arg115 @ _ = crate::proof_std::aver_generated::kernel::wire::termTexts(xs); crate::proof_std::aver_generated::kernel::wire::spaced(&__arg115) }));
                                             __b
                                         };
                                         __b.push_str(&::aver_rt::str_lit!(") "));
@@ -1817,9 +1821,9 @@ pub fn proofText(p @ _: &crate::proof_std::aver_generated::kernel::proof::Proof)
                         __b
                     });
                     {
-                        let __arg105 @ _ =
+                        let __arg117 @ _ =
                             crate::proof_std::aver_generated::kernel::wire::inductCaseTexts(cs);
-                        crate::proof_std::aver_generated::kernel::wire::headed(__arg104, &__arg105)
+                        crate::proof_std::aver_generated::kernel::wire::headed(__arg116, &__arg117)
                     }
                 }
             }
@@ -1910,7 +1914,7 @@ pub fn proofText(p @ _: &crate::proof_std::aver_generated::kernel::proof::Proof)
                                     __b.push_str(&::aver_rt::str_lit!(") ("));
                                     __b
                                 };
-                                __b.push_display(&({ let __arg106 @ _ = crate::proof_std::aver_generated::kernel::wire::ihAtTexts(ihs); crate::proof_std::aver_generated::kernel::wire::spaced(&__arg106) }));
+                                __b.push_display(&({ let __arg118 @ _ = crate::proof_std::aver_generated::kernel::wire::ihAtTexts(ihs); crate::proof_std::aver_generated::kernel::wire::spaced(&__arg118) }));
                                 __b
                             };
                             __b.push_str(&::aver_rt::str_lit!(") "));
@@ -2095,6 +2099,138 @@ pub fn proofText(p @ _: &crate::proof_std::aver_generated::kernel::proof::Proof)
                     __b
                 })
             }
+            crate::proof_std::aver_generated::kernel::proof::Proof__view::PSizeInduct(
+                __v_fields,
+            ) => {
+                let v = __v_fields.0.clone();
+                let l = &__v_fields.1;
+                let r = &__v_fields.2;
+                let carried = &__v_fields.3;
+                let general = &__v_fields.4;
+                let n = __v_fields.5.clone();
+                let hn = __v_fields.6.clone();
+                let ih = __v_fields.7.clone();
+                let c = &__v_fields.8;
+                aver_rt::AverStr::from({
+                    let mut __b = {
+                        let mut __b = {
+                            let mut __b = {
+                                let mut __b = {
+                                    let mut __b = {
+                                        let mut __b = {
+                                            let mut __b = {
+                                                let mut __b = {
+                                                    let mut __b = {
+                                                        let mut __b = {
+                                                            let mut __b = {
+                                                                let mut __b = {
+                                                                    let mut __b = {
+                                                                        let mut __b = {
+                                                                            let mut __b = {
+                                                                                let mut __b = {
+                                                                                    let mut __b = {
+                                                                                        let mut __b = aver_rt::Buffer::with_capacity(168usize);
+                                                                                        __b.push_str(&::aver_rt::str_lit!("(sizeinduct "));
+                                                                                        __b
+                                                                                    };
+                                                                                    __b.push_display(&(v));
+                                                                                    __b
+                                                                                };
+                                                                                __b.push_str(&::aver_rt::str_lit!(" "));
+                                                                                __b
+                                                                            };
+                                                                            __b.push_display(&(crate::proof_std::aver_generated::kernel::wire::termText(l)));
+                                                                            __b
+                                                                        };
+                                                                        __b.push_str(
+                                                                            &::aver_rt::str_lit!(
+                                                                                " "
+                                                                            ),
+                                                                        );
+                                                                        __b
+                                                                    };
+                                                                    __b.push_display(&(crate::proof_std::aver_generated::kernel::wire::termText(r)));
+                                                                    __b
+                                                                };
+                                                                __b.push_display(&(crate::proof_std::aver_generated::kernel::wire::carryText(carried)));
+                                                                __b
+                                                            };
+                                                            __b.push_str(&::aver_rt::str_lit!(
+                                                                " ("
+                                                            ));
+                                                            __b
+                                                        };
+                                                        __b.push_display(&(crate::proof_std::aver_generated::kernel::wire::spaced(general)));
+                                                        __b
+                                                    };
+                                                    __b.push_str(&::aver_rt::str_lit!(") ("));
+                                                    __b
+                                                };
+                                                __b.push_display(&(n));
+                                                __b
+                                            };
+                                            __b.push_str(&::aver_rt::str_lit!(" "));
+                                            __b
+                                        };
+                                        __b.push_display(&(hn));
+                                        __b
+                                    };
+                                    __b.push_str(&::aver_rt::str_lit!(" "));
+                                    __b
+                                };
+                                __b.push_display(&(ih));
+                                __b
+                            };
+                            __b.push_str(&::aver_rt::str_lit!(") "));
+                            __b
+                        };
+                        __b.push_display(
+                            &(crate::proof_std::aver_generated::kernel::wire::proofText(c)),
+                        );
+                        __b
+                    };
+                    __b.push_str(&::aver_rt::str_lit!(")"));
+                    __b
+                })
+            }
+            crate::proof_std::aver_generated::kernel::proof::Proof__view::PSubterm(__a_fields) => {
+                let a = &__a_fields.0;
+                let b = &__a_fields.1;
+                let hs = &__a_fields.2;
+                aver_rt::AverStr::from({
+                    let mut __b = {
+                        let mut __b = {
+                            let mut __b = {
+                                let mut __b = {
+                                    let mut __b = {
+                                        let mut __b = {
+                                            let mut __b = aver_rt::Buffer::with_capacity(62usize);
+                                            __b.push_str(&::aver_rt::str_lit!("(subterm "));
+                                            __b
+                                        };
+                                        __b.push_display(&(crate::proof_std::aver_generated::kernel::wire::termText(a)));
+                                        __b
+                                    };
+                                    __b.push_str(&::aver_rt::str_lit!(" "));
+                                    __b
+                                };
+                                __b.push_display(
+                                    &(crate::proof_std::aver_generated::kernel::wire::termText(b)),
+                                );
+                                __b
+                            };
+                            __b.push_str(&::aver_rt::str_lit!(" ("));
+                            __b
+                        };
+                        __b.push_display(
+                            &(crate::proof_std::aver_generated::kernel::wire::spaced(hs)),
+                        );
+                        __b
+                    };
+                    __b.push_str(&::aver_rt::str_lit!("))"));
+                    __b
+                })
+            }
             crate::proof_std::aver_generated::kernel::proof::Proof__view::PRing(__l_fields) => {
                 let l = &__l_fields.0;
                 let r = &__l_fields.1;
@@ -2168,7 +2304,7 @@ pub fn proofText(p @ _: &crate::proof_std::aver_generated::kernel::proof::Proof)
                                     __b.push_str(&::aver_rt::str_lit!(") ("));
                                     __b
                                 };
-                                __b.push_display(&({ let __arg107 @ _ = crate::proof_std::aver_generated::kernel::wire::intTexts(ws); crate::proof_std::aver_generated::kernel::wire::spaced(&__arg107) }));
+                                __b.push_display(&({ let __arg119 @ _ = crate::proof_std::aver_generated::kernel::wire::intTexts(ws); crate::proof_std::aver_generated::kernel::wire::spaced(&__arg119) }));
                                 __b
                             };
                             __b.push_str(&::aver_rt::str_lit!(")"));

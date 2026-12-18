@@ -779,6 +779,12 @@ fn emit_fn_call(
     // hand-shapes, module-qualified, then plain ident.
     match callee {
         ResolvedCallee::Builtin(name) => {
+            if name == "__proof_size" && args.len() == 1 {
+                return format!(
+                    "(Int.ofNat (_root_.SizeOf.sizeOf {}))",
+                    emit_expr_atom(&args[0], ctx)
+                );
+            }
             if let Some(lean_code) = builtins::emit_builtin_call(name, args, ctx) {
                 return lean_code;
             }

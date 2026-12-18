@@ -760,7 +760,7 @@ impl Reader {
                     cons: Box::new(self.proof(c)?),
                 }
             }
-            ("leninduct", [Sx::Atom(v), l, r, rest @ ..]) => {
+            (kind @ ("leninduct" | "sizeinduct"), [Sx::Atom(v), l, r, rest @ ..]) => {
                 let (carried, [gs, names, c]) = self.carried(rest)? else {
                     return Err(bad());
                 };
@@ -770,6 +770,7 @@ impl Reader {
                 };
                 self.var_types.borrow_mut().insert(bound.clone(), Type::Int);
                 Proof::InductLength {
+                    structural: kind == "sizeinduct",
                     var: v.clone(),
                     lhs: self.term(l)?,
                     rhs: self.term(r)?,
@@ -781,6 +782,11 @@ impl Reader {
                     body: Box::new(self.proof(c)?),
                 }
             }
+            ("subterm", [small, large, hs]) => Proof::Subterm {
+                smaller: self.term(small)?,
+                larger: self.term(large)?,
+                hyps: self.names(hs)?,
+            },
             ("listcases", [Sx::Atom(v), l, r, n, ht, c]) => {
                 let (head, tail) = match self.items(ht)? {
                     [Sx::Atom(h), Sx::Atom(t)] => (h.clone(), t.clone()),

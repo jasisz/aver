@@ -48,6 +48,8 @@
 //!          | (listinduct NAME TERM TERM [(carry NAME…)] PROOF (NAME NAME) (NAME…) ((NAME (TERM…) (PROOF…))…) PROOF)
 //!          | (listcases NAME TERM TERM PROOF (NAME NAME) PROOF)
 //!          | (leninduct NAME TERM TERM [(carry NAME…)] (NAME…) (NAME NAME NAME) PROOF)
+//!          | (sizeinduct NAME TERM TERM [(carry NAME…)] (NAME…) (NAME NAME NAME) PROOF)
+//!          | (subterm TERM TERM (NAME…))
 //!          | (ring TERM TERM) | (linear TERM BOOL (NAME…) (INT…) (cut INT (INT…))…)
 //! ```
 
@@ -648,6 +650,7 @@ pub fn proof(p: &Proof, names: &dyn Names) -> Result<String, String> {
             proof(cons, names)?
         ),
         Proof::InductLength {
+            structural,
             var,
             lhs,
             rhs,
@@ -658,7 +661,12 @@ pub fn proof(p: &Proof, names: &dyn Names) -> Result<String, String> {
             ih,
             body,
         } => format!(
-            "(leninduct {var} {} {}{} ({}) ({bound} {bound_hyp} {ih}) {})",
+            "({} {var} {} {}{} ({}) ({bound} {bound_hyp} {ih}) {})",
+            if *structural {
+                "sizeinduct"
+            } else {
+                "leninduct"
+            },
             term(lhs, names)?,
             term(rhs, names)?,
             if carried.is_empty() {
@@ -668,6 +676,16 @@ pub fn proof(p: &Proof, names: &dyn Names) -> Result<String, String> {
             },
             general.join(" "),
             proof(body, names)?
+        ),
+        Proof::Subterm {
+            smaller,
+            larger,
+            hyps,
+        } => format!(
+            "(subterm {} {} ({}))",
+            term(smaller, names)?,
+            term(larger, names)?,
+            hyps.join(" ")
         ),
         Proof::ListCases {
             var,

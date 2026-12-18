@@ -409,6 +409,8 @@ fn expression_origin(expr: &Spanned<Expr>, scope: &Scope) -> Option<Origin> {
             (Some("List.drop" | "List.take"), [source, _]) => source,
             // Maps are list-backed in the proof model; entries preserves size.
             (Some("Map.entries"), [source]) => source,
+            // The Array-to-List view cannot increase structural size.
+            (Some("List.fromVector"), [source]) => source,
             _ => return None,
         };
         return expression_origin(source, scope);

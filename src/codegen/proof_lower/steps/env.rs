@@ -121,6 +121,9 @@ pub(crate) struct Env<'a> {
     /// `Env::evaluate_hypothesis`): the last attempt of a search, made only
     /// where an earlier one met such a hypothesis.
     pub read_bodies: bool,
+    /// Open components admitted by the nested structural rule. Search
+    /// first preserves the older normal forms, then enables this rule.
+    pub open_nested: bool,
     /// Whether an attempt met such a hypothesis.
     pub met_answered: std::cell::Cell<bool>,
     /// Whether a split on the value of a call of a recursive definition
@@ -474,6 +477,7 @@ impl<'a> Env<'a> {
             opened: Vec::new(),
             barren: Vec::new(),
             read_bodies: false,
+            open_nested: true,
             met_answered: std::cell::Cell::new(false),
             open_recursive: false,
             met_recursive: std::cell::Cell::new(false),
@@ -590,7 +594,24 @@ impl<'a> Env<'a> {
     /// (see [`super::memo`]): it depends on what was opened before.
     pub(crate) fn used_defs(&mut self) -> Vec<Def> {
         let trace = self.trace.take();
-        let ids = self.used.clone();
+        let mut ids = self.used.clone();
+        // A whole-component measure is evidence about every member, even
+        // when this particular unfolding takes a nonrecursive base arm.
+        for id in self.used.clone() {
+            if self.inputs.recursive_fns.contains(&id) {
+                let ds = self.reachable_defs(id);
+                if let Some(def) = ds.first()
+                    && self.recursion_of(def).is_err()
+                    && crate::ir::proof_steps::structural::accepts(def, &ds)
+                {
+                    for peer in crate::ir::proof_steps::induct::helpers(id, &ds) {
+                        if !ids.contains(&peer) {
+                            ids.push(peer);
+                        }
+                    }
+                }
+            }
+        }
         let defs = ids.into_iter().filter_map(|id| self.def(id)).collect();
         self.trace = trace;
         defs
@@ -771,6 +792,7 @@ impl<'a> Env<'a> {
         let found = if matches!(gate, Ok(Some(_)))
             || induct::rooted_by(def, ds, |r| matches!(self.recursion_of(r), Ok(Some(_))))
             || induct::shortens(def, ds)
+            || (self.open_nested && crate::ir::proof_steps::structural::accepts(def, ds))
         {
             Ok(())
         } else {
