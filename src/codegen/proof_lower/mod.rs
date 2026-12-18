@@ -2614,6 +2614,7 @@ pub(crate) fn module_bindings_of(
     }
 }
 mod steps;
+pub(crate) use steps::finite_of;
 
 /// Pick the strategy `LawLower` should pin on a `(fn, law)` pair.
 ///

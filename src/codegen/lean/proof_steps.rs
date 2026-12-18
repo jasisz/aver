@@ -23,6 +23,7 @@ use crate::ir::proof_steps::{Eqn, Proof, Script, WallRule};
 use super::expr::{aver_name_to_lean, emit_expr};
 use super::types::type_to_lean;
 
+mod finite_locals;
 mod tuple_split;
 
 /// The prelude section the rendered terms rely on. Each lemma is the Lean
@@ -520,6 +521,7 @@ impl Rendered {
 
 struct Renderer<'a> {
     script: &'a Script,
+    local_finite: Vec<(String, crate::ir::proof_steps::Finite)>,
     ctx: &'a CodegenContext,
     /// Lean theorem names of cited laws, by law key.
     laws: BTreeMap<String, String>,
@@ -1841,7 +1843,7 @@ impl Renderer<'_> {
                 }
                 let mut scope = hyps.clone();
                 scope.extend(crate::ir::proof_steps::split_hyps(on, hyp, cases).remove(0));
-                let body = self.proof(&case.proof, &scope)?;
+                let body = self.finite_case(on, case, &scope)?;
                 tuple_split::render(
                     &self.expr(on),
                     &self.eqn(&eq),
@@ -1888,7 +1890,7 @@ impl Renderer<'_> {
                 {
                     let mut scope = hyps.clone();
                     scope.extend(hs);
-                    let body = self.proof(&case.proof, &scope)?;
+                    let body = self.finite_case(on, case, &scope)?;
                     let mut names: Vec<String> = case.binders.iter().map(|b| lean(b)).collect();
                     names.push(h.clone());
                     s.push_str(&format!(" (fun {} => {body})", names.join(" ")));
@@ -2314,13 +2316,15 @@ impl Renderer<'_> {
                     .obligation
                     .finite
                     .iter()
+                    .chain(self.local_finite.iter().rev())
                     .find(|(n, _)| n == var)
+                    .cloned()
                     .ok_or_else(|| format!("enum: {var} is not of finite type"))?;
                 let dependent = self.dependent_hyps(var, hyps);
                 let mut discriminants = vec![super::syntax::aver_name_to_lean(var)];
                 discriminants.extend(dependent.iter().cloned());
                 let mut s = format!("(match {} with", discriminants.join(", "));
-                let patterns = self.match_patterns(ty);
+                let patterns = self.match_patterns(&ty);
                 for ((value, pattern), case) in ty.values().iter().zip(patterns).zip(cases) {
                     let scoped = hyps_at(hyps, &[(var.clone(), value.clone())])?;
                     let mut heads = vec![pattern];
@@ -2815,6 +2819,7 @@ pub(crate) fn render_cited_facts(body: &str, ctx: &CodegenContext) -> Result<Str
             prop_hyps: Vec::new(),
             state_next: true,
             local_laws: Vec::new(),
+            local_finite: Vec::new(),
         };
         let ob = &script.obligation;
         let statement = r.eqn(&Eqn::new(ob.lhs.clone(), ob.rhs.clone()));
@@ -3321,6 +3326,7 @@ fn render_with(
         prop_hyps: Vec::new(),
         state_next: true,
         local_laws: Vec::new(),
+        local_finite: Vec::new(),
     };
     let mut hyps = Hyps::new();
     if let Some(p) = &script.obligation.premise {
@@ -3552,6 +3558,7 @@ pub(crate) fn termination_support(
             prop_hyps: Vec::new(),
             state_next: true,
             local_laws: Vec::new(),
+            local_finite: Vec::new(),
         };
         let binders = ob
             .types

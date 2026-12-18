@@ -51,6 +51,7 @@ mod env;
 mod eval;
 mod evaluated;
 mod finite;
+pub(crate) use finite::finite_of;
 mod hypotheses;
 mod induction;
 mod lemma;

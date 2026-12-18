@@ -1,5 +1,5 @@
 module TupleBoolSplitGap
-    intent = "An open proof-search gap: split a Boolean introduced by tuple elimination."
+    intent = "Regression: split a Boolean introduced by tuple elimination."
 
 fn choose(state: Tuple<Bool, List<Int>>) -> Int
     match state

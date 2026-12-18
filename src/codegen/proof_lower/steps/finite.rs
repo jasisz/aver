@@ -44,7 +44,7 @@ pub(crate) fn type_def<'a>(
 }
 
 /// The finite type `ty` names in module `scope`, if it is one.
-fn finite_of(
+pub(crate) fn finite_of(
     inputs: &ProofLowerInputs,
     ty: &Type,
     scope: Option<&str>,

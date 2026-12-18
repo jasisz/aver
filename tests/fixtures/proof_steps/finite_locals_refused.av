@@ -1,0 +1,36 @@
+module FiniteLocalsRefused
+    intent = "Every finite branch is required; unrestricted Int fields are never enumerated."
+
+type Choice
+    Low
+    High
+
+fn choose(state: Tuple<Bool, List<Int>>) -> Int
+    match state
+        (flag, values) -> match flag
+            true -> 1
+            false -> 0
+
+verify choose law notAlwaysPositive
+    given state: Tuple<Bool, List<Int>> = [(true, [])]
+    choose(state) > 0 holds
+
+fn chooseSum(state: Tuple<Choice, List<Int>>) -> Int
+    match state
+        (choice, values) -> match choice
+            Choice.Low -> 0
+            Choice.High -> -1
+
+verify chooseSum law notAlwaysNonnegative
+    given state: Tuple<Choice, List<Int>> = [(Choice.Low, [])]
+    chooseSum(state) >= 0 holds
+
+fn integer(state: Tuple<Int, Bool>) -> Int
+    match state
+        (value, flag) -> match flag
+            true -> value
+            false -> 0
+
+verify integer law notAlwaysNonnegative
+    given state: Tuple<Int, Bool> = [(0, true), (1, false)]
+    integer(state) >= 0 holds

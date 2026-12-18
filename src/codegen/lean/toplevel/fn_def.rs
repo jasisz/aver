@@ -494,7 +494,10 @@ fn explicit_shrinks_decreasing(
             } else {
                 ""
             };
-            format!("{indent}    have h_aver_decrease := {name} {args}{when}")
+            // Lean may omit fixed parameters absent from a decreasing goal.
+            // In that case this instance is unavailable; the existing tactics
+            // must prove the smaller goal themselves or the build fails.
+            format!("{indent}    try have h_aver_decrease := {name} {args}{when}")
         });
     let mut lines = vec![
         format!("{indent}decreasing_by"),

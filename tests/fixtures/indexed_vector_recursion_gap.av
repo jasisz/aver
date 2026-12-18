@@ -1,0 +1,21 @@
+module IndexedVectorRecursionGap
+    intent = "An indexed child is structurally below its owning tree."
+
+type Tree
+    Leaf(Int)
+    Branch(Vector<Tree>)
+
+fn walk(tree: Tree) -> Int
+    match tree
+        Tree.Leaf(_) -> 0
+        Tree.Branch(children) -> pick(children, 0)
+
+fn pick(children: Vector<Tree>, one: Int) -> Int
+    match Vector.get(children, one)
+        Option.None -> 0
+        Option.Some(child) -> walk(child)
+
+verify walk law nonnegative
+    given tree: Tree = [Tree.Leaf(0), Tree.Branch(Vector.fromList([Tree.Leaf(1)]))]
+    using []
+    walk(tree) >= 0 holds

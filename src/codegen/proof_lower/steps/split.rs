@@ -456,7 +456,7 @@ impl Env<'_> {
         // the Bool splits, and a list variable by the list-variable split.
         // The type must be known: the Lean export reads the split by it.
         match on.ty() {
-            Some(Type::Named { .. } | Type::Tuple(_)) => {}
+            Some(Type::Named { .. } | Type::Tuple(_) | Type::Option(_) | Type::Result(_, _)) => {}
             Some(Type::List(_)) if !matches!(on.node, ResolvedExpr::Ident(_)) => {}
             _ => return None,
         }
@@ -582,7 +582,7 @@ impl Env<'_> {
                     if let Some(ty) = st.on.ty() {
                         value.set_ty(ty.clone());
                     }
-                    self.split_binders.extend(binders);
+                    self.split_binders.extend(binders.iter().cloned());
                     self.hyps
                         .push((hyp.clone(), Eqn::new(st.on.clone(), value.clone())));
                     // Each hypothesis about `st.on` is stated again about
@@ -604,6 +604,22 @@ impl Env<'_> {
                 self.hyps
                     .push((name.clone(), Eqn::new(fact.clone(), term::boolean(*said))));
             }
+            let finite: Vec<_> = binders
+                .iter()
+                .zip(&fields)
+                .filter_map(|(name, (_, ty))| {
+                    Some((
+                        name.clone(),
+                        super::finite::finite_of(
+                            self.inputs,
+                            ty.as_ref()?,
+                            self.law_scope.as_deref(),
+                            4,
+                        )?,
+                    ))
+                })
+                .collect();
+            let attempt = self.mark();
             let proof = match self.refute_a_hypothesis() {
                 Ok(Some(contradiction)) => Ok(Proof::Absurd {
                     contradiction: Box::new(contradiction),
@@ -621,6 +637,16 @@ impl Env<'_> {
                 },
                 Err(e) => Err(e),
             }
+            .or_else(|why| {
+                if finite.is_empty() {
+                    return Err(why);
+                }
+                // The constructor has introduced typed local variables. The
+                // existing enum step covers them just as it covers parameters.
+                // Keep the ordinary proof first and the same finite-case cap.
+                self.rewind(attempt);
+                self.prove_by_cases(&finite, lhs, rhs, depth - 1)
+            })
             .map(|body| {
                 cuts.into_iter()
                     .rev()
