@@ -596,13 +596,12 @@ impl Parser {
                 }
                 if shrinks.is_some()
                     && (!because.is_empty()
-                        || using.is_some()
                         || induction.is_some()
                         || by_plan.is_some()
                         || !law_locals.is_empty())
                 {
                     return Err(self.error(
-                        "A 'shrinks' termination law cannot also use law locals, 'because', 'using', 'induction', or 'by'"
+                        "A 'shrinks' termination law cannot also use law locals, 'because', 'induction', or 'by'"
                             .to_string(),
                     ));
                 }

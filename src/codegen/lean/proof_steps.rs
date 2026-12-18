@@ -521,6 +521,7 @@ struct Renderer<'a> {
     ctx: &'a CodegenContext,
     /// Lean theorem names of cited laws, by law key.
     laws: BTreeMap<String, String>,
+    raw_laws: std::collections::HashSet<String>,
     /// Emitted unfold lemmas, by (function, arm).
     /// Emitted unfold lemmas, by (function, arm, chosen value of a
     /// catch-all arm).
@@ -1735,7 +1736,8 @@ impl Renderer<'_> {
                 if let Some(p) = premise {
                     let p = self.proof(p, hyps)?;
                     // A bare comparison as `when` is a Prop in the theorem.
-                    let prop = cited.and_then(|l| l.when()).is_some_and(is_prop_comparison);
+                    let prop = !self.raw_laws.contains(law)
+                        && cited.and_then(|l| l.when()).is_some_and(is_prop_comparison);
                     s.push(' ');
                     if prop {
                         s.push_str(&format!(
@@ -1748,7 +1750,7 @@ impl Renderer<'_> {
                 match cited {
                     // A fact is stated as the equation of Bools the steps
                     // read.
-                    Some(l) if l.fact.is_some() => s,
+                    Some(l) if l.fact.is_some() || self.raw_laws.contains(law) => s,
                     Some(l) => from_statement(&l.lhs, &l.rhs, format!("({s})")),
                     None => s,
                 }
@@ -2780,6 +2782,7 @@ pub(crate) fn render_cited_facts(body: &str, ctx: &CodegenContext) -> Result<Str
             script,
             ctx,
             laws,
+            raw_laws: Default::default(),
             unfolds: BTreeMap::new(),
             support: Vec::new(),
             generic: true,
@@ -3285,6 +3288,7 @@ fn render_with(
         script,
         ctx,
         laws,
+        raw_laws: Default::default(),
         unfolds: BTreeMap::new(),
         support: Vec::new(),
         generic: false,
@@ -3476,4 +3480,78 @@ fn positive_from(subject: &Term, stop: bool, g: &str) -> Result<String, String> 
         }
         _ => return Err("induct: not a count toward zero".into()),
     })
+}
+
+/// Private, proof-carrying lemmas available before a recursive definition.
+/// They use the step equations verbatim, so neither a source theorem emitted
+/// later nor a tactic selected by the termination prover is an assumption.
+pub(crate) fn termination_support(
+    script: &Script,
+    ctx: &CodegenContext,
+) -> Result<(String, String), String> {
+    let mut scripts = crate::proof_kernel::citation_scripts(script, &ctx.proof_ir.law_theorems);
+    scripts.push(script);
+    let prefix = format!(
+        "__aver_termination_{}",
+        script.obligation.ends.expect("termination").0
+    );
+    let names: BTreeMap<String, String> = scripts
+        .iter()
+        .enumerate()
+        .map(|(i, s)| (s.obligation.key.clone(), format!("{prefix}_{i}")))
+        .collect();
+    let raw_laws: std::collections::HashSet<_> = names.keys().cloned().collect();
+    let mut out = Vec::new();
+    for s in scripts {
+        let ob = &s.obligation;
+        if !ob.refined.is_empty() {
+            return Err("termination support reads a refined given".into());
+        }
+        let mut laws = names.clone();
+        for law in &s.laws {
+            if law.fact.is_some()
+                && let Some(name) = law_theorem(&law.key, ctx)
+            {
+                laws.insert(law.key.clone(), name);
+            }
+        }
+        let mut r = Renderer {
+            script: s,
+            ctx,
+            laws,
+            raw_laws: raw_laws.clone(),
+            unfolds: BTreeMap::new(),
+            support: Vec::new(),
+            generic: false,
+            prop_hyps: Vec::new(),
+            state_next: true,
+            local_laws: Vec::new(),
+        };
+        let binders = ob
+            .types
+            .iter()
+            .map(|(n, ty)| format!("({} : {})", aver_name_to_lean(n), type_to_lean(ty)))
+            .collect::<Vec<_>>()
+            .join(" ");
+        let statement = r.eqn(&Eqn::new(ob.lhs.clone(), ob.rhs.clone()));
+        let mut hyps = Vec::new();
+        let guard = if let Some(p) = &ob.premise {
+            hyps.push(("when".into(), Eqn::new(p.clone(), term::boolean(true))));
+            format!(" (h_when : {} = true)", r.expr(p))
+        } else {
+            String::new()
+        };
+        let _fixed = FixedMatches::new(&ctx.lean_match_fixed);
+        let term = r.proof(&s.proof, &hyps)?;
+        let body = Rendered {
+            support: r.support,
+            term,
+        }
+        .tactic();
+        out.push(format!(
+            "private theorem {} {binders}{guard} : {statement} := by\n  {body}",
+            names[&ob.key]
+        ));
+    }
+    Ok((out.join("\n\n"), names[&script.obligation.key].clone()))
 }

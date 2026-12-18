@@ -161,7 +161,113 @@ pub fn check(
         crate::proof_kernel::aver_generated::kernel::terminate::uniqueShrinks(hs, __arg6)
     }?;
     crate::proof_kernel::aver_generated::kernel::terminate::checkLaw(ob, hs, ds)?;
-    crate::proof_kernel::aver_generated::kernel::terminate::checkLaws(laws, hs, ds)
+    if (&*ob.ends == "") {
+        crate::proof_kernel::aver_generated::kernel::terminate::checkLaws(laws, hs, ds)
+    } else {
+        {
+            let _ = {
+                let __arg7 @ _ = crate::proof_kernel::aver_generated::kernel::induct::component(
+                    &ob.ends, ds, ds,
+                );
+                crate::proof_kernel::aver_generated::kernel::terminate::outside(laws, &__arg7)
+            }?;
+            crate::proof_kernel::aver_generated::kernel::terminate::checkLaws(laws, hs, ds)
+        }
+    }
+}
+
+/// A termination obligation cannot cite any law owned by its source recursive component.
+#[inline(always)]
+pub fn outside(
+    laws @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Law>,
+    group @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Def>,
+) -> Result<(), AverStr> {
+    let mut __hold0: aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Law> =
+        <aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Law>>::empty();
+    let mut laws @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Law> =
+        laws;
+    loop {
+        crate::proof_kernel::cancel_checkpoint();
+        {
+            let __list_subject = laws;
+            match aver_rt::list_uncons_lent_head(__list_subject) {
+                Some((law, rest)) => {
+                    if crate::proof_kernel::aver_generated::kernel::terminate::sameOwner(law, group)
+                    {
+                        return Err(aver_rt::AverStr::from({
+                            let mut __b = {
+                                let mut __b = {
+                                    let mut __b = aver_rt::Buffer::with_capacity(77usize);
+                                    __b.push_str(&::aver_rt::str_lit!("termination citation "));
+                                    __b
+                                };
+                                __b.push_display(&(law.key));
+                                __b
+                            };
+                            __b.push_str(&::aver_rt::str_lit!(
+                                " belongs to the same recursive component"
+                            ));
+                            __b
+                        }));
+                    } else {
+                        {
+                            let __tco0 = rest;
+                            match __tco0 {
+                                aver_rt::ListRest::Lent(__rest) => {
+                                    laws = __rest;
+                                }
+                                aver_rt::ListRest::Owned(__rest) => {
+                                    __hold0 = __rest;
+                                    laws = &__hold0;
+                                }
+                                aver_rt::ListRest::Next => {
+                                    if ::core::ptr::eq(laws, &__hold0) {
+                                        aver_rt::list_step_rest(&mut __hold0);
+                                    } else {
+                                        __hold0 = aver_rt::list_rest(laws);
+                                    }
+                                    laws = &__hold0;
+                                }
+                            }
+                            continue;
+                        }
+                    }
+                }
+                None => {
+                    return Ok(());
+                }
+            }
+        }
+    }
+}
+
+#[inline(always)]
+pub fn sameOwner(
+    law @ _: &crate::proof_kernel::aver_generated::kernel::proof::Law,
+    group @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Def>,
+) -> bool {
+    crate::proof_kernel::cancel_checkpoint();
+    {
+        let __list_subject = group;
+        match aver_rt::list_uncons(__list_subject) {
+            Some((d, rest)) => {
+                (((law.ends == d.name)
+                    || law.key.starts_with(&*aver_rt::AverStr::from({
+                        let mut __b = {
+                            let mut __b = aver_rt::Buffer::with_capacity(17usize);
+                            __b.push_display(&(d.name));
+                            __b
+                        };
+                        __b.push_str(&::aver_rt::str_lit!("."));
+                        __b
+                    })))
+                    || crate::proof_kernel::aver_generated::kernel::terminate::sameOwner(
+                        law, &rest,
+                    ))
+            }
+            None => false,
+        }
+    }
 }
 
 #[inline(always)]

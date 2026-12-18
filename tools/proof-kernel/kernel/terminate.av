@@ -25,7 +25,23 @@ fn check(ob: Law, laws: List<Law>, hs: List<Shrink>, ds: List<Def>) -> Result<Un
     ? "Every marked statement is exactly the obligation reconstructed from its definition and contract."
     uniqueShrinks(hs, [])?
     checkLaw(ob, hs, ds)?
-    checkLaws(laws, hs, ds)
+    match ob.ends == ""
+        true -> checkLaws(laws, hs, ds)
+        false -> match outside(laws, Kernel.Induct.component(ob.ends, ds, ds))?
+            _ -> checkLaws(laws, hs, ds)
+
+fn outside(laws: List<Law>, group: List<Def>) -> Result<Unit, String>
+    ? "A termination obligation cannot cite any law owned by its source recursive component."
+    match laws
+        [] -> Result.Ok(Unit)
+        [law, ..rest] -> match sameOwner(law, group)
+            true -> Result.Err("termination citation {law.key} belongs to the same recursive component")
+            false -> outside(rest, group)
+
+fn sameOwner(law: Law, group: List<Def>) -> Bool
+    match group
+        [] -> false
+        [d, ..rest] -> Bool.or(Bool.or(law.ends == d.name, String.startsWith(law.key, "{d.name}.")), sameOwner(law, rest))
 
 fn uniqueShrinks(hs: List<Shrink>, seen: List<String>) -> Result<Unit, String>
     match hs

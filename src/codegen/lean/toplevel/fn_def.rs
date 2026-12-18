@@ -111,7 +111,7 @@ pub fn emit_fn_def_proof(fd: &FnDef, ctx: &CodegenContext) -> Option<String> {
     if let Some(crate::ir::RecursionContract::ExplicitShrinks { entries, .. }) =
         crate::codegen::common::find_fn_contract_for_fn(ctx, fd).and_then(|c| c.recursion.as_ref())
     {
-        let mut lines = Vec::new();
+        let mut lines = vec![explicit_shrinks_support(fd, ctx)];
         let measure_type =
             (entries.len() > 1).then(|| format!("{}ShrinksMeasure", aver_name_to_lean(&fd.name)));
         if let Some(name) = &measure_type {
@@ -137,7 +137,7 @@ pub fn emit_fn_def_proof(fd: &FnDef, ctx: &CodegenContext) -> Option<String> {
             "termination_by {}",
             explicit_shrinks_measure(entries, ctx, measure_type.as_deref())
         ));
-        lines.extend(explicit_shrinks_decreasing(entries, ctx, "  "));
+        lines.extend(explicit_shrinks_decreasing(fd, entries, ctx, "  "));
         return Some(lines.join("\n"));
     }
 
@@ -460,6 +460,7 @@ fn explicit_shrinks_measure_support(name: &str, arity: usize) -> Vec<String> {
 }
 
 fn explicit_shrinks_decreasing(
+    fd: &FnDef,
     entries: &[crate::ast::Spanned<crate::ir::hir::ResolvedExpr>],
     ctx: &CodegenContext,
     indent: &str,
@@ -477,14 +478,60 @@ fn explicit_shrinks_decreasing(
     } else {
         format!("try simp_all [{}]", helpers.join(", "))
     };
-    vec![
+    let evidence = explicit_shrinks_script(fd, ctx)
+        .and_then(|script| super::super::proof_steps::termination_support(script, ctx).ok())
+        .map(|(_, name)| {
+            let args = fd
+                .params
+                .iter()
+                .map(|(n, _)| aver_name_to_lean(n))
+                .collect::<Vec<_>>()
+                .join(" ");
+            let guard =
+                explicit_shrinks_script(fd, ctx).is_some_and(|s| s.obligation.premise.is_some());
+            let when = if guard {
+                " (by first | assumption | (simp_all <;> omega))"
+            } else {
+                ""
+            };
+            format!("{indent}    have h_aver_decrease := {name} {args}{when}")
+        });
+    let mut lines = vec![
         format!("{indent}decreasing_by"),
         format!("{indent}  all_goals"),
         format!("{indent}    simp_wf"),
+    ];
+    lines.extend(evidence);
+    lines.extend([
         format!("{indent}    {simplify}"),
         format!("{indent}    repeat first | apply Prod.Lex.right | apply Prod.Lex.left"),
         format!("{indent}    omega"),
-    ]
+    ]);
+    lines
+}
+
+fn explicit_shrinks_script<'a>(
+    fd: &FnDef,
+    ctx: &'a CodegenContext,
+) -> Option<&'a crate::ir::proof_steps::Script> {
+    let id = crate::codegen::common::fn_id_for_decl(ctx, fd)?;
+    ctx.proof_ir
+        .law_theorems
+        .iter()
+        .find(|t| {
+            t.fn_id == id
+                && t.termination.is_some()
+                && t.using.as_ref().is_some_and(|names| !names.is_empty())
+        })?
+        .steps
+        .as_ref()
+}
+
+fn explicit_shrinks_support(fd: &FnDef, ctx: &CodegenContext) -> String {
+    explicit_shrinks_script(fd, ctx)
+        .and_then(|script| super::super::proof_steps::termination_support(script, ctx).ok())
+        .map(|(code, _)| code)
+        .unwrap_or_default()
 }
 
 fn emit_explicit_shrinks_mutual_group(fns: &[&FnDef], ctx: &CodegenContext) -> Option<String> {
@@ -511,6 +558,7 @@ fn emit_explicit_shrinks_mutual_group(fns: &[&FnDef], ctx: &CodegenContext) -> O
         lines.extend(explicit_shrinks_measure_support(name, arity));
         lines.push(String::new());
     }
+    lines.extend(fns.iter().map(|fd| explicit_shrinks_support(fd, ctx)));
     lines.push("mutual".to_string());
     for (fd, entries) in fns.iter().zip(contracts) {
         let ret_type = if fd.return_type.is_empty() {
@@ -531,7 +579,7 @@ fn emit_explicit_shrinks_mutual_group(fns: &[&FnDef], ctx: &CodegenContext) -> O
             "  termination_by {}",
             explicit_shrinks_measure(entries, ctx, measure_type.as_deref())
         ));
-        lines.extend(explicit_shrinks_decreasing(entries, ctx, "  "));
+        lines.extend(explicit_shrinks_decreasing(fd, entries, ctx, "  "));
         lines.push(String::new());
     }
     lines.push("end".to_string());

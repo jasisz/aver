@@ -2,6 +2,8 @@ pub mod builtins;
 
 pub mod check;
 
+pub mod citations;
+
 pub mod decode;
 
 pub mod eval;

@@ -639,7 +639,8 @@ fn fresh_env<'a>(
         .map(crate::ir::proof_steps::facts::Fact::law_ref)
         .collect();
     env.hint_laws = earlier.to_vec();
-    env.auto_laws = auto.to_vec();
+    env.auto_laws = auto.iter().filter(|l| l.ends.is_none()).cloned().collect();
+    env.termination_laws = auto.iter().filter(|l| l.ends.is_some()).cloned().collect();
     env
 }
 
@@ -1365,6 +1366,26 @@ fn termination_data(
         }
     }
     let env = Env::new(inputs);
+    // Include the complete source call cone, including structural members of
+    // this SCC. The kernel must not mistake the numeric subgroup for the SCC.
+    if let Some(id) = script.obligation.ends {
+        let mut pending = vec![id];
+        let mut seen = std::collections::HashSet::new();
+        while let Some(id) = pending.pop() {
+            if !seen.insert(id) {
+                continue;
+            }
+            if let Some(def) = env.raw_def(id) {
+                decls::callees(&def.body, &mut pending);
+                for (_, value) in &def.lets {
+                    decls::callees(value, &mut pending);
+                }
+                if !script.defs.iter().any(|d| d.fn_id == id) {
+                    script.defs.push(def);
+                }
+            }
+        }
+    }
     for id in &group {
         let theorem = ir
             .law_theorems
@@ -1747,10 +1768,24 @@ fn produce_as(
         // The kernel judges what the producers built; a script it refuses,
         // or cannot read back, is refused here by the kernel's reason.
         let mut script = script;
+        if t.termination.is_some() {
+            // Every explicitly offered law must be independently closed, even
+            // when this particular proof did not need to apply it.
+            for law in using.iter().flatten() {
+                if !script.laws.iter().any(|l| l.key == law.key) {
+                    script.laws.push(law.clone());
+                }
+            }
+        }
         termination_data(inputs, ir, &mut script)?;
         decls::declare_types(inputs, &mut script);
         let text = crate::ir::proof_steps::sexpr::script(&script, inputs.symbol_table)?;
-        crate::proof_kernel::verdict(&text).inspect_err(|why| {
+        let verdict = if script.obligation.ends.is_some() {
+            crate::proof_kernel::check_termination(&script, &ir.law_theorems, inputs.symbol_table)
+        } else {
+            crate::proof_kernel::verdict(&text)
+        };
+        verdict.inspect_err(|why| {
             if std::env::var_os("AVER_STEPS_DEBUG").is_some() {
                 eprintln!(
                     "steps: {}: the kernel refuses: {why}",
@@ -2221,7 +2256,7 @@ fn using_hint(
 ) -> Option<String> {
     use crate::ir::proof_steps::facts;
     let t = &ir.law_theorems[i];
-    if found.is_empty() || t.by_plan.is_some() {
+    if found.is_empty() || t.by_plan.is_some() || t.termination.is_some() {
         return None;
     }
     let earlier = &ir.law_theorems[..i];
@@ -2404,10 +2439,36 @@ fn walk_laws(inputs: &ProofLowerInputs, ir: &mut ProofIR) {
     } else {
         first_tries(inputs, ir)
     };
-    let order: Vec<usize> = (0..ir.law_theorems.len())
+    fn visit(
+        inputs: &ProofLowerInputs,
+        ir: &ProofIR,
+        i: usize,
+        seen: &mut [bool],
+        order: &mut Vec<usize>,
+    ) {
+        if seen[i] {
+            return;
+        }
+        seen[i] = true;
+        for key in cited_keys(inputs, ir, &ir.law_theorems[i]) {
+            if let Some(j) = ir
+                .law_theorems
+                .iter()
+                .position(|t| is_law_key(inputs, t, &key))
+            {
+                visit(inputs, ir, j, seen, order);
+            }
+        }
+        order.push(i);
+    }
+    let mut order = Vec::new();
+    let mut seen = vec![false; ir.law_theorems.len()];
+    for i in (0..ir.law_theorems.len())
         .filter(|&i| ir.law_theorems[i].termination.is_some())
         .chain((0..ir.law_theorems.len()).filter(|&i| ir.law_theorems[i].termination.is_none()))
-        .collect();
+    {
+        visit(inputs, ir, i, &mut seen, &mut order);
+    }
     for i in order {
         let tried = first[i].take();
         if let Some(why) = ir.law_theorems[i]
@@ -2452,6 +2513,7 @@ fn walk_laws(inputs: &ProofLowerInputs, ir: &mut ProofIR) {
         let mut automatic = Vec::new();
         if produced.law.is_err()
             && ir.law_theorems[i].using.is_none()
+            && ir.law_theorems[i].termination.is_none()
             && ir.law_theorems[i].by_plan.is_none()
         {
             let started = std::time::Instant::now();

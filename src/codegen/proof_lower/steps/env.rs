@@ -67,6 +67,7 @@ pub(crate) struct Env<'a> {
     /// right where it stops when neither a cited law nor a builtin fact
     /// does (see `super::auto_pool`).
     pub auto_laws: Vec<LawRef>,
+    pub termination_laws: Vec<LawRef>,
     /// Explicit termination laws consumed by a recursion gate. They are
     /// carried in the final script even though no `Proof::Law` rewrite cites
     /// them: they justify opening the definition itself.
@@ -464,6 +465,7 @@ impl<'a> Env<'a> {
             fact_rules: Vec::new(),
             hint_laws: Vec::new(),
             auto_laws: Vec::new(),
+            termination_laws: Vec::new(),
             termination_used: std::cell::RefCell::new(Vec::new()),
             termination_opened: std::cell::RefCell::new(Vec::new()),
             hyps: Vec::new(),
@@ -808,7 +810,7 @@ impl<'a> Env<'a> {
                 let laws: Option<Vec<LawRef>> = members
                     .iter()
                     .map(|member| {
-                        self.auto_laws
+                        self.termination_laws
                             .iter()
                             .find(|law| law.ends == Some(*member))
                             .cloned()

@@ -1,0 +1,14 @@
+module ShrinksTupleGap
+    intent = "A tuple parameter must be destructured to see the recursive call obligation."
+    exposes [walk]
+    effects []
+
+fn walk(n: Int, state: Tuple<Bool, List<Int>>) -> Int
+    match n <= 0
+        true -> 0
+        false -> match state
+            (flag, values) -> walk(n - 1, (flag, values))
+
+verify walk law ends
+    when 0 <= n
+    shrinks n

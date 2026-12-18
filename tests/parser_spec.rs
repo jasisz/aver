@@ -2616,3 +2616,36 @@ fn knowing_follows_a_deferred_call_and_names_a_law_of_its_function() {
     let items = parse("fn f(knowing: Int) -> Int\n    knowing + g(knowing)\n");
     assert_eq!(items.len(), 1);
 }
+
+#[test]
+fn verify_termination_law_using_round_trips() {
+    let source = "verify count law ends\n    when i <= limit\n    using [next.less]\n    shrinks limit - i\n";
+    let items = parse(source);
+    let TopLevel::Verify(vb) = &items[0] else {
+        panic!("verify")
+    };
+    let VerifyKind::Law(law) = &vb.kind else {
+        panic!("law")
+    };
+    assert_eq!(law.using.as_deref(), Some(&["next.less".to_string()][..]));
+    let formatted = aver::ast::unparse::unparse(&items).unwrap();
+    assert!(
+        formatted.find("using [next.less]").unwrap() < formatted.find("shrinks ").unwrap(),
+        "{formatted}"
+    );
+    assert_eq!(
+        aver::ast::unparse::unparse(&parse(&formatted)).unwrap(),
+        formatted
+    );
+}
+
+#[test]
+fn verify_termination_law_still_refuses_other_proof_clauses() {
+    for clause in ["x = n", "because n >= 0", "induction n", "by Plans.finish"] {
+        let source = format!(
+            "verify count law ends\n    given n: Int = [0]\n    using [next.less]\n    {clause}\n    shrinks n\n"
+        );
+        let error = parse_error(&source);
+        assert!(error.contains("termination law cannot"), "{error}");
+    }
+}

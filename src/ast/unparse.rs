@@ -289,6 +289,9 @@ fn write_verify(out: &mut String, vb: &VerifyBlock) -> Result<()> {
                 write_expr(out, when_expr, 1)?;
                 writeln!(out)?;
             }
+            if let Some(using) = &law.using {
+                writeln!(out, "{INDENT}using [{}]", using.join(", "))?;
+            }
             if let Some(entries) = &law.shrinks {
                 if entries.len() == 1 {
                     write!(out, "{INDENT}shrinks ")?;

@@ -2,8 +2,8 @@ module ProofKernelEmbed
     intent =
         "The entry the aver binary embeds: compiled to Rust into src/proof_kernel by"
         "tools/regenerate_proof_kernel.py, so `aver proof --backend aver` checks steps in process."
-    exposes [verdict]
-    depends [Kernel.Verdict]
+    exposes [verdict, terminationCitations]
+    depends [Kernel.Verdict, Kernel.Citations]
     effects []
 
 fn verdict(text: String) -> Result<String, String>
@@ -12,3 +12,7 @@ fn verdict(text: String) -> Result<String, String>
 
 verify verdict
     verdict("(steps 1)") => Result.Err("unsupported step format version 1")
+
+fn terminationCitations(text: String, evidence: List<String>) -> Result<String, String>
+    ? "Check a termination proof and its complete citation closure."
+    Kernel.Citations.check(text, evidence)

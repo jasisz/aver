@@ -105,6 +105,15 @@ pub fn dependency_errors<'a>(
     use std::collections::{BTreeMap, BTreeSet};
     let laws: BTreeMap<String, &VerifyBlock> = own_laws(items).collect();
     let available = available_laws(items, loaded);
+    let functions: Vec<_> = items
+        .iter()
+        .filter_map(|item| match item {
+            TopLevel::FnDef(fd) => Some(fd),
+            _ => None,
+        })
+        .collect();
+    let components =
+        crate::call_graph::ordered_fn_components(&functions, &std::collections::HashSet::new());
     let mut errors = Vec::new();
     for (name, block) in &laws {
         let VerifyKind::Law(law) = &block.kind else {
@@ -127,6 +136,17 @@ pub fn dependency_errors<'a>(
                     block.line,
                     format!("Law '{name}' uses unknown or unexposed law '{dependency}'"),
                 ));
+            }
+            if law.shrinks.is_some()
+                && let Some(target) = laws.get(dependency)
+                && components.iter().any(|group| {
+                    group.iter().any(|fd| fd.name == block.fn_name)
+                        && group.iter().any(|fd| fd.name == target.fn_name)
+                })
+            {
+                errors.push((block.line, format!(
+                    "Termination law '{name}' cannot cite '{dependency}' from the same recursive component"
+                )));
             }
             let mut pending = vec![dependency.as_str()];
             let mut seen = BTreeSet::new();

@@ -1,0 +1,57 @@
+module ShrinksUsing
+    intent = "An ordinary closed law supplies the length fact needed by termination."
+    exposes [drain, bare, wrong, turned]
+    effects []
+
+fn turned(xs: List<Int>) -> List<Int>
+    match xs
+        [] -> []
+        [x, ..rest] -> List.prepend(x + 1, turned(rest))
+
+verify turned law length
+    given xs: List<Int> = [[], [1, 2]]
+    when 0 <= List.len(xs)
+    List.len(turned(xs)) => List.len(xs)
+
+verify turned law reflexive
+    given xs: List<Int> = [[], [1]]
+    turned(xs) => turned(xs)
+
+verify turned law falseLength
+    given xs: List<Int> = [[], [1]]
+    List.len(turned(xs)) => 0
+
+fn drain(xs: List<Int>) -> Int
+    match xs
+        [] -> 0
+        [_, ..rest] -> drain(turned(rest))
+
+verify drain law ends
+    using [turned.length]
+    shrinks List.len(xs)
+
+fn bare(xs: List<Int>) -> Int
+    match xs
+        [] -> 0
+        [_, ..rest] -> bare(turned(rest))
+
+verify bare law ends
+    shrinks List.len(xs)
+
+fn wrong(xs: List<Int>) -> Int
+    match xs
+        [] -> 0
+        [_, ..rest] -> wrong(turned(xs))
+
+verify wrong law ends
+    using [turned.length]
+    shrinks List.len(xs)
+
+fn openCitation(xs: List<Int>) -> Int
+    match xs
+        [] -> 0
+        [_, ..rest] -> openCitation(rest)
+
+verify openCitation law ends
+    using [turned.falseLength]
+    shrinks List.len(xs)

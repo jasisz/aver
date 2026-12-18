@@ -1,0 +1,71 @@
+module Citations
+    intent =
+        "Check the complete proof closure offered to a termination law, independently of selection."
+        "Every cited statement is pinned to a checked script. Cycles, missing proofs, laws of the"
+        "same source recursive component and dependencies on its termination are refused."
+    exposes [check]
+    depends [Kernel.Term, Kernel.Proof, Kernel.Sexp, Kernel.Decode, Kernel.Check, Kernel.Induct]
+    effects []
+
+fn read(text: String) -> Result<Script, String>
+    Kernel.Decode.script(Kernel.Sexp.readAll(text)?)
+
+fn readAll(texts: List<String>) -> Result<List<Script>, String>
+    match texts
+        [] -> Result.Ok([])
+        [text, ..rest] -> Result.Ok(List.prepend(read(text)?, readAll(rest)?))
+
+fn check(text: String, evidence: List<String>) -> Result<String, String>
+    ? "The root and every citation have checked proofs, with no forbidden dependency."
+    root = read(text)?
+    scripts = readAll(evidence)?
+    ds = definitions(List.prepend(root, scripts), [])?
+    group = Kernel.Induct.component(root.obligation.ends, ds, ds)
+    match root.obligation.ends == ""
+        true -> Result.Err("citation closure requires a termination obligation")
+        false -> match walk(root.laws, scripts, group, [root.obligation.key], [])?
+            _ -> Kernel.Check.checkScript(root)
+
+fn definitions(ss: List<Script>, ds: List<Def>) -> Result<List<Def>, String>
+    match ss
+        [] -> Result.Ok(ds)
+        [s, ..rest] -> definitions(rest, mergeDefs(s.defs, ds)?)
+
+fn mergeDefs(more: List<Def>, ds: List<Def>) -> Result<List<Def>, String>
+    match more
+        [] -> Result.Ok(ds)
+        [d, ..rest] -> match Kernel.Proof.findDef(d.name, ds)
+            Option.None -> mergeDefs(rest, List.prepend(d, ds))
+            Option.Some(known) -> match known == d
+                true -> mergeDefs(rest, ds)
+                false -> Result.Err("citation proofs disagree on definition {d.name}")
+
+fn find(key: String, ss: List<Script>) -> Option<Script>
+    match ss
+        [] -> Option.None
+        [s, ..rest] -> match s.obligation.key == key
+            true -> Option.Some(s)
+            false -> find(key, rest)
+
+fn forbidden(law: Law, group: List<Def>) -> Bool
+    match group
+        [] -> false
+        [d, ..rest] -> Bool.or(Bool.or(law.ends == d.name, String.startsWith(law.key, "{d.name}.")), forbidden(law, rest))
+
+fn walk(ls: List<Law>, ss: List<Script>, group: List<Def>, path: List<String>, checked: List<String>) -> Result<List<String>, String>
+    match ls
+        [] -> Result.Ok(checked)
+        [l, ..rest] -> match (forbidden(l, group), List.contains(path, l.key), find(l.key, ss))
+            (true, _, _) -> Result.Err("termination citation {l.key} belongs to or depends on the same recursive component")
+            (_, true, _) -> Result.Err("termination citation cycle through {l.key}")
+            (_, _, Option.None) -> Result.Err("termination citation {l.key} has no closed proof")
+            (_, _, Option.Some(s)) -> match s.obligation == l
+                false -> Result.Err("termination citation {l.key} differs from its proved statement")
+                true -> match List.contains(checked, l.key)
+                    true -> walk(rest, ss, group, path, checked)
+                    false -> checkedThen(l, s, rest, ss, group, path, checked)
+
+fn checkedThen(l: Law, s: Script, rest: List<Law>, ss: List<Script>, group: List<Def>, path: List<String>, checked: List<String>) -> Result<List<String>, String>
+    more = walk(s.laws, ss, group, List.prepend(l.key, path), checked)?
+    Kernel.Check.checkScript(s)?
+    walk(rest, ss, group, path, List.prepend(l.key, more))

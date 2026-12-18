@@ -376,9 +376,11 @@ of entries. The final entry is an explicit integer phase number; Aver does not
 infer it. Measure and guard helpers must be pure and must already pass Aver's
 ordinary termination check. A closed termination law lets proof backends
 unfold the function, only under its guard; an open or missing law changes
-nothing. A termination law cannot also contain law locals, `because`, `using`,
-`induction`, or `by`. Outside this contextual position, `shrinks` remains an
-ordinary identifier.
+nothing. `using [...]` offers ordinary closed laws to that function's termination
+obligations; a cited law must be outside its recursive component and must not
+depend, even transitively, on its termination. A termination law cannot also
+contain law locals, `because`, `induction`, or `by`. Outside this contextual
+position, `shrinks` remains an ordinary identifier.
 
  The first proof implementation targets Lean; see [law explanations](lean.md#law-explanations-in-aver) for the obligations, diagnostics and limits.
 
