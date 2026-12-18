@@ -181,18 +181,18 @@ fn __mutual_tco_trampoline_1(
             let cs = &__f_fields.5;
             { let __arg104 @ _ = crate::proof_kernel::aver_generated::kernel::term::Eqn { lhs: l.clone(), rhs: r.clone() }; return crate::proof_kernel::aver_generated::kernel::check::induct(f, xs.clone(), __arg104, carry, cs.clone(), &env, path) }
         },
-        crate::proof_kernel::aver_generated::kernel::proof::Proof__view::PListInduct(__v_fields) => {
-            let v = __v_fields.0.clone();
-            let l = &__v_fields.1;
-            let r = &__v_fields.2;
-            let carry = &__v_fields.3;
-            let n = &__v_fields.4;
-            let h = __v_fields.5.clone();
-            let t = __v_fields.6.clone();
-            let general = &__v_fields.7;
-            let ihs = &__v_fields.8;
-            let c = &__v_fields.9;
-            { let __arg105 @ _ = crate::proof_kernel::aver_generated::kernel::term::Eqn { lhs: l.clone(), rhs: r.clone() }; return crate::proof_kernel::aver_generated::kernel::check::listInduct(v, __arg105, carry, n.clone(), h, t, general.clone(), ihs, c.clone(), &env, path) }
+        crate::proof_kernel::aver_generated::kernel::proof::Proof__view::PListInduct(__subject_fields) => {
+            let subject = &__subject_fields.0;
+            let l = &__subject_fields.1;
+            let r = &__subject_fields.2;
+            let carry = &__subject_fields.3;
+            let n = &__subject_fields.4;
+            let h = __subject_fields.5.clone();
+            let t = __subject_fields.6.clone();
+            let general = &__subject_fields.7;
+            let ihs = &__subject_fields.8;
+            let c = &__subject_fields.9;
+            { let __arg105 @ _ = crate::proof_kernel::aver_generated::kernel::term::Eqn { lhs: l.clone(), rhs: r.clone() }; return crate::proof_kernel::aver_generated::kernel::check::listInductPacked(subject, __arg105, carry, n.clone(), h, t, general.clone(), ihs, c.clone(), &env, path) }
         },
         crate::proof_kernel::aver_generated::kernel::proof::Proof__view::PListCases(_) => {
             let (v, l, r, n, h, t, c,) = match __t.try_take::<crate::proof_kernel::aver_generated::kernel::proof::Proof__PListCases>() { Ok(__f) => (__f.0, __f.1, __f.2, __f.3, __f.4, __f.5, __f.6,), Err(__t) => match __t.view() { crate::proof_kernel::aver_generated::kernel::proof::Proof__view::PListCases(__f) => (__f.0.clone(), __f.1.clone(), __f.2.clone(), __f.3.clone(), __f.4.clone(), __f.5.clone(), __f.6.clone(),), _ => unreachable!() } };
@@ -8226,8 +8226,282 @@ pub fn caseProves(
     }
 }
 
-/// Induction on a given of list type, for every value of the names in general: the claim at [], and at List.prepend(h, t) under one hypothesis per entry of ihs, the claim at t and that entry's values of general. The hypotheses named in carry hold in each case; an entry's hypothesis holds once they are proved at its values. Any other hypothesis that mentions v or what it generalises is out of scope.
+/// Read the subject and its fresh binder from proof metadata before checking list induction.
+pub fn listInductPacked(
+    subject @ _: &crate::proof_kernel::aver_generated::kernel::term::Term,
+    mut claim @ _: crate::proof_kernel::aver_generated::kernel::term::Eqn,
+    carry @ _: &aver_rt::AverList<AverStr>,
+    mut n @ _: crate::proof_kernel::aver_generated::kernel::proof::Proof,
+    h @ _: AverStr,
+    t @ _: AverStr,
+    mut general @ _: aver_rt::AverList<AverStr>,
+    ihs @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::IhAt>,
+    mut c @ _: crate::proof_kernel::aver_generated::kernel::proof::Proof,
+    env @ _: &Env,
+    path @ _: AverStr,
+) -> Result<crate::proof_kernel::aver_generated::kernel::term::Eqn, AverStr> {
+    crate::proof_kernel::cancel_checkpoint();
+    {
+        let __t = subject;
+        match __t.view() {
+            crate::proof_kernel::aver_generated::kernel::term::Term__view::TParts(
+                ____pat0_fields,
+            ) => {
+                let __pat0 = &____pat0_fields.0;
+                {
+                    let __list_subject = __pat0;
+                    match aver_rt::list_uncons(__list_subject) {
+                        Some((on, __pat1)) => {
+                            let __list_subject = __pat1;
+                            match aver_rt::list_uncons(&__list_subject) {
+                                Some((__pat2, __pat3)) => {
+                                    let __t = __pat2;
+                                    match __t.view() {
+        crate::proof_kernel::aver_generated::kernel::term::Term__view::TVar(__v_fields) => {
+            let v = __v_fields.0.clone();
+            { let __list_subject = __pat3; if __list_subject.is_empty() { crate::proof_kernel::aver_generated::kernel::check::listInduct(on, v, claim, carry, n, h, t, general, ihs, c, env, path) } else { crate::proof_kernel::aver_generated::kernel::check::refuse(path, ::aver_rt::str_lit!("malformed list induction subject")) } }
+        },
+        _ => {
+            crate::proof_kernel::aver_generated::kernel::check::refuse(path, ::aver_rt::str_lit!("malformed list induction subject"))
+        }
+    }
+                                }
+                                None => crate::proof_kernel::aver_generated::kernel::check::refuse(
+                                    path,
+                                    ::aver_rt::str_lit!("malformed list induction subject"),
+                                ),
+                            }
+                        }
+                        None => crate::proof_kernel::aver_generated::kernel::check::refuse(
+                            path,
+                            ::aver_rt::str_lit!("malformed list induction subject"),
+                        ),
+                    }
+                }
+            }
+            _ => crate::proof_kernel::aver_generated::kernel::check::refuse(
+                path,
+                ::aver_rt::str_lit!("malformed list induction subject"),
+            ),
+        }
+    }
+}
+
+/// Induction on a typed list expression. A bare given keeps its name. Otherwise the exact expression is replaced by the fresh list binder v in the claim and hypotheses, ordinary list induction checks that generalised claim, and the result is specialised back to on.
+#[inline(always)]
 pub fn listInduct(
+    on @ _: &crate::proof_kernel::aver_generated::kernel::term::Term,
+    v @ _: AverStr,
+    mut claim @ _: crate::proof_kernel::aver_generated::kernel::term::Eqn,
+    carry @ _: &aver_rt::AverList<AverStr>,
+    mut n @ _: crate::proof_kernel::aver_generated::kernel::proof::Proof,
+    h @ _: AverStr,
+    t @ _: AverStr,
+    mut general @ _: aver_rt::AverList<AverStr>,
+    ihs @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::IhAt>,
+    mut c @ _: crate::proof_kernel::aver_generated::kernel::proof::Proof,
+    env @ _: &Env,
+    path @ _: AverStr,
+) -> Result<crate::proof_kernel::aver_generated::kernel::term::Eqn, AverStr> {
+    crate::proof_kernel::cancel_checkpoint();
+    if (on
+        == &(crate::proof_kernel::aver_generated::kernel::term::Term::TVar(
+            crate::proof_kernel::aver_generated::kernel::term::Term__TVar(v.clone()),
+        )))
+    {
+        crate::proof_kernel::aver_generated::kernel::check::listInductVar(
+            v, claim, carry, n, h, t, general, ihs, c, env, path,
+        )
+    } else {
+        crate::proof_kernel::aver_generated::kernel::check::listInductOn(
+            on, v, claim, carry, n, h, t, general, ihs, c, env, path,
+        )
+    }
+}
+
+pub fn listInductOn(
+    on @ _: &crate::proof_kernel::aver_generated::kernel::term::Term,
+    v @ _: AverStr,
+    mut claim @ _: crate::proof_kernel::aver_generated::kernel::term::Eqn,
+    carry @ _: &aver_rt::AverList<AverStr>,
+    mut n @ _: crate::proof_kernel::aver_generated::kernel::proof::Proof,
+    h @ _: AverStr,
+    t @ _: AverStr,
+    mut general @ _: aver_rt::AverList<AverStr>,
+    ihs @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::IhAt>,
+    mut c @ _: crate::proof_kernel::aver_generated::kernel::proof::Proof,
+    env @ _: &Env,
+    path @ _: AverStr,
+) -> Result<crate::proof_kernel::aver_generated::kernel::term::Eqn, AverStr> {
+    crate::proof_kernel::cancel_checkpoint();
+    let taken @ _ = aver_rt::AverList::concat(
+        &aver_rt::AverList::concat(
+            &crate::proof_kernel::aver_generated::kernel::check::takenNames(&claim, &env.hyps),
+            &crate::proof_kernel::aver_generated::kernel::check::hypLabels(&env.hyps),
+        ),
+        &crate::proof_kernel::aver_generated::kernel::subst::freeVars(on),
+    );
+    {
+        let __subject = (
+            {
+                let __arg18 @ _ = crate::proof_kernel::aver_generated::kernel::check::typeOf(
+                    on,
+                    env,
+                    path.clone(),
+                )?;
+                crate::proof_kernel::aver_generated::kernel::types::elemOf(&__arg18)
+            },
+            {
+                let __arg19 @ _ =
+                    aver_rt::AverList::prepend_owned(v.clone(), aver_rt::AverList::empty());
+                {
+                    let __arg20 @ _ = <aver_rt::AverList<AverStr>>::empty();
+                    crate::proof_kernel::aver_generated::kernel::check::freshAll(
+                        &__arg19, &taken, env, __arg20,
+                    )
+                }
+            },
+        );
+        match __subject {
+            (None, _) => crate::proof_kernel::aver_generated::kernel::check::refuse(
+                path,
+                ::aver_rt::str_lit!("the induction subject is not a list"),
+            ),
+            (_, false) => crate::proof_kernel::aver_generated::kernel::check::refuse(
+                path,
+                ::aver_rt::str_lit!("the generalised list name is not fresh"),
+            ),
+            (Some(e), true) => {
+                let __subject = (
+                    {
+                        let __arg21 @ _ =
+                            crate::proof_kernel::aver_generated::kernel::term::Term::TVar(
+                                crate::proof_kernel::aver_generated::kernel::term::Term__TVar(
+                                    v.clone(),
+                                ),
+                            );
+                        crate::proof_kernel::aver_generated::kernel::check::replaceEqn(
+                            claim.clone(),
+                            on,
+                            __arg21,
+                        )
+                    },
+                    {
+                        let __arg22 @ _ =
+                            crate::proof_kernel::aver_generated::kernel::term::Term::TVar(
+                                crate::proof_kernel::aver_generated::kernel::term::Term__TVar(
+                                    v.clone(),
+                                ),
+                            );
+                        crate::proof_kernel::aver_generated::kernel::check::replaceHyps(
+                            &env.hyps, on, &__arg22,
+                        )
+                    },
+                );
+                match __subject {
+                    (Err(why), _) => {
+                        crate::proof_kernel::aver_generated::kernel::check::refuse(path, why)
+                    }
+                    (_, Err(why)) => {
+                        crate::proof_kernel::aver_generated::kernel::check::refuse(path, why)
+                    }
+                    (Ok(generalClaim), Ok(generalHyps)) => {
+                        let __arg27 @ _ = {
+                            let __arg26 @ _ = {
+                                let __arg24 @ _ =
+                                    crate::proof_kernel::aver_generated::kernel::check::withHyps(
+                                        env,
+                                        generalHyps,
+                                    );
+                                {
+                                    let __arg25 @ _ = aver_rt::AverList::prepend_owned(
+                                        {
+                                            let __arg23 @ _ = crate::proof_kernel::aver_generated::kernel::term::Ty::TyList(crate::proof_kernel::aver_generated::kernel::term::Ty__TyList(e));
+                                            crate::proof_kernel::aver_generated::kernel::term::typed(
+                                                v.clone(),
+                                                __arg23,
+                                            )
+                                        },
+                                        aver_rt::AverList::empty(),
+                                    );
+                                    crate::proof_kernel::aver_generated::kernel::check::withVars(
+                                        &__arg24, &__arg25,
+                                    )
+                                }
+                            };
+                            crate::proof_kernel::aver_generated::kernel::check::listInductVar(
+                                v,
+                                generalClaim,
+                                carry,
+                                n,
+                                h,
+                                t,
+                                general,
+                                ihs,
+                                c,
+                                &__arg26,
+                                path,
+                            )
+                        };
+                        crate::proof_kernel::aver_generated::kernel::check::listInductOnChecked(
+                            &__arg27, claim,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+pub fn listInductOnChecked(
+    done @ _: &Result<crate::proof_kernel::aver_generated::kernel::term::Eqn, AverStr>,
+    mut claim @ _: crate::proof_kernel::aver_generated::kernel::term::Eqn,
+) -> Result<crate::proof_kernel::aver_generated::kernel::term::Eqn, AverStr> {
+    crate::proof_kernel::cancel_checkpoint();
+    done.clone()?;
+    Ok(claim)
+}
+
+pub fn replaceEqn(
+    mut e @ _: crate::proof_kernel::aver_generated::kernel::term::Eqn,
+    from @ _: &crate::proof_kernel::aver_generated::kernel::term::Term,
+    mut to @ _: crate::proof_kernel::aver_generated::kernel::term::Term,
+) -> Result<crate::proof_kernel::aver_generated::kernel::term::Eqn, AverStr> {
+    crate::proof_kernel::cancel_checkpoint();
+    Ok(crate::proof_kernel::aver_generated::kernel::term::Eqn {
+        lhs: crate::proof_kernel::aver_generated::kernel::subst::replace(e.lhs, from, to.clone())?,
+        rhs: crate::proof_kernel::aver_generated::kernel::subst::replace(e.rhs, from, to)?,
+    })
+}
+
+#[inline(always)]
+pub fn replaceHyps(
+    hs @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Hyp>,
+    from @ _: &crate::proof_kernel::aver_generated::kernel::term::Term,
+    to @ _: &crate::proof_kernel::aver_generated::kernel::term::Term,
+) -> Result<aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Hyp>, AverStr> {
+    crate::proof_kernel::cancel_checkpoint();
+    {
+        let __list_subject = hs;
+        match aver_rt::list_uncons(__list_subject) {
+            Some((h, rest)) => Ok(aver_rt::AverList::prepend_owned(
+                crate::proof_kernel::aver_generated::kernel::proof::Hyp {
+                    name: h.name.clone(),
+                    eqn: crate::proof_kernel::aver_generated::kernel::check::replaceEqn(
+                        h.eqn.clone(),
+                        from,
+                        to.clone(),
+                    )?,
+                },
+                crate::proof_kernel::aver_generated::kernel::check::replaceHyps(&rest, from, to)?,
+            )),
+            None => Ok(aver_rt::AverList::empty()),
+        }
+    }
+}
+
+/// Ordinary induction on a given of list type, for every value of the names in general.
+pub fn listInductVar(
     v @ _: AverStr,
     mut claim @ _: crate::proof_kernel::aver_generated::kernel::term::Eqn,
     carry @ _: &aver_rt::AverList<AverStr>,

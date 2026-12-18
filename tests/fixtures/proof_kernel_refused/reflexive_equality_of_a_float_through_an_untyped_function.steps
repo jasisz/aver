@@ -1,4 +1,4 @@
-(steps 17
+(steps 18
  (obligation floatEqualsItself ((x float)) (none)
   (op == (v x) (v x))
   (b true))

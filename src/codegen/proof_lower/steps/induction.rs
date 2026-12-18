@@ -31,6 +31,19 @@ fn calls_of(t: &Term, f: FnId, out: &mut Vec<Vec<Term>>) {
     }
 }
 
+/// Calls of `f` that identify the argument an explicit induction follows.
+/// A guarded law can name its recursive predicate only in the premise while
+/// its conclusion talks about the functions that predicate constrains.
+fn calls_in_obligation(ob: &Obligation, f: FnId) -> Vec<Vec<Term>> {
+    let mut calls = Vec::new();
+    calls_of(&ob.lhs, f, &mut calls);
+    calls_of(&ob.rhs, f, &mut calls);
+    if let Some(premise) = &ob.premise {
+        calls_of(premise, f, &mut calls);
+    }
+    calls
+}
+
 /// Names of the recursive functions the claim calls, for a refusal.
 fn recursive_in_claim(env: &mut Env, ob: &Obligation) -> Vec<String> {
     use crate::ir::proof_steps::sexpr::Names;
@@ -205,10 +218,7 @@ impl Env<'_> {
             && induct::recursion(&def, &ds).is_err()
             && let Some(place) = crate::ir::proof_steps::structural::measured_place(&def, &ds)
         {
-            let mut calls = Vec::new();
-            calls_of(&ob.lhs, f, &mut calls);
-            calls_of(&ob.rhs, f, &mut calls);
-            for args in calls {
+            for args in calls_in_obligation(ob, f) {
                 if let Some(t) = args.get(place)
                     && let ResolvedExpr::Ident(v) = &t.node
                     && ob
@@ -669,6 +679,7 @@ impl Env<'_> {
         self.hyps = saved;
         let (nil, ihs, cons) = result?;
         Ok(Proof::InductList {
+            on: term::var(v),
             var: v.to_string(),
             lhs: canon(&ob.lhs),
             rhs: canon(&ob.rhs),
@@ -1724,5 +1735,37 @@ fn bound_in(t: &Term, out: &mut Vec<String>) {
     }
     for c in term::children(t) {
         bound_in(c, out);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ast::Spanned;
+
+    #[test]
+    fn a_guarded_recursive_call_identifies_its_nonfirst_induction_argument() {
+        let f = FnId(7);
+        let tree = term::var("tree");
+        let premise = Spanned::bare(ResolvedExpr::Call(
+            ResolvedCallee::Fn(f),
+            crate::ast::shared::vec(vec![term::var("places"), tree.clone()]),
+        ));
+        let ob = Obligation {
+            key: String::new(),
+            givens: vec!["places".into(), "tree".into()],
+            types: Vec::new(),
+            finite: Vec::new(),
+            lists: Vec::new(),
+            ints: Vec::new(),
+            premise: Some(premise),
+            refined: Vec::new(),
+            lhs: term::boolean(true),
+            rhs: term::boolean(true),
+        };
+
+        let calls = calls_in_obligation(&ob, f);
+        assert_eq!(calls.len(), 1);
+        assert_eq!(calls[0].get(1), Some(&tree));
     }
 }

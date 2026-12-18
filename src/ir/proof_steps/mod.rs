@@ -41,7 +41,7 @@ pub use term::Term;
 use crate::ir::identity::FnId;
 
 /// Version of the step data. Bump on any change a replayer could observe.
-pub const FORMAT_VERSION: u32 = 17;
+pub const FORMAT_VERSION: u32 = 18;
 
 /// The types a script declares for the kernel's type checks: every sum
 /// (each constructor with its field types) and every record (each field
@@ -301,6 +301,10 @@ pub enum Proof {
     /// (an entry's `carry`); any other hypothesis that mentions `var` or a
     /// given in `general` is out of scope.
     InductList {
+        /// The list expression being inducted on. `var` names its fresh
+        /// generalisation inside the two cases; for ordinary induction they
+        /// are the same variable.
+        on: Term,
         var: String,
         lhs: Term,
         rhs: Term,
@@ -952,6 +956,7 @@ impl Proof {
                 }
             }
             Proof::InductList {
+                on,
                 lhs,
                 rhs,
                 nil,
@@ -959,6 +964,7 @@ impl Proof {
                 cons,
                 ..
             } => {
+                f(on);
                 f(lhs);
                 f(rhs);
                 nil.each_term(f);

@@ -1,4 +1,4 @@
-(steps 17
+(steps 18
  (obligation k ((n int)) (none) (op == (v n) (v n)) (b true))
  (defs)
  (consts)

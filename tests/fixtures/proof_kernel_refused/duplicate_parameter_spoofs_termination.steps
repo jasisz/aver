@@ -1,4 +1,4 @@
-(steps 17
+(steps 18
  (obligation duplicateParamsProveZeroIsOne () (none)
   (i 0)
   (i 1))

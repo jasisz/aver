@@ -359,6 +359,7 @@ fn by_list_induction(
             sigs: Vec::new(),
             plan: None,
             proof: Proof::InductList {
+                on: var("a"),
                 var: "a".into(),
                 carried: Vec::new(),
                 lhs,
@@ -588,6 +589,7 @@ fn at_zero(
 ) -> Proof {
     let (x, t) = (|| var("x2"), || var("t2"));
     Proof::InductList {
+        on: var(l),
         var: l.to_string(),
         carried: Vec::new(),
         lhs: f(var(l), zero()),
@@ -887,6 +889,7 @@ fn take_non_positive() -> Fact {
         Some(binop(BinOp::Lte, n(), zero())),
         (take(l(), n()), term::nil()),
         Proof::InductList {
+            on: l(),
             var: "l".into(),
             carried: Vec::new(),
             lhs: take(l(), n()),
@@ -919,6 +922,7 @@ fn drop_non_positive() -> Fact {
         Some(binop(BinOp::Lte, n(), zero())),
         (drop(l(), n()), l()),
         Proof::InductList {
+            on: l(),
             var: "l".into(),
             carried: Vec::new(),
             lhs: drop(l(), n()),
@@ -1023,6 +1027,7 @@ fn concat_take_drop() -> Fact {
         None,
         (split(l(), n()), l()),
         Proof::InductList {
+            on: l(),
             var: "l".into(),
             carried: Vec::new(),
             lhs: split(l(), n()),
@@ -1114,6 +1119,7 @@ fn len_of_drop_at_most() -> Fact {
         None,
         (at_most(l(), n()), term::boolean(true)),
         Proof::InductList {
+            on: l(),
             var: "l".into(),
             carried: Vec::new(),
             lhs: at_most(l(), n()),
@@ -1354,6 +1360,7 @@ fn by_contains_induction(
         None,
         eq,
         Proof::InductList {
+            on: var("a"),
             var: "a".into(),
             carried: Vec::new(),
             lhs,

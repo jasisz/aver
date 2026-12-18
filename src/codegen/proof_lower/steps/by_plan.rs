@@ -398,6 +398,7 @@ fn needed_defs(goal: &Script, proof: &Proof) -> Vec<Def> {
                 }
             }
             Proof::InductList {
+                on,
                 lhs,
                 rhs,
                 nil,
@@ -405,6 +406,7 @@ fn needed_defs(goal: &Script, proof: &Proof) -> Vec<Def> {
                 cons,
                 ..
             } => {
+                terms.push(on);
                 terms.push(lhs);
                 terms.push(rhs);
                 named(nil, out);

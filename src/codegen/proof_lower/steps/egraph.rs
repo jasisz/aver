@@ -91,7 +91,7 @@ enum Prem {
 /// two terms the join was made with, in that order.
 #[derive(Clone, Debug)]
 enum Why {
-    Given(Proof),
+    Given(Box<Proof>),
     /// Same head, every part joined.
     Congr,
     Rule {
@@ -143,6 +143,12 @@ enum Why {
         not: Id,
         value: Id,
     },
+}
+
+impl Why {
+    fn given(proof: Proof) -> Self {
+        Self::Given(Box::new(proof))
+    }
 }
 
 #[derive(Clone)]
@@ -887,7 +893,7 @@ impl Table {
     fn realize(&self, why: &Why, from: Id, to: Id) -> Option<Proof> {
         let _ = to;
         Some(match why {
-            Why::Given(p) => p.clone(),
+            Why::Given(p) => p.as_ref().clone(),
             Why::Congr => return self.congr(from, to),
             Why::Rule {
                 rule,
@@ -1119,7 +1125,7 @@ impl Table {
             && let Some(cell) = term::cell_of(&t)
             && let Some(c) = self.add(&cell)
         {
-            self.merge(id, c, Why::Given(Proof::Cell { list: t.clone() }));
+            self.merge(id, c, Why::given(Proof::Cell { list: t.clone() }));
         }
         for (name, and) in [("Bool.and", true), ("Bool.or", false)] {
             let Some(args) = builtin_args(&t, name, 2) else {
@@ -1300,7 +1306,7 @@ impl Table {
             self.merge(
                 c,
                 vi,
-                Why::Given(Proof::Compute {
+                Why::given(Proof::Compute {
                     lhs: closed,
                     rhs: v,
                 }),
@@ -1342,7 +1348,7 @@ impl Table {
                             self.merge(
                                 id,
                                 b,
-                                Why::Given(Proof::Unfold {
+                                Why::given(Proof::Unfold {
                                     fn_id: *fid,
                                     arm: 0,
                                     args: args.iter().map(canon).collect(),
@@ -2140,7 +2146,7 @@ impl Table {
                 });
                 if let Some(p) = p {
                     let lit = if v { self.t } else { self.f };
-                    self.merge(id, lit, Why::Given(p));
+                    self.merge(id, lit, Why::given(p));
                     break;
                 }
             }
@@ -2199,7 +2205,7 @@ impl Table {
             self.merge(
                 vi,
                 ni,
-                Why::Given(Proof::Ring {
+                Why::given(Proof::Ring {
                     lhs: variant,
                     rhs: normal,
                 }),
@@ -2273,7 +2279,7 @@ impl Table {
             for v in [true, false] {
                 let mut sub = self.clone();
                 let lit = if v { sub.t } else { sub.f };
-                sub.merge(c, lit, Why::Given(Proof::Hyp(h.clone())));
+                sub.merge(c, lit, Why::given(Proof::Hyp(h.clone())));
                 sub.process();
                 env.hyps
                     .push((h.clone(), Eqn::new(on.clone(), term::boolean(v))));
@@ -2890,13 +2896,13 @@ impl Env<'_> {
             let (Some(a), Some(b)) = (table.add(from), table.add(to)) else {
                 return None;
             };
-            table.merge(a, b, Why::Given(proof.clone()));
+            table.merge(a, b, Why::given(proof.clone()));
         }
         for (name, e) in self.hyps.clone() {
             let (Some(a), Some(b)) = (table.add(&e.lhs), table.add(&e.rhs)) else {
                 return None;
             };
-            table.merge(a, b, Why::Given(Proof::Hyp(name)));
+            table.merge(a, b, Why::given(Proof::Hyp(name)));
         }
         let l = table.add(lhs)?;
         let r = table.add(rhs)?;
@@ -3058,7 +3064,7 @@ mod tests {
         let bc = t.add(&add(b.clone(), c.clone())).unwrap();
         let (ia, ib) = (t.find(&a).unwrap(), t.find(&b).unwrap());
         assert!(!t.same(ab, bc));
-        t.merge(ia, ib, Why::Given(Proof::Hyp("when".into())));
+        t.merge(ia, ib, Why::given(Proof::Hyp("when".into())));
         t.process();
         assert!(t.same(ab, bc), "congruence joins `a + c` and `b + c`");
         // The explanation is checked by the kernel under `when : a = b`,
@@ -3069,7 +3075,7 @@ mod tests {
             .unwrap();
         let ab = t.add(&add(a.clone(), c.clone())).unwrap();
         let bc = t.add(&add(b.clone(), c.clone())).unwrap();
-        t.merge(eq, t.t, Why::Given(Proof::Hyp("when".into())));
+        t.merge(eq, t.t, Why::given(Proof::Hyp("when".into())));
         t.process();
         // The local rules need an environment only for non-Int equalities.
         let (ia, ib) = (t.find(&a).unwrap(), t.find(&b).unwrap());
@@ -3110,11 +3116,11 @@ mod tests {
         let sum = add(a.clone(), term::int(&1.into()));
         let hyp = term::binop(BinOp::Eq, sum.clone(), term::int(&3.into()));
         let h = t.add(&hyp).unwrap();
-        t.merge(h, t.t, Why::Given(Proof::Hyp("when".into())));
+        t.merge(h, t.t, Why::given(Proof::Hyp("when".into())));
         let ia = t.find(&a).unwrap();
         let two = t.add(&term::int(&2.into())).unwrap();
         // `a = 2` as a stated join, then `a + 1` computes to 3 through it.
-        t.merge(ia, two, Why::Given(Proof::Hyp("unused".into())));
+        t.merge(ia, two, Why::given(Proof::Hyp("unused".into())));
         t.process();
         let isum = t.find(&sum).unwrap();
         t.fold(isum);
@@ -3166,7 +3172,7 @@ mod tests {
         // `when : Bool.not(Bool.or(p, q)) = true`, read as the or false.
         let not = term::bool_not(or.clone());
         let inot = t.add(&not).unwrap();
-        t.merge(inot, t.t, Why::Given(Proof::Hyp("when".into())));
+        t.merge(inot, t.t, Why::given(Proof::Hyp("when".into())));
         t.process();
         t.merge(
             io,

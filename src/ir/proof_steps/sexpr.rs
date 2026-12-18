@@ -45,7 +45,7 @@
 //!          | (have NAME TERM PROOF PROOF)
 //!          | (enum NAME TERM TERM PROOF…) | (absurd PROOF TERM TERM)
 //!          | (induct FN (TERM…) TERM TERM [(carry NAME…)] (case (NAME…) (IH…) ((INT NAME (TERM…) (PROOF…))…) PROOF)…)
-//!          | (listinduct NAME TERM TERM [(carry NAME…)] PROOF (NAME NAME) (NAME…) ((NAME (TERM…) (PROOF…))…) PROOF)
+//!          | (listinduct TERM NAME TERM TERM [(carry NAME…)] PROOF (NAME NAME) (NAME…) ((NAME (TERM…) (PROOF…))…) PROOF)
 //!          | (listcases NAME TERM TERM PROOF (NAME NAME) PROOF)
 //!          | (leninduct NAME TERM TERM [(carry NAME…)] (NAME…) (NAME NAME NAME) PROOF)
 //!          | (sizeinduct NAME TERM TERM [(carry NAME…)] (NAME…) (NAME NAME NAME) PROOF)
@@ -625,6 +625,7 @@ pub fn proof(p: &Proof, names: &dyn Names) -> Result<String, String> {
             term(rhs, names)?
         ),
         Proof::InductList {
+            on,
             var,
             lhs,
             rhs,
@@ -636,7 +637,8 @@ pub fn proof(p: &Proof, names: &dyn Names) -> Result<String, String> {
             ihs,
             cons,
         } => format!(
-            "(listinduct {var} {} {}{} {} ({head} {tail}) ({}) ({}) {})",
+            "(listinduct {} {var} {} {}{} {} ({head} {tail}) ({}) ({}) {})",
+            term(on, names)?,
             term(lhs, names)?,
             term(rhs, names)?,
             if carried.is_empty() {

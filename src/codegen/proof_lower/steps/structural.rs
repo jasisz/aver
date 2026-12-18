@@ -84,10 +84,23 @@ impl Env<'_> {
         if !ih.structural || ih.nested_lists.len() >= 2 {
             return None;
         }
-        let ResolvedExpr::Ident(v) = &on.node else {
+        let Type::List(elem) = on.ty()?.clone() else {
             return None;
         };
-        if !matches!(on.ty(), Some(Type::List(_))) || ih.nested_lists.contains(v) {
+        let mut taken: Vec<String> = ih.law.types.iter().map(|(n, _)| n.clone()).collect();
+        collect_names(lhs, &mut taken);
+        collect_names(rhs, &mut taken);
+        collect_names(on, &mut taken);
+        for (name, eq) in &self.hyps {
+            taken.push(name.clone());
+            collect_names(&eq.lhs, &mut taken);
+            collect_names(&eq.rhs, &mut taken);
+        }
+        let v = match &on.node {
+            ResolvedExpr::Ident(v) => v.clone(),
+            _ => fresh("__proofList", &taken),
+        };
+        if ih.nested_lists.contains(&v) {
             return None;
         }
         let premise = ih.law.premise.as_ref()?;
@@ -105,10 +118,17 @@ impl Env<'_> {
         );
         let from = self.below_size_bound(&fact)?;
         let name = self.fresh_hyp();
+        let alias = term::var(&v);
+        alias.set_ty(Type::List(elem));
+        let general_lhs = term::replace(lhs, on, &alias).ok()?;
+        let general_rhs = term::replace(rhs, on, &alias).ok()?;
         let mut types = self.length_ih.as_ref()?.law.types.clone();
-        collect_types(lhs, &mut types);
-        collect_types(rhs, &mut types);
+        collect_types(&general_lhs, &mut types);
+        collect_types(&general_rhs, &mut types);
         collect_types(on, &mut types);
+        if !types.iter().any(|(n, _)| n == &v) {
+            types.push((v.clone(), alias.ty()?.clone()));
+        }
         let ob = Obligation {
             key: String::new(),
             givens: types.iter().map(|(n, _)| n.clone()).collect(),
@@ -118,30 +138,91 @@ impl Env<'_> {
             types,
             premise: None,
             refined: Vec::new(),
-            lhs: lhs.clone(),
-            rhs: rhs.clone(),
+            lhs: general_lhs,
+            rhs: general_rhs,
         };
         let saved = self.hyps.clone();
-        // A constructor equation involving this list is not true for all
-        // its tails. Its proved size bound is the fact the induction carries.
+        // Generalise an exact computed view in the hypotheses as well as in
+        // the claim. Facts that then vary with the list are dropped; the
+        // independently proved size bound below is the one fact carried to
+        // the tail.
+        self.hyps = self
+            .hyps
+            .iter()
+            .map(|(n, e)| {
+                Some((
+                    n.clone(),
+                    Eqn::new(
+                        term::replace(&e.lhs, on, &alias).ok()?,
+                        term::replace(&e.rhs, on, &alias).ok()?,
+                    ),
+                ))
+            })
+            .collect::<Option<Vec<_>>>()?;
         self.hyps.retain(|(_, e)| {
             let mut vars = Vec::new();
             term::free_vars(&e.lhs, &mut vars);
             term::free_vars(&e.rhs, &mut vars);
-            !vars.contains(v)
+            !vars.contains(&v)
         });
+        let general_fact = term::replace(&fact, on, &alias).ok()?;
         self.hyps
-            .push((name.clone(), Eqn::new(fact.clone(), term::boolean(true))));
+            .push((name.clone(), Eqn::new(general_fact, term::boolean(true))));
         self.length_ih.as_mut()?.nested_lists.push(v.clone());
-        let out = self.list_induction_over(v, &[], &[], &ob, depth);
+        let out = self.list_induction_over(&v, &[], &[], &ob, depth);
         self.length_ih.as_mut()?.nested_lists.pop();
         self.hyps = saved;
-        out.ok().map(|body| Proof::Have {
-            name,
-            fact,
-            proof: Box::new(from),
-            body: Box::new(body),
+        out.ok().and_then(|body| {
+            let Proof::InductList {
+                var,
+                carried,
+                nil,
+                head,
+                tail,
+                general,
+                ihs,
+                cons,
+                ..
+            } = body
+            else {
+                return None;
+            };
+            Some(Proof::Have {
+                name,
+                fact,
+                proof: Box::new(from),
+                body: Box::new(Proof::InductList {
+                    on: on.clone(),
+                    var,
+                    lhs: canon(lhs),
+                    rhs: canon(rhs),
+                    carried,
+                    nil,
+                    head,
+                    tail,
+                    general,
+                    ihs,
+                    cons,
+                }),
+            })
         })
+    }
+}
+
+fn fresh(base: &str, taken: &[String]) -> String {
+    if !taken.iter().any(|n| n == base) {
+        return base.to_string();
+    }
+    (1..)
+        .map(|n| format!("{base}{n}"))
+        .find(|n| !taken.contains(n))
+        .expect("an unused proof binder")
+}
+
+fn collect_names(t: &Term, out: &mut Vec<String>) {
+    term::free_vars(t, out);
+    for c in term::children(t) {
+        collect_names(c, out);
     }
 }
 

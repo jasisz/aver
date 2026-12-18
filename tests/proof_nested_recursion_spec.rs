@@ -38,6 +38,8 @@ fn nested_recursion_unfolds_and_inducts_with_checked_steps() {
     for name in [
         "size.leaf",
         "size.nested",
+        "size.positive",
+        "covered.always",
         "count.nested",
         "count.positive",
         "total.nested",
@@ -56,6 +58,21 @@ fn nested_recursion_unfolds_and_inducts_with_checked_steps() {
     let false_bound = text.replacen("(i 1)", "(i 2)", 1);
     assert!(aver::proof_kernel::verdict(&false_bound).is_err());
 
+    let text = fs::read_to_string(out.path().join("proof_steps/size.positive.steps")).unwrap();
+    let text = aver::ir::proof_steps::shared::unshare(&text).unwrap();
+    assert!(
+        text.contains("(listinduct (bi List.fromVector")
+            && text.contains("(subterm (bi List.fromVector"),
+        "{text}"
+    );
+
+    let text = fs::read_to_string(out.path().join("proof_steps/covered.always.steps")).unwrap();
+    let text = aver::ir::proof_steps::shared::unshare(&text).unwrap();
+    assert!(
+        text.contains("sizeinduct") && text.contains("(listinduct (bi List.fromVector"),
+        "{text}"
+    );
+
     let text = fs::read_to_string(out.path().join("proof_steps/size.leaf.steps")).unwrap();
     let text = aver::ir::proof_steps::shared::unshare(&text).unwrap();
     assert!(
@@ -72,7 +89,13 @@ fn nested_recursion_refuses_unchanged_rebuilt_and_eager_cycles() {
     let out = tempfile::tempdir().unwrap();
     let summary = run(&fixture("nested_recursion_refused.av"), out.path(), "aver");
     assert_eq!(summary["passed"], false, "{summary}");
-    for name in ["stuck.leaf", "rebuilt.leaf", "eager.leaf"] {
+    for name in [
+        "stuck.leaf",
+        "rebuilt.leaf",
+        "eager.leaf",
+        "viewStuck.leaf",
+        "viewRebuilt.leaf",
+    ] {
         assert_eq!(summary["closed_by"][name], "open", "{summary}");
         assert!(
             !out.path()
@@ -105,6 +128,21 @@ fn structural_size_rules_refuse_a_nonstrict_part_and_a_circular_hypothesis() {
         "(subterm (v x) (v x) ())",
     );
     assert!(aver::proof_kernel::verdict(&same).is_err());
+    let vector = "(bi Vector.fromList (v xs))";
+    let view = format!("(bi List.fromVector {vector})");
+    let view_step = script(
+        &format!("(op < (bi __proof_size {view}) (bi __proof_size {vector}))"),
+        "(b true)",
+        &format!("(subterm {view} {vector} ())"),
+    );
+    assert_eq!(aver::proof_kernel::verdict(&view_step), Ok("check".into()));
+    let reverse = "(bi List.reverse (v xs))";
+    let false_view = script(
+        &format!("(op < (bi __proof_size {reverse}) (bi __proof_size (v xs)))"),
+        "(b true)",
+        &format!("(subterm {reverse} (v xs) ())"),
+    );
+    assert!(aver::proof_kernel::verdict(&false_view).is_err());
     let singleton = script(
         &format!("(op < {size} (bi __proof_size (tuple (v x))))"),
         "(b true)",
@@ -130,11 +168,17 @@ fn a_false_nested_induction_law_stays_open_even_when_its_samples_pass() {
             "[Rose.Tip, Rose.Branch([]), Rose.Branch([Rose.Tip])]",
             "[Rose.Branch([Rose.Tip])]",
         )
-        .replace("count(tree) >= 1", "count(tree) >= 2");
+        .replace("count(tree) >= 1", "count(tree) >= 2")
+        .replace(
+            "[Tree.Leaf, Tree.Node(Vector.fromList([])), Tree.Node(Vector.fromList([Tree.Leaf]))]",
+            "[Tree.Node(Vector.fromList([Tree.Leaf, Tree.Leaf]))]",
+        )
+        .replace("size(tree) >= 0", "size(tree) >= 1");
     let file = out.path().join("false.av");
     fs::write(&file, source).unwrap();
     let summary = run(&file, &out.path().join("proof"), "aver");
     assert_eq!(summary["closed_by"]["count.positive"], "open", "{summary}");
+    assert_eq!(summary["closed_by"]["size.positive"], "open", "{summary}");
 }
 
 #[test]
@@ -148,7 +192,8 @@ fn nested_recursion_lean_checks_the_same_steps_without_new_axioms() {
     assert_eq!(summary["build_errors"], 0, "{summary}");
     assert_eq!(summary["sorries"], 0, "{summary}");
     assert_eq!(summary["closed_by"]["count.positive"], "steps", "{summary}");
-    assert_eq!(summary["universal_laws"], 4, "{summary}");
+    assert_eq!(summary["closed_by"]["size.positive"], "steps", "{summary}");
+    assert_eq!(summary["universal_laws"], 6, "{summary}");
     assert_eq!(summary["declined"].as_u64().unwrap_or(0), 0, "{summary}");
     let lean = fs::read_to_string(out.path().join("NestedRecursion.lean")).unwrap();
     assert!(

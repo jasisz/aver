@@ -23,6 +23,27 @@ verify size law nested
     given offset: Int = [0, 3]
     size(Tree.Node(Vector.fromList([Tree.Leaf, Tree.Node(Vector.fromList([Tree.Leaf]))]))) + offset => 2 + offset
 
+verify size law positive
+    given tree: Tree = [Tree.Leaf, Tree.Node(Vector.fromList([])), Tree.Node(Vector.fromList([Tree.Leaf]))]
+    induction tree
+    size(tree) >= 0 => true
+
+fn covered(marker: Int, tree: Tree) -> Bool
+    match tree
+        Tree.Leaf -> true
+        Tree.Node(xs) -> coveredAll(marker, List.fromVector(xs))
+
+fn coveredAll(marker: Int, trees: List<Tree>) -> Bool
+    match trees
+        [] -> true
+        [tree, ..rest] -> Bool.and(covered(marker, tree), coveredAll(marker, rest))
+
+verify covered law always
+    given marker: Int = [0, 3]
+    given tree: Tree = [Tree.Leaf, Tree.Node(Vector.fromList([])), Tree.Node(Vector.fromList([Tree.Leaf]))]
+    induction tree
+    covered(marker, tree) holds
+
 type Rose
     Tip
     Branch(List<Rose>)

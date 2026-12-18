@@ -45,3 +45,35 @@ fn eagerAll(xs: List<Tree>) -> Int
 verify eager law leaf
     given unused: Int = [0]
     eager(Tree.Leaf) => 1
+
+type ViewTree
+    Leaf
+    Node(Vector<ViewTree>)
+
+fn viewStuck(t: ViewTree) -> Int
+    match t
+        ViewTree.Leaf -> 1
+        ViewTree.Node(xs) -> viewStuckAll(List.fromVector(xs), t)
+
+fn viewStuckAll(xs: List<ViewTree>, original: ViewTree) -> Int
+    match xs
+        [] -> 0
+        [_, ..rest] -> viewStuck(original) + viewStuckAll(rest, original)
+
+verify viewStuck law leaf
+    given unused: Int = [0]
+    viewStuck(ViewTree.Leaf) => 1
+
+fn viewRebuilt(t: ViewTree) -> Int
+    match t
+        ViewTree.Leaf -> 1
+        ViewTree.Node(xs) -> viewRebuiltAll(List.fromVector(xs))
+
+fn viewRebuiltAll(xs: List<ViewTree>) -> Int
+    match xs
+        [] -> 0
+        [x, ..rest] -> viewRebuilt(ViewTree.Node(Vector.fromList([x]))) + viewRebuiltAll(rest)
+
+verify viewRebuilt law leaf
+    given unused: Int = [0]
+    viewRebuilt(ViewTree.Leaf) => 1

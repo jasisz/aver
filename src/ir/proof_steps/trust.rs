@@ -166,9 +166,9 @@ impl Walk {
                 }
                 Ok(())
             }
-            // (listinduct NAME TERM TERM [(carry NAME…)] PROOF (HEAD TAIL) (NAME…) ((IH (TERM…) (PROOF…))…) PROOF)
+            // (listinduct TERM NAME TERM TERM [(carry NAME…)] PROOF (HEAD TAIL) (NAME…) ((IH (TERM…) (PROOF…))…) PROOF)
             "listinduct" => {
-                let rest = carried(args.get(3..).unwrap_or(&[]));
+                let rest = carried(args.get(4..).unwrap_or(&[]));
                 let [nil, _, _, ihs, cons] = rest else {
                     return Err("malformed listinduct".into());
                 };
@@ -221,7 +221,7 @@ mod tests {
 
     #[test]
     fn reads_rules_procedures_and_citations_from_proof_positions_only() {
-        let text = "(steps 17 (obligation k ((rule int)) (none) (v rule) (v rule)) (defs) (consts) (sums) (recs) (sigs) \
+        let text = "(steps 18 (obligation k ((rule int)) (none) (v rule) (v rule)) (defs) (consts) (sums) (recs) (sigs) \
             (laws (law L ((x int)) (none) (v x) (v x)) (fact F ((x int)) (none) (v x) (v x) (rule bool.and.true_r ((a (v x)))))) \
             (proof (trans ((v rule) (v rule) (v rule)) (law L ((x (v rule)))) (cases (v c) h (law F ((x (v rule)))) \
             (listcases xs (v xs) (v xs) (compute (i 1) (i 1)) (h t) (induct f ((v n)) (v n) (v n) (carry when) \
@@ -238,7 +238,7 @@ mod tests {
 
     #[test]
     fn a_proof_by_reflexivity_stands_on_nothing() {
-        let text = "(steps 17 (obligation k () (none) (i 1) (i 1)) (defs) (consts) (sums) (recs) (sigs) (laws) (proof (refl (i 1))))";
+        let text = "(steps 18 (obligation k () (none) (i 1) (i 1)) (defs) (consts) (sums) (recs) (sigs) (laws) (proof (refl (i 1))))";
         assert_eq!(of_script(text).unwrap(), Trust::default());
     }
 }

@@ -1,4 +1,4 @@
-(steps 17
+(steps 18
  (obligation constantsMakeStringsCommute () (none)
   (op + (s "a") (s "b"))
   (op + (s "b") (s "a")))

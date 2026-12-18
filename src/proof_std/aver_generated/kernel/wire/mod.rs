@@ -1828,106 +1828,21 @@ pub fn proofText(p @ _: &crate::proof_std::aver_generated::kernel::proof::Proof)
                 }
             }
             crate::proof_std::aver_generated::kernel::proof::Proof__view::PListInduct(
-                __v_fields,
+                __subject_fields,
             ) => {
-                let v = __v_fields.0.clone();
-                let l = &__v_fields.1;
-                let r = &__v_fields.2;
-                let carried = &__v_fields.3;
-                let n = &__v_fields.4;
-                let h = __v_fields.5.clone();
-                let t = __v_fields.6.clone();
-                let general = &__v_fields.7;
-                let ihs = &__v_fields.8;
-                let c = &__v_fields.9;
-                aver_rt::AverStr::from({
-                    let mut __b = {
-                        let mut __b = {
-                            let mut __b = {
-                                let mut __b = {
-                                    let mut __b = {
-                                        let mut __b = {
-                                            let mut __b = {
-                                                let mut __b = {
-                                                    let mut __b = {
-                                                        let mut __b = {
-                                                            let mut __b = {
-                                                                let mut __b = {
-                                                                    let mut __b = {
-                                                                        let mut __b = {
-                                                                            let mut __b = {
-                                                                                let mut __b = {
-                                                                                    let mut __b = {
-                                                                                        let mut __b = {
-                                                                                            let mut
-                                                                                            __b = {
-                                                                                                let mut __b = aver_rt::Buffer::with_capacity(187usize);
-                                                                                                __b.push_str(&::aver_rt::str_lit!("(listinduct "));
-                                                                                                __b
-                                                                                            };
-                                                                                            __b.push_display(&(v));
-                                                                                            __b
-                                                                                        };
-                                                                                        __b.push_str(&::aver_rt::str_lit!(" "));
-                                                                                        __b
-                                                                                    };
-                                                                                    __b.push_display(&(crate::proof_std::aver_generated::kernel::wire::termText(l)));
-                                                                                    __b
-                                                                                };
-                                                                                __b.push_str(&::aver_rt::str_lit!(" "));
-                                                                                __b
-                                                                            };
-                                                                            __b.push_display(&(crate::proof_std::aver_generated::kernel::wire::termText(r)));
-                                                                            __b
-                                                                        };
-                                                                        __b.push_display(&(crate::proof_std::aver_generated::kernel::wire::carryText(carried)));
-                                                                        __b
-                                                                    };
-                                                                    __b.push_str(
-                                                                        &::aver_rt::str_lit!(" "),
-                                                                    );
-                                                                    __b
-                                                                };
-                                                                __b.push_display(&(crate::proof_std::aver_generated::kernel::wire::proofText(n)));
-                                                                __b
-                                                            };
-                                                            __b.push_str(&::aver_rt::str_lit!(
-                                                                " ("
-                                                            ));
-                                                            __b
-                                                        };
-                                                        __b.push_display(&(h));
-                                                        __b
-                                                    };
-                                                    __b.push_str(&::aver_rt::str_lit!(" "));
-                                                    __b
-                                                };
-                                                __b.push_display(&(t));
-                                                __b
-                                            };
-                                            __b.push_str(&::aver_rt::str_lit!(") ("));
-                                            __b
-                                        };
-                                        __b.push_display(&(crate::proof_std::aver_generated::kernel::wire::spaced(general)));
-                                        __b
-                                    };
-                                    __b.push_str(&::aver_rt::str_lit!(") ("));
-                                    __b
-                                };
-                                __b.push_display(&({ let __arg118 @ _ = crate::proof_std::aver_generated::kernel::wire::ihAtTexts(ihs); crate::proof_std::aver_generated::kernel::wire::spaced(&__arg118) }));
-                                __b
-                            };
-                            __b.push_str(&::aver_rt::str_lit!(") "));
-                            __b
-                        };
-                        __b.push_display(
-                            &(crate::proof_std::aver_generated::kernel::wire::proofText(c)),
-                        );
-                        __b
-                    };
-                    __b.push_str(&::aver_rt::str_lit!(")"));
-                    __b
-                })
+                let subject = &__subject_fields.0;
+                let l = &__subject_fields.1;
+                let r = &__subject_fields.2;
+                let carried = &__subject_fields.3;
+                let n = &__subject_fields.4;
+                let h = __subject_fields.5.clone();
+                let t = __subject_fields.6.clone();
+                let general = &__subject_fields.7;
+                let ihs = &__subject_fields.8;
+                let c = &__subject_fields.9;
+                crate::proof_std::aver_generated::kernel::wire::listInductText(
+                    subject, l, r, carried, n, h, t, general, ihs, c,
+                )
             }
             crate::proof_std::aver_generated::kernel::proof::Proof__view::PListCases(
                 __v_fields,
@@ -2304,7 +2219,7 @@ pub fn proofText(p @ _: &crate::proof_std::aver_generated::kernel::proof::Proof)
                                     __b.push_str(&::aver_rt::str_lit!(") ("));
                                     __b
                                 };
-                                __b.push_display(&({ let __arg119 @ _ = crate::proof_std::aver_generated::kernel::wire::intTexts(ws); crate::proof_std::aver_generated::kernel::wire::spaced(&__arg119) }));
+                                __b.push_display(&({ let __arg118 @ _ = crate::proof_std::aver_generated::kernel::wire::intTexts(ws); crate::proof_std::aver_generated::kernel::wire::spaced(&__arg118) }));
                                 __b
                             };
                             __b.push_str(&::aver_rt::str_lit!(")"));
@@ -2318,6 +2233,61 @@ pub fn proofText(p @ _: &crate::proof_std::aver_generated::kernel::proof::Proof)
                     __b.push_str(&::aver_rt::str_lit!(")"));
                     __b
                 })
+            }
+        }
+    }
+}
+
+/// The wire spelling of list induction, including its computed subject and fresh generalisation name.
+pub fn listInductText(
+    subject @ _: &crate::proof_std::aver_generated::kernel::term::Term,
+    l @ _: &crate::proof_std::aver_generated::kernel::term::Term,
+    r @ _: &crate::proof_std::aver_generated::kernel::term::Term,
+    carried @ _: &aver_rt::AverList<AverStr>,
+    n @ _: &crate::proof_std::aver_generated::kernel::proof::Proof,
+    h @ _: AverStr,
+    t @ _: AverStr,
+    general @ _: &aver_rt::AverList<AverStr>,
+    ihs @ _: &aver_rt::AverList<crate::proof_std::aver_generated::kernel::proof::IhAt>,
+    c @ _: &crate::proof_std::aver_generated::kernel::proof::Proof,
+) -> AverStr {
+    crate::proof_std::cancel_checkpoint();
+    {
+        let __t = subject;
+        match __t.view() {
+            crate::proof_std::aver_generated::kernel::term::Term__view::TParts(____pat0_fields) => {
+                let __pat0 = &____pat0_fields.0;
+                {
+                    let __list_subject = __pat0;
+                    match aver_rt::list_uncons(__list_subject) {
+                        Some((on, __pat1)) => {
+                            let __list_subject = __pat1;
+                            match aver_rt::list_uncons(&__list_subject) {
+                                Some((__pat2, __pat3)) => {
+                                    let __t = __pat2;
+                                    match __t.view() {
+        crate::proof_std::aver_generated::kernel::term::Term__view::TVar(__v_fields) => {
+            let v = __v_fields.0.clone();
+            { let __list_subject = __pat3; if __list_subject.is_empty() { aver_rt::AverStr::from({ let mut __b = { let mut __b = { let mut __b = { let mut __b = { let mut __b = { let mut __b = { let mut __b = { let mut __b = { let mut __b = { let mut __b = { let mut __b = { let mut __b = { let mut __b = { let mut __b = { let mut __b = { let mut __b = { let mut __b = { let mut __b = { let mut __b = { let mut __b = { let mut __b = { let mut __b = aver_rt::Buffer::with_capacity(204usize); __b.push_str(&::aver_rt::str_lit!("(listinduct ")); __b }; __b.push_display(&(crate::proof_std::aver_generated::kernel::wire::termText(on))); __b }; __b.push_str(&::aver_rt::str_lit!(" ")); __b }; __b.push_display(&(v)); __b }; __b.push_str(&::aver_rt::str_lit!(" ")); __b }; __b.push_display(&(crate::proof_std::aver_generated::kernel::wire::termText(l))); __b }; __b.push_str(&::aver_rt::str_lit!(" ")); __b }; __b.push_display(&(crate::proof_std::aver_generated::kernel::wire::termText(r))); __b }; __b.push_display(&(crate::proof_std::aver_generated::kernel::wire::carryText(carried))); __b }; __b.push_str(&::aver_rt::str_lit!(" ")); __b }; __b.push_display(&(crate::proof_std::aver_generated::kernel::wire::proofText(n))); __b }; __b.push_str(&::aver_rt::str_lit!(" (")); __b }; __b.push_display(&(h)); __b }; __b.push_str(&::aver_rt::str_lit!(" ")); __b }; __b.push_display(&(t)); __b }; __b.push_str(&::aver_rt::str_lit!(") (")); __b }; __b.push_display(&(crate::proof_std::aver_generated::kernel::wire::spaced(general))); __b }; __b.push_str(&::aver_rt::str_lit!(") (")); __b }; __b.push_display(&({ let __arg16 @ _ = crate::proof_std::aver_generated::kernel::wire::ihAtTexts(ihs); crate::proof_std::aver_generated::kernel::wire::spaced(&__arg16) })); __b }; __b.push_str(&::aver_rt::str_lit!(") ")); __b }; __b.push_display(&(crate::proof_std::aver_generated::kernel::wire::proofText(c))); __b }; __b.push_str(&::aver_rt::str_lit!(")")); __b }) } else { ::aver_rt::str_lit!("(malformed-listinduct)") } }
+        },
+        _ => {
+            ::aver_rt::str_lit!("(malformed-listinduct)")
+        }
+    }
+                                }
+                                None => {
+                                    ::aver_rt::str_lit!("(malformed-listinduct)")
+                                }
+                            }
+                        }
+                        None => {
+                            ::aver_rt::str_lit!("(malformed-listinduct)")
+                        }
+                    }
+                }
+            }
+            _ => {
+                ::aver_rt::str_lit!("(malformed-listinduct)")
             }
         }
     }

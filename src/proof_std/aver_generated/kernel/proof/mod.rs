@@ -292,7 +292,7 @@ impl aver_rt::WalkHash for Proof {
                     return 0;
                 }
                 let left = left - 1;
-                std::hash::Hash::hash(&f.0, state);
+                let left = aver_rt::WalkHash::stream(&f.0, state, left);
                 let left = aver_rt::WalkHash::stream(&f.1, state, left);
                 let left = aver_rt::WalkHash::stream(&f.2, state, left);
                 std::hash::Hash::hash(&f.3, state);
@@ -569,7 +569,7 @@ impl aver_rt::WalkHash for Proof {
             }),
             Proof__view::PListInduct(f) => walk.node(self, |walk, h| {
                 std::hash::Hash::hash(&19u32, h);
-                std::hash::Hash::hash(&f.0, h);
+                std::hash::Hasher::write_u64(h, aver_rt::WalkHash::walk_hash(&f.0, walk));
                 std::hash::Hasher::write_u64(h, aver_rt::WalkHash::walk_hash(&f.1, walk));
                 std::hash::Hasher::write_u64(h, aver_rt::WalkHash::walk_hash(&f.2, walk));
                 std::hash::Hash::hash(&f.3, h);
@@ -1183,7 +1183,7 @@ impl aver_rt::thin::HandOver for Proof__PInduct {
 #[derive(Clone, Debug, Eq, Hash)]
 #[repr(C)]
 pub struct Proof__PListInduct(
-    pub AverStr,
+    pub crate::proof_std::aver_generated::kernel::term::Term,
     pub crate::proof_std::aver_generated::kernel::term::Term,
     pub crate::proof_std::aver_generated::kernel::term::Term,
     pub aver_rt::AverList<AverStr>,
@@ -1198,9 +1198,9 @@ pub struct Proof__PListInduct(
 impl PartialEq for Proof__PListInduct {
     fn eq(&self, other: &Self) -> bool {
         std::ptr::eq(self, other)
-            || self.0 == other.0
-                && self.5 == other.5
+            || self.5 == other.5
                 && self.6 == other.6
+                && self.0 == other.0
                 && self.1 == other.1
                 && self.2 == other.2
                 && self.3 == other.3
@@ -1213,9 +1213,9 @@ impl PartialEq for Proof__PListInduct {
 
 impl aver_rt::WalkEq for Proof__PListInduct {
     fn walk_eq<'v>(&'v self, other: &'v Self, walk: aver_rt::Walk<'_, 'v>) -> bool {
-        self.0 == other.0
-            && self.5 == other.5
+        self.5 == other.5
             && self.6 == other.6
+            && self.0.walk_eq(&other.0, walk)
             && self.1.walk_eq(&other.1, walk)
             && self.2.walk_eq(&other.2, walk)
             && self.3 == other.3
@@ -1230,6 +1230,7 @@ impl aver_rt::WalkEq for Proof__PListInduct {
 
 impl aver_rt::thin::HandOver for Proof__PListInduct {
     fn hand_over(self, pending: aver_rt::thin::Pending<'_>) {
+        aver_rt::thin::HandOver::hand_over(self.0, pending);
         aver_rt::thin::HandOver::hand_over(self.1, pending);
         aver_rt::thin::HandOver::hand_over(self.2, pending);
         aver_rt::thin::HandOver::hand_over(self.4, pending);

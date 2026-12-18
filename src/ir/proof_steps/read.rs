@@ -735,7 +735,7 @@ impl Reader {
                         .collect::<Result<_, _>>()?,
                 }
             }
-            ("listinduct", [Sx::Atom(v), l, r, rest @ ..]) => {
+            ("listinduct", [on, Sx::Atom(v), l, r, rest @ ..]) => {
                 let (carried, [n, ht, gs, hs, c]) = self.carried(rest)? else {
                     return Err(bad());
                 };
@@ -744,6 +744,7 @@ impl Reader {
                     _ => return Err(bad()),
                 };
                 Proof::InductList {
+                    on: self.term(on)?,
                     var: v.clone(),
                     lhs: self.term(l)?,
                     rhs: self.term(r)?,

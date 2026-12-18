@@ -2,7 +2,8 @@ module Structural
     intent =
         "A structural termination rule for an entire mutually recursive component."
         "One parameter per member measures the finite constructor tree, counting list"
-        "cells and their elements; Vector and List views have the same size. Every"
+        "cells and their elements; a Vector's List.fromVector view is one structural"
+        "node smaller, as Lean's Array size equation proves. Every"
         "in-component call passes that value or a proper part. The unchanged edges"
         "must be acyclic, supplying a phase rank: (size, phase) strictly decreases."
         "All eager bindings and call arguments are checked, and pattern scopes erase"
@@ -195,11 +196,18 @@ fn view(t: Term) -> Term
 
 fn search(small: Term, todo: List<Visit>, seen: List<Visit>, equations: List<Eqn>, fuel: Int) -> Bool
     match (todo, fuel > 0)
-        ([at, ..rest], true) -> match Bool.and(at.term == small, at.strict)
-            true -> true
-            false -> match List.contains(seen, at)
+        ([at, ..rest], true) -> match (Bool.and(at.term == small, at.strict), listViewOf(small, at.term))
+            (true, _) -> true
+            (_, true) -> true
+            _ -> match List.contains(seen, at)
                 true -> search(small, rest, seen, equations, fuel)
                 false -> search(small, List.concat(visits(parts(at.term)), List.concat(equalTo(at, equations), rest)), List.prepend(at, seen), equations, fuel - 1)
+        _ -> false
+
+fn listViewOf(listView: Term, vector: Term) -> Bool
+    ? "Array.toList is a strict structural-size part: sizeOf vector = 1 + sizeOf vector.toList. No other computed view is admitted here."
+    match listView
+        Term.TBi("List.fromVector", [inside]) -> inside == vector
         _ -> false
 
 fn parts(t: Term) -> List<Term>
@@ -232,3 +240,5 @@ verify below
     below(Term.TVar("t"), Term.TVar("t"), []) => false
     below(Term.TVar("x"), Term.TVar("t"), [Eqn(lhs = Term.TVar("x"), rhs = Term.TVar("t"))]) => false
     below(Term.TVar("x"), Term.TTuple([Term.TVar("x")]), []) => false
+    below(Term.TBi("List.fromVector", [Term.TVar("xs")]), Term.TVar("xs"), []) => true
+    below(Term.TBi("List.reverse", [Term.TVar("xs")]), Term.TVar("xs"), []) => false

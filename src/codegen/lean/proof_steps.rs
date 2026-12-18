@@ -1528,7 +1528,7 @@ impl Renderer<'_> {
                         self.proof(&Proof::Hyp(n.clone()), hyps)?
                     ));
                 }
-                format!("by {local}simp_all; omega")
+                format!("by {local}simp_all [AverMeasure.array_size_eq]; omega")
             }
             Proof::Symm(inner) => {
                 let flipped = Eqn::new(eq.rhs.clone(), eq.lhs.clone());
@@ -1981,6 +1981,7 @@ impl Renderer<'_> {
             // to the proofs of the carried hypotheses there. The recursor is
             // applied to the carried hypotheses as they stand outside.
             Proof::InductList {
+                on,
                 var,
                 carried,
                 nil,
@@ -1993,6 +1994,26 @@ impl Renderer<'_> {
                 rhs,
             } => {
                 let lean = super::syntax::aver_name_to_lean;
+                let alias = term::var(var);
+                if let Some(ty) = on.ty() {
+                    alias.set_ty(ty.clone());
+                }
+                let claim = Eqn::new(
+                    term::replace(lhs, on, &alias)?,
+                    term::replace(rhs, on, &alias)?,
+                );
+                let generalized_hyps: Hyps = hyps
+                    .iter()
+                    .map(|(name, e)| {
+                        Ok((
+                            name.clone(),
+                            Eqn::new(
+                                term::replace(&e.lhs, on, &alias)?,
+                                term::replace(&e.rhs, on, &alias)?,
+                            ),
+                        ))
+                    })
+                    .collect::<Result<_, String>>()?;
                 let gs: Vec<String> = general.iter().map(|g| lean(g)).collect();
                 let varying: Vec<&String> = std::iter::once(var).chain(general).collect();
                 let mentions = |e: &Eqn| {
@@ -2003,14 +2024,18 @@ impl Renderer<'_> {
                 };
                 let mut held: Vec<(String, Eqn)> = Vec::new();
                 for name in carried {
-                    let (_, e) = hyps
+                    let (_, e) = generalized_hyps
                         .iter()
                         .rev()
                         .find(|(h, _)| h == name)
                         .ok_or_else(|| format!("listinduct: {name} is not in scope"))?;
                     held.push((name.clone(), e.clone()));
                 }
-                let kept: Hyps = hyps.iter().filter(|(_, e)| !mentions(e)).cloned().collect();
+                let kept: Hyps = generalized_hyps
+                    .iter()
+                    .filter(|(_, e)| !mentions(e))
+                    .cloned()
+                    .collect();
                 let at_case = |x: &Term| -> Result<Hyps, String> {
                     let m = [(var.clone(), x.clone())];
                     let mut scope = kept.clone();
@@ -2026,7 +2051,7 @@ impl Renderer<'_> {
                 for ih in ihs {
                     let mut at = vec![(var.clone(), term::var(tail))];
                     at.extend(general.iter().cloned().zip(ih.at.iter().cloned()));
-                    let e = Eqn::new(term::subst(lhs, &at)?, term::subst(rhs, &at)?);
+                    let e = Eqn::new(term::subst(&claim.lhs, &at)?, term::subst(&claim.rhs, &at)?);
                     stated.push((ih.name.clone(), e));
                 }
                 let outer: Vec<String> = carried
@@ -2076,7 +2101,7 @@ impl Renderer<'_> {
                 for (_, e) in &held {
                     motive.push_str(&format!("{} → ", self.eqn(e)));
                 }
-                motive.push_str(&self.eqn(&eq));
+                motive.push_str(&self.eqn(&claim));
                 let bound: Vec<String> = gs.iter().chain(&hs).cloned().collect();
                 let bound = if bound.is_empty() {
                     String::new()
@@ -2084,9 +2109,10 @@ impl Renderer<'_> {
                     format!("fun {} => ", bound.join(" "))
                 };
                 format!(
-                    "(List.rec (motive := fun {v} => {motive}) ({bound}{base}) (fun {} {} {all} => {bound}{haves}{step}) {v}{}{})",
+                    "(List.rec (motive := fun {v} => {motive}) ({bound}{base}) (fun {} {} {all} => {bound}{haves}{step}) {}{}{})",
                     lean(head),
                     lean(tail),
+                    self.expr(on),
                     gs.iter().map(|g| format!(" {g}")).collect::<String>(),
                     outer.iter().map(|p| format!(" {p}")).collect::<String>(),
                     v = lean(var),

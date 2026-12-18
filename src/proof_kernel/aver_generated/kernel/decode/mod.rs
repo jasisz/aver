@@ -1746,7 +1746,7 @@ pub fn ringProof(
     }
 }
 
-/// (listinduct NAME TERM TERM [(carry NAME…)] PROOF (HEAD TAIL) (GENERAL…) ((IH (TERM…) (PROOF…))…) PROOF)
+/// (listinduct TERM NAME TERM TERM [(carry NAME…)] PROOF (HEAD TAIL) (GENERAL…) ((IH (TERM…) (PROOF…))…) PROOF)
 pub fn listInductProof(
     args @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::sexp::Sexp>,
 ) -> Result<crate::proof_kernel::aver_generated::kernel::proof::Proof, AverStr> {
@@ -1754,34 +1754,45 @@ pub fn listInductProof(
     {
         let __list_subject = args;
         match aver_rt::list_uncons(__list_subject) {
-            Some((__pat0, __pat1)) => match __pat0 {
-                crate::proof_kernel::aver_generated::kernel::sexp::Sexp::Atom(v) => {
-                    let v = v.clone();
-                    {
-                        let __list_subject = __pat1;
-                        match aver_rt::list_uncons(&__list_subject) {
-                            Some((l, __pat2)) => {
+            Some((on, __pat0)) => {
+                let __list_subject = __pat0;
+                match aver_rt::list_uncons(&__list_subject) {
+                    Some((__pat1, __pat2)) => match __pat1 {
+                        crate::proof_kernel::aver_generated::kernel::sexp::Sexp::Atom(v) => {
+                            let v = v.clone();
+                            {
                                 let __list_subject = __pat2;
                                 match aver_rt::list_uncons(&__list_subject) {
-                                    Some((r, rest)) => {
-                                        let __arg8 @ _ = crate::proof_kernel::aver_generated::kernel::decode::term(l)?;
-                                        {
-                                            let __arg9 @ _ = crate::proof_kernel::aver_generated::kernel::decode::term(r)?;
-                                            {
-                                                let __arg10 @ _ = crate::proof_kernel::aver_generated::kernel::decode::carried(rest)?;
-                                                crate::proof_kernel::aver_generated::kernel::decode::listInductWith(v, __arg8, __arg9, &__arg10)
+                                    Some((l, __pat3)) => {
+                                        let __list_subject = __pat3;
+                                        match aver_rt::list_uncons(&__list_subject) {
+                                            Some((r, rest)) => {
+                                                let __arg10 @ _ = crate::proof_kernel::aver_generated::kernel::decode::term(on)?;
+                                                {
+                                                    let __arg11 @ _ = crate::proof_kernel::aver_generated::kernel::decode::term(l)?;
+                                                    {
+                                                        let __arg12 @ _ = crate::proof_kernel::aver_generated::kernel::decode::term(r)?;
+                                                        {
+                                                            let __arg13 @ _ = crate::proof_kernel::aver_generated::kernel::decode::carried(rest)?;
+                                                            crate::proof_kernel::aver_generated::kernel::decode::listInductWith(__arg10, v, __arg11, __arg12, &__arg13)
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                            None => {
+                                                Err(::aver_rt::str_lit!("malformed listinduct"))
                                             }
                                         }
                                     }
                                     None => Err(::aver_rt::str_lit!("malformed listinduct")),
                                 }
                             }
-                            None => Err(::aver_rt::str_lit!("malformed listinduct")),
                         }
-                    }
+                        _ => Err(::aver_rt::str_lit!("malformed listinduct")),
+                    },
+                    None => Err(::aver_rt::str_lit!("malformed listinduct")),
                 }
-                _ => Err(::aver_rt::str_lit!("malformed listinduct")),
-            },
+            }
             None => Err(::aver_rt::str_lit!("malformed listinduct")),
         }
     }
@@ -1789,6 +1800,7 @@ pub fn listInductProof(
 
 /// The list induction, once the carried names are split off its cases.
 pub fn listInductWith(
+    mut on @ _: crate::proof_kernel::aver_generated::kernel::term::Term,
     v @ _: AverStr,
     mut l @ _: crate::proof_kernel::aver_generated::kernel::term::Term,
     mut r @ _: crate::proof_kernel::aver_generated::kernel::term::Term,
@@ -1817,7 +1829,7 @@ pub fn listInductWith(
             { let __list_subject = __pat6; match aver_rt::list_uncons(&__list_subject) { Some((__pat7, __pat8)) => { match __pat7 {
         crate::proof_kernel::aver_generated::kernel::sexp::Sexp::Atom(t) => {
             let t = t.clone();
-            { let __list_subject = __pat8; if __list_subject.is_empty() { { let __list_subject = __pat3; match aver_rt::list_uncons(&__list_subject) { Some((gs, __pat9)) => { { let __list_subject = __pat9; match aver_rt::list_uncons(&__list_subject) { Some((hs, __pat10)) => { { let __list_subject = __pat10; match aver_rt::list_uncons(&__list_subject) { Some((c, __pat11)) => { { let __list_subject = __pat11; if __list_subject.is_empty() { Ok(crate::proof_kernel::aver_generated::kernel::proof::Proof::PListInduct(crate::proof_kernel::aver_generated::kernel::proof::Proof__PListInduct(v, l, r, ns.clone(), crate::proof_kernel::aver_generated::kernel::decode::proof(n)?, h, t, { let __arg23 @ _ = crate::proof_kernel::aver_generated::kernel::decode::items(gs)?; crate::proof_kernel::aver_generated::kernel::decode::atoms(&__arg23) }?, { let __arg24 @ _ = crate::proof_kernel::aver_generated::kernel::decode::items(hs)?; crate::proof_kernel::aver_generated::kernel::decode::ihAts(&__arg24) }?, crate::proof_kernel::aver_generated::kernel::decode::proof(c)?))) } else { Err(::aver_rt::str_lit!("malformed listinduct")) } } }, None => { Err(::aver_rt::str_lit!("malformed listinduct")) } } } }, None => { Err(::aver_rt::str_lit!("malformed listinduct")) } } } }, None => { Err(::aver_rt::str_lit!("malformed listinduct")) } } } } else { Err(::aver_rt::str_lit!("malformed listinduct")) } }
+            { let __list_subject = __pat8; if __list_subject.is_empty() { { let __list_subject = __pat3; match aver_rt::list_uncons(&__list_subject) { Some((gs, __pat9)) => { { let __list_subject = __pat9; match aver_rt::list_uncons(&__list_subject) { Some((hs, __pat10)) => { { let __list_subject = __pat10; match aver_rt::list_uncons(&__list_subject) { Some((c, __pat11)) => { { let __list_subject = __pat11; if __list_subject.is_empty() { Ok(crate::proof_kernel::aver_generated::kernel::proof::Proof::PListInduct(crate::proof_kernel::aver_generated::kernel::proof::Proof__PListInduct(crate::proof_kernel::aver_generated::kernel::term::Term::TParts(crate::proof_kernel::aver_generated::kernel::term::Term__TParts(aver_rt::AverList::from_array([on, crate::proof_kernel::aver_generated::kernel::term::Term::TVar(crate::proof_kernel::aver_generated::kernel::term::Term__TVar(v))]))), l, r, ns.clone(), crate::proof_kernel::aver_generated::kernel::decode::proof(n)?, h, t, { let __arg24 @ _ = crate::proof_kernel::aver_generated::kernel::decode::items(gs)?; crate::proof_kernel::aver_generated::kernel::decode::atoms(&__arg24) }?, { let __arg25 @ _ = crate::proof_kernel::aver_generated::kernel::decode::items(hs)?; crate::proof_kernel::aver_generated::kernel::decode::ihAts(&__arg25) }?, crate::proof_kernel::aver_generated::kernel::decode::proof(c)?))) } else { Err(::aver_rt::str_lit!("malformed listinduct")) } } }, None => { Err(::aver_rt::str_lit!("malformed listinduct")) } } } }, None => { Err(::aver_rt::str_lit!("malformed listinduct")) } } } }, None => { Err(::aver_rt::str_lit!("malformed listinduct")) } } } } else { Err(::aver_rt::str_lit!("malformed listinduct")) } }
         },
         _ => {
             Err(::aver_rt::str_lit!("malformed listinduct"))
@@ -3222,7 +3234,7 @@ pub fn sigs(
     }
 }
 
-/// (steps 17 (obligation …) (defs …) (consts …) (sums …) (recs …) (sigs …) (laws …) (proof …)); version 17 only.
+/// (steps 18 (obligation …) (defs …) (consts …) (sums …) (recs …) (sigs …) (laws …) (proof …)); version 18 only.
 pub fn script(
     s @ _: &crate::proof_kernel::aver_generated::kernel::sexp::Sexp,
 ) -> Result<crate::proof_kernel::aver_generated::kernel::proof::Script, AverStr> {
@@ -3240,7 +3252,7 @@ pub fn script(
         crate::proof_kernel::aver_generated::kernel::sexp::Sexp::Atom(v) => {
             let v = v.clone();
             match &*v {
-        "17" => {
+        "18" => {
             { let __list_subject = rest; match aver_rt::list_uncons(&__list_subject) { Some((o, __pat5)) => { { let __list_subject = __pat5; match aver_rt::list_uncons(&__list_subject) { Some((__pat6, __pat7)) => { match __pat6 {
         crate::proof_kernel::aver_generated::kernel::sexp::Sexp::Node(__pat8) => {
             { let __list_subject = __pat8; match aver_rt::list_uncons(__list_subject) { Some((__pat9, ds)) => { match __pat9 {

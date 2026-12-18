@@ -1,4 +1,4 @@
-(steps 17
+(steps 18
  (obligation everyIntIsZero ((n int)) (none)
   (v n)
   (i 0))

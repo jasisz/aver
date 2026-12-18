@@ -46,6 +46,13 @@ pub fn below(smaller: &Term, larger: &Term, equations: &[super::Eqn]) -> bool {
         if at == smaller && strict {
             return true;
         }
+        // Lean's Array structural size is one plus the size of its list
+        // view. This is a strict, proved view edge, unlike an arbitrary pure
+        // function call. It may therefore continue a constructor-field path
+        // (and is strict even when the vector itself is the larger value).
+        if list_view_of(&smaller, &at) {
+            return true;
+        }
         if seen.contains(&(at.clone(), strict)) {
             continue;
         }
@@ -67,6 +74,14 @@ pub fn below(smaller: &Term, larger: &Term, equations: &[super::Eqn]) -> bool {
         }
     }
     false
+}
+
+fn list_view_of(view: &Term, vector: &Term) -> bool {
+    matches!(
+        &view.node,
+        ResolvedExpr::Call(ResolvedCallee::Builtin(b), xs)
+            if b == "List.fromVector" && xs.len() == 1 && term::canon_eq(&xs[0], vector)
+    )
 }
 
 fn view(t: &Term) -> Term {

@@ -32,7 +32,7 @@ type Proof
     PEnum(String, Term, Term, List<Proof>)
     PAbsurd(Proof, Term, Term)
     PInduct(String, List<Term>, Term, Term, List<String>, List<Case>)
-    PListInduct(String, Term, Term, List<String>, Proof, String, String, List<String>, List<IhAt>, Proof)
+    PListInduct(Term, Term, Term, List<String>, Proof, String, String, List<String>, List<IhAt>, Proof)
     PListCases(String, Term, Term, Proof, String, String, Proof)
     PLenInduct(String, Term, Term, List<String>, List<String>, String, String, String, Proof)
     PSizeInduct(String, Term, Term, List<String>, List<String>, String, String, String, Proof)

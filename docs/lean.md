@@ -315,16 +315,21 @@ shadowing. It checks the complete component even when a proof opens only a
 base case. Rebuilt arguments and unchanged cycles remain refused. The search
 visits at most 256 partial parameter assignments and fails closed on exhaustion.
 
-For nested induction, format 17 adds `sizeinduct` and `subterm`. Strong induction
+For nested induction, format 17 added `sizeinduct` and `subterm`. Strong induction
 on a value’s natural structural size supplies the hypothesis for smaller
 values. A `subterm` step checks a path of constructor parts and named, proved
 equalities. Inner list induction carries its proved size bound, which permits
 the outer hypothesis at each head and the list hypothesis at each tail.
-The producer currently searches up to two nested list inductions over list
-binders; it does not yet generalize a computed list view into a new induction
-variable. Existing
-successful proofs retain their normal forms; failed searches retry with nested
-components open.
+Format 18 lets that induction name an arbitrary typed list expression. The
+kernel replaces exact occurrences of the expression with a fresh list binder,
+checks ordinary list induction on the generalized claim and hypotheses, then
+specializes the theorem back to the expression. The producer uses this for a
+`List.fromVector` view of a constructor field; the kernel's existing
+`array_size_eq` theorem proves that every element of the view is structurally
+smaller than the vector. Other computed views remain refused unless they have
+an equally explicit, kernel-checked structural fact. The producer searches up
+to two nested list inductions. Existing successful proofs retain their normal
+forms; failed searches retry with nested components open.
 
 Lean checks native mutual definitions with its `sizeOf` measure and phase rank,
 including `List.fromVector`, and checks the induction theorem from core natural

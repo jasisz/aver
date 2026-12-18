@@ -1218,24 +1218,38 @@ pub fn search(
                     let Some((at, rest)) = aver_rt::list_uncons_cloned(&(*__lit0)) else {
                         unreachable!("Aver Rust codegen: tuple element list mismatch")
                     };
-                    if ((&(at.term) == small) & at.strict) {
-                        return true;
-                    } else {
-                        if seen.contains(&at) {
-                            {
-                                let __tco1 = rest;
-                                todo = __tco1;
-                                continue;
+                    {
+                        let __subject = (
+                            ((&(at.term) == small) & at.strict),
+                            crate::proof_kernel::aver_generated::kernel::structural::listViewOf(
+                                small, &at.term,
+                            ),
+                        );
+                        match __subject {
+                            (true, _) => {
+                                return true;
                             }
-                        } else {
-                            {
-                                let __tco1 = aver_rt::AverList::concat(&{ let __arg7 @ _ = crate::proof_kernel::aver_generated::kernel::structural::parts(&at.term); crate::proof_kernel::aver_generated::kernel::structural::visits(&__arg7) }, &aver_rt::AverList::concat(&crate::proof_kernel::aver_generated::kernel::structural::equalTo(&at, equations), &rest));
-                                let __tco2 = aver_rt::AverList::prepend_owned(at, seen);
-                                let __tco4 = fuel.sub_owned(&aver_rt::AverInt::from_i64(1));
-                                todo = __tco1;
-                                seen = __tco2;
-                                fuel = __tco4;
-                                continue;
+                            (_, true) => {
+                                return true;
+                            }
+                            _ => {
+                                if seen.contains(&at) {
+                                    {
+                                        let __tco1 = rest;
+                                        todo = __tco1;
+                                        continue;
+                                    }
+                                } else {
+                                    {
+                                        let __tco1 = aver_rt::AverList::concat(&{ let __arg7 @ _ = crate::proof_kernel::aver_generated::kernel::structural::parts(&at.term); crate::proof_kernel::aver_generated::kernel::structural::visits(&__arg7) }, &aver_rt::AverList::concat(&crate::proof_kernel::aver_generated::kernel::structural::equalTo(&at, equations), &rest));
+                                        let __tco2 = aver_rt::AverList::prepend_owned(at, seen);
+                                        let __tco4 = fuel.sub_owned(&aver_rt::AverInt::from_i64(1));
+                                        todo = __tco1;
+                                        seen = __tco2;
+                                        fuel = __tco4;
+                                        continue;
+                                    }
+                                }
                             }
                         }
                     }
@@ -1243,6 +1257,41 @@ pub fn search(
                     return false;
                 }
             }
+        }
+    }
+}
+
+/// Array.toList is a strict structural-size part: sizeOf vector = 1 + sizeOf vector.toList. No other computed view is admitted here.
+pub fn listViewOf(
+    listView @ _: &crate::proof_kernel::aver_generated::kernel::term::Term,
+    vector @ _: &crate::proof_kernel::aver_generated::kernel::term::Term,
+) -> bool {
+    crate::proof_kernel::cancel_checkpoint();
+    {
+        let __t = listView;
+        match __t.view() {
+            crate::proof_kernel::aver_generated::kernel::term::Term__view::TBi(____pat0_fields) => {
+                let __pat0 = &____pat0_fields.1;
+                let __pat1 = &____pat0_fields.0;
+                match &**__pat0 {
+                    "List.fromVector" => {
+                        let __list_subject = __pat1;
+                        match aver_rt::list_uncons(__list_subject) {
+                            Some((inside, __pat2)) => {
+                                let __list_subject = __pat2;
+                                if __list_subject.is_empty() {
+                                    (inside == vector)
+                                } else {
+                                    false
+                                }
+                            }
+                            None => false,
+                        }
+                    }
+                    _ => false,
+                }
+            }
+            _ => false,
         }
     }
 }

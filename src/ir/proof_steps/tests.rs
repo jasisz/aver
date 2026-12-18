@@ -384,6 +384,7 @@ fn the_kernel_inducts_on_a_list_given_and_refuses_mutations() {
         premises: Vec::new(),
     };
     let proof = |nil: Proof, head: &str, tail: &str| Proof::InductList {
+        on: var("xs"),
         var: "xs".into(),
         carried: Vec::new(),
         lhs: concat(var("xs"), term::nil()),
@@ -1679,6 +1680,7 @@ fn every_step_constructor_is_accepted_and_refused_by_the_kernel() {
             concat(var("xs"), term::nil()),
             var("xs"),
             Proof::InductList {
+                on: var("xs"),
                 var: "xs".into(),
                 carried: Vec::new(),
                 lhs: concat(var("xs"), term::nil()),
