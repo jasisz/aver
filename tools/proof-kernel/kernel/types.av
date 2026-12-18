@@ -359,10 +359,11 @@ verify variantFields
     variantFields("C.A", []) => Option.None
 
 fn ctorFields(c: String, subject: Ty, e: TyEnv) -> Result<List<Ty>, String>
-    ? "The field types of a constructor: a list's, Option's and Result's read off a subject of that type, any other off the declared sum, whatever the constructor is named."
+    ? "The field types of a constructor: a list's, tuple's, Option's and Result's read off the subject in order, any other off the declared sum."
     match (c, headOf(subject))
         ("nil", "List") -> Result.Ok([])
         ("cons", "List") -> Result.Ok([nth(partsOf(subject), 0), Ty.TyList(nth(partsOf(subject), 0))])
+        ("tuple", "tuple") -> Result.Ok(partsOf(subject))
         ("Option.None", "Option") -> Result.Ok([])
         ("Option.Some", "Option") -> Result.Ok([nth(partsOf(subject), 0)])
         ("Result.Ok", "Result") -> Result.Ok([nth(partsOf(subject), 0)])
@@ -376,6 +377,8 @@ fn ctorFields(c: String, subject: Ty, e: TyEnv) -> Result<List<Ty>, String>
                     Option.Some(fs) -> Result.Ok(fs)
 
 verify ctorFields
+    ctorFields("tuple", Ty.TyTuple([Ty.TyBool, Ty.TyList(Ty.TyInt), Ty.TyFloat]), empty()) => Result.Ok([Ty.TyBool, Ty.TyList(Ty.TyInt), Ty.TyFloat])
+    ctorFields("tuple", Ty.TyInt, empty()) => Result.Err("unknown constructor tuple")
     ctorFields("Option.Some", Ty.TyOption(Ty.TyInt), empty()) => Result.Ok([Ty.TyInt])
     ctorFields("C.A", Ty.TyNamed("C"), empty()) => Result.Err("unknown constructor C.A")
     ctorFields("cons", Ty.TyList(Ty.TyInt), empty()) => Result.Ok([Ty.TyInt, Ty.TyList(Ty.TyInt)])
@@ -392,9 +395,10 @@ verify elemOf
     elemOf(Ty.TyInt) => Option.None
 
 fn ctorsOf(t: Ty, e: TyEnv) -> List<String>
-    ? "The constructors of a type in order, as a split names them: nil and cons for a list, Option's, Result's, or a declared sum's; none for any other type."
+    ? "The constructors in split order: nil and cons for a list, one tuple case, Option's, Result's, or a declared sum's; none for any other type."
     match t
         Ty.TyList(a) -> ["nil", "cons"]
+        Ty.TyTuple(fields) -> ["tuple"]
         Ty.TyOption(a) -> ["Option.None", "Option.Some"]
         Ty.TyResult(a, b) -> ["Result.Err", "Result.Ok"]
         Ty.TyNamed(n) -> match sumNamed(n, e.sums)
@@ -403,6 +407,7 @@ fn ctorsOf(t: Ty, e: TyEnv) -> List<String>
         _ -> []
 
 verify ctorsOf
+    ctorsOf(Ty.TyTuple([Ty.TyBool, Ty.TyList(Ty.TyInt)]), empty()) => ["tuple"]
     ctorsOf(Ty.TyList(Ty.TyInt), empty()) => ["nil", "cons"]
     ctorsOf(Ty.TyInt, empty()) => []
 

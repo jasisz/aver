@@ -689,6 +689,15 @@ impl Reader {
                                 types.insert(hd.clone(), (**elem).clone());
                                 types.insert(tl.clone(), Type::List(elem.clone()));
                             }
+                            if let (SplitCtor::Tuple, Some(Type::Tuple(fields))) = (&ctor, on.ty())
+                            {
+                                if fields.len() != binders.len() {
+                                    return Err("tuple split: one binder per field".into());
+                                }
+                                self.var_types
+                                    .borrow_mut()
+                                    .extend(binders.iter().cloned().zip(fields.iter().cloned()));
+                            }
                             cases.push(SplitCase {
                                 ctor,
                                 binders,
@@ -866,6 +875,7 @@ impl Reader {
         Ok(match ctor {
             "nil" => SplitCtor::Nil,
             "cons" => SplitCtor::Cons,
+            "tuple" => SplitCtor::Tuple,
             "else" => SplitCtor::Other,
             "lit" => match lits.get(i).map(|k| &k.node) {
                 Some(ResolvedExpr::Literal(l)) => SplitCtor::Lit(l.clone()),

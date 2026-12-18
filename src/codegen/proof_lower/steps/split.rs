@@ -198,8 +198,8 @@ impl Env<'_> {
     /// The cases a `match` with these arms splits its subject into: `[]`
     /// and `[h, ..t]` for a list pattern, every variant of the sum type of
     /// a constructor pattern, and one per arm for Int, text or Bool
-    /// literals with a last catch-all. `None` for tuple patterns, a record,
-    /// or literals without a last catch-all.
+    /// literals with a last catch-all, or the sole constructor of a tuple.
+    /// `None` for a record or literals without a last catch-all.
     fn split_ctors(
         &self,
         arms: &[crate::ir::hir::ResolvedMatchArm],
@@ -207,6 +207,28 @@ impl Env<'_> {
     ) -> Option<Vec<(SplitCtor, Fields)>> {
         use crate::ast::Literal;
         use crate::ir::hir::BuiltinCtor;
+        if let Some(Type::Tuple(fields)) = subject_ty {
+            let parts = arms.iter().find_map(|arm| match &arm.pattern {
+                ResolvedPattern::Tuple(parts) => Some(parts),
+                _ => None,
+            })?;
+            if parts.len() != fields.len() {
+                return None;
+            }
+            let fields = parts
+                .iter()
+                .zip(fields)
+                .map(|(part, ty)| {
+                    let name = match part {
+                        ResolvedPattern::Ident(name) => name.clone(),
+                        ResolvedPattern::Wildcard => "x".into(),
+                        _ => return None,
+                    };
+                    Some((name, Some(ty.clone())))
+                })
+                .collect::<Option<Fields>>()?;
+            return Some(vec![(SplitCtor::Tuple, fields)]);
+        }
         if let [lits @ .., last] = arms
             && !lits.is_empty()
             && crate::ir::proof_steps::claim::is_catch_all(&last.pattern)
@@ -374,8 +396,9 @@ impl Env<'_> {
                 .length_ih
                 .as_ref()
                 .is_some_and(|ih| ih.structural && ih.nested_lists.len() < 2);
-        if finite
-            || (mentions_any(&on, &self.split_binders) && !nested_list)
+        let tuple = matches!(on.ty(), Some(Type::Tuple(_)));
+        if (finite && !tuple)
+            || (mentions_any(&on, &self.split_binders) && !nested_list && !tuple)
             || self.hyp_for(&on).is_some()
         {
             return None;
@@ -433,7 +456,7 @@ impl Env<'_> {
         // the Bool splits, and a list variable by the list-variable split.
         // The type must be known: the Lean export reads the split by it.
         match on.ty() {
-            Some(Type::Named { .. }) => {}
+            Some(Type::Named { .. } | Type::Tuple(_)) => {}
             Some(Type::List(_)) if !matches!(on.node, ResolvedExpr::Ident(_)) => {}
             _ => return None,
         }
@@ -444,7 +467,9 @@ impl Env<'_> {
         {
             return None;
         }
-        if mentions_any(&on, &self.split_binders) || self.hyp_for(&on).is_some() {
+        if (mentions_any(&on, &self.split_binders) && !matches!(on.ty(), Some(Type::Tuple(_))))
+            || self.hyp_for(&on).is_some()
+        {
             return None;
         }
         let fuel = self.fuel;
@@ -544,7 +569,10 @@ impl Env<'_> {
             let base = self.hyps.len();
             let cuts = match case.value() {
                 Some(value) => {
-                    if let ResolvedExpr::Ctor(_, vars) | ResolvedExpr::Call(_, vars) = &value.node {
+                    if let ResolvedExpr::Ctor(_, vars)
+                    | ResolvedExpr::Call(_, vars)
+                    | ResolvedExpr::Tuple(vars) = &value.node
+                    {
                         for (v, (_, ty)) in vars.iter().zip(&fields) {
                             if let Some(ty) = ty {
                                 v.set_ty(ty.clone());

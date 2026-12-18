@@ -3822,16 +3822,26 @@ pub fn splitValue(
                         }
                     }
                 } else {
-                    crate::proof_kernel::aver_generated::kernel::term::Term::TCtor({
-                        let __field0 = c.ctor.clone();
-                        let __field1 =
-                            crate::proof_kernel::aver_generated::kernel::check::namesToVars(
-                                &c.binders,
-                            );
-                        crate::proof_kernel::aver_generated::kernel::term::Term__TCtor(
-                            __field1, __field0,
+                    if &*__dispatch_subject == "tuple" {
+                        crate::proof_kernel::aver_generated::kernel::term::Term::TTuple(
+                            crate::proof_kernel::aver_generated::kernel::term::Term__TTuple(
+                                crate::proof_kernel::aver_generated::kernel::check::namesToVars(
+                                    &c.binders,
+                                ),
+                            ),
                         )
-                    })
+                    } else {
+                        crate::proof_kernel::aver_generated::kernel::term::Term::TCtor({
+                            let __field0 = c.ctor.clone();
+                            let __field1 =
+                                crate::proof_kernel::aver_generated::kernel::check::namesToVars(
+                                    &c.binders,
+                                );
+                            crate::proof_kernel::aver_generated::kernel::term::Term__TCtor(
+                                __field1, __field0,
+                            )
+                        })
+                    }
                 }
             }
         }

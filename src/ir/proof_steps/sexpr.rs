@@ -516,6 +516,7 @@ pub fn proof(p: &Proof, names: &dyn Names) -> Result<String, String> {
                 let ctor = match &c.ctor {
                     super::SplitCtor::Nil => "nil".to_string(),
                     super::SplitCtor::Cons => "cons".to_string(),
+                    super::SplitCtor::Tuple => "tuple".to_string(),
                     super::SplitCtor::Ctor(c) => names.ctor_name(c),
                     // The literal is in the split's list.
                     super::SplitCtor::Lit(_) => "lit".to_string(),

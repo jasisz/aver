@@ -662,6 +662,8 @@ fn caseVars(cs: List<SplitCase>, t: Ty, env: Env) -> Result<List<List<TypedVar>>
                 true -> Result.Ok(List.prepend(Kernel.Types.namedVars(c.binders, fs), caseVars(rest, t, env)?))
 
 verify caseVars
+    caseVars([SplitCase(ctor = "tuple", binders = ["flag", "values"], proof = Proof.PRefl(Term.TUnit))], Ty.TyTuple([Ty.TyBool, Ty.TyList(Ty.TyInt)]), emptyEnv()) => Result.Ok([[Kernel.Term.typed("flag", Ty.TyBool), Kernel.Term.typed("values", Ty.TyList(Ty.TyInt))]])
+    caseVars([SplitCase(ctor = "tuple", binders = ["flag"], proof = Proof.PRefl(Term.TUnit))], Ty.TyTuple([Ty.TyBool, Ty.TyList(Ty.TyInt)]), emptyEnv()) => Result.Err("case tuple binds 1 names for 2 fields")
     caseVars([SplitCase(ctor = "cons", binders = ["a", "b"], proof = Proof.PRefl(Term.TUnit))], Ty.TyList(Ty.TyInt), emptyEnv()) => Result.Ok([[Kernel.Term.typed("a", Ty.TyInt), Kernel.Term.typed("b", Ty.TyList(Ty.TyInt))]])
     caseVars([SplitCase(ctor = "C.A", binders = ["extra"], proof = Proof.PRefl(Term.TUnit))], Ty.TyNamed("C"), sumEnv()) => Result.Err("case C.A binds 1 names for 0 fields")
 
@@ -697,9 +699,11 @@ fn splitValue(c: SplitCase) -> Term
     match (c.ctor, c.binders)
         ("nil", _) -> Term.TList([])
         ("cons", [a, b]) -> Term.TBi("List.prepend", [Term.TVar(a), Term.TVar(b)])
+        ("tuple", _) -> Term.TTuple(namesToVars(c.binders))
         _ -> Term.TCtor(c.ctor, namesToVars(c.binders))
 
 verify splitValue
+    splitValue(SplitCase(ctor = "tuple", binders = ["a", "b", "c"], proof = Proof.PRefl(Term.TUnit))) => Term.TTuple([Term.TVar("a"), Term.TVar("b"), Term.TVar("c")])
     splitValue(SplitCase(ctor = "cons", binders = ["a", "b"], proof = Proof.PRefl(Term.TUnit))) => Term.TBi("List.prepend", [Term.TVar("a"), Term.TVar("b")])
     splitValue(SplitCase(ctor = "C.S", binders = ["a"], proof = Proof.PRefl(Term.TUnit))) => Term.TCtor("C.S", [Term.TVar("a")])
 

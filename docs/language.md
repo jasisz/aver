@@ -382,6 +382,13 @@ depend, even transitively, on its termination. A termination law cannot also
 contain law locals, `because`, `induction`, or `by`. Outside this contextual
 position, `shrinks` remains an ordinary identifier.
 
+Proof case analysis can open a tuple pattern in ordinary laws and in termination
+obligations. There is one case, with a fresh variable of the declared type for
+each field, in order; the fields need not have finite types. Nested tuples are
+opened one at a time. The Aver kernel derives the field types from the subject
+and checks the arity, freshness, and complete tuple equation independently.
+Lean checks the same step through its product eliminator.
+
  The first proof implementation targets Lean; see [law explanations](lean.md#law-explanations-in-aver) for the obligations, diagnostics and limits.
 
 `verify` is deterministic, not random. Regular cases run exactly as written. `verify ... law ...` expands the cartesian product of the explicit `given` domains, capped at `10_000` cases. A project that needs more says so in `aver.toml`: `[verify] max-cases` for the whole project, or `max-cases` in a `[[verify.costly]]` entry for the blocks of one function.

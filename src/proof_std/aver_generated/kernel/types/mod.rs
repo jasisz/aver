@@ -1184,7 +1184,7 @@ pub fn variantFields(
     }
 }
 
-/// The field types of a constructor: a list's, Option's and Result's read off a subject of that type, any other off the declared sum, whatever the constructor is named.
+/// The field types of a constructor: a list's, tuple's, Option's and Result's read off the subject in order, any other off the declared sum.
 pub fn ctorFields(
     c @ _: AverStr,
     subject @ _: &crate::proof_std::aver_generated::kernel::term::Ty,
@@ -1225,6 +1225,13 @@ pub fn ctorFields(
                         }),
                     ),
                 ]))
+            }
+            (__str_lit0, __str_lit1)
+                if str::eq(&__str_lit0, "tuple") && str::eq(&__str_lit1, "tuple") =>
+            {
+                Ok(crate::proof_std::aver_generated::kernel::types::partsOf(
+                    subject,
+                ))
             }
             (__str_lit0, __str_lit1)
                 if str::eq(&__str_lit0, "Option.None") && str::eq(&__str_lit1, "Option") =>
@@ -1351,7 +1358,7 @@ pub fn elemOf(
     }
 }
 
-/// The constructors of a type in order, as a split names them: nil and cons for a list, Option's, Result's, or a declared sum's; none for any other type.
+/// The constructors in split order: nil and cons for a list, one tuple case, Option's, Result's, or a declared sum's; none for any other type.
 pub fn ctorsOf(
     t @ _: &crate::proof_std::aver_generated::kernel::term::Ty,
     e @ _: &TyEnv,
@@ -1366,6 +1373,13 @@ pub fn ctorsOf(
                     ::aver_rt::str_lit!("nil"),
                     ::aver_rt::str_lit!("cons"),
                 ])
+            }
+            crate::proof_std::aver_generated::kernel::term::Ty__view::TyTuple(__fields_fields) => {
+                let fields = __fields_fields.0.clone();
+                aver_rt::AverList::prepend_owned(
+                    ::aver_rt::str_lit!("tuple"),
+                    aver_rt::AverList::empty(),
+                )
             }
             crate::proof_std::aver_generated::kernel::term::Ty__view::TyOption(__a_fields) => {
                 let a = __a_fields.0.clone();

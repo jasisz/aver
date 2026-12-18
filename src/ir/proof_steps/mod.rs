@@ -41,7 +41,7 @@ pub use term::Term;
 use crate::ir::identity::FnId;
 
 /// Version of the step data. Bump on any change a replayer could observe.
-pub const FORMAT_VERSION: u32 = 19;
+pub const FORMAT_VERSION: u32 = 20;
 
 /// The types a script declares for the kernel's type checks: every sum
 /// (each constructor with its field types) and every record (each field
@@ -510,6 +510,8 @@ pub enum SplitCtor {
     Nil,
     /// `[h, ..t]`, two binders.
     Cons,
+    /// A tuple, with one binder per field in positional order.
+    Tuple,
     /// A constructor of a sum type, one binder per field.
     Ctor(crate::ir::hir::ResolvedCtor),
     /// A literal arm: the subject is the literal, no binders.
@@ -539,6 +541,7 @@ impl SplitCase {
         Some(match &self.ctor {
             SplitCtor::Nil => term::nil(),
             SplitCtor::Cons => term::builtin("List.prepend", vars, None),
+            SplitCtor::Tuple => Spanned::bare(ResolvedExpr::Tuple(crate::ast::shared::vec(vars))),
             SplitCtor::Ctor(c) => {
                 Spanned::bare(ResolvedExpr::Ctor(c.clone(), crate::ast::shared::vec(vars)))
             }

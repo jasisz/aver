@@ -1,0 +1,21 @@
+module ShrinksTupleUsing
+    intent = "An explicit length measure decreases through a tuple case and a cited helper."
+
+fn turned(xs: List<Int>) -> List<Int>
+    match xs
+        [] -> []
+        [x, ..rest] -> List.prepend(x + 1, turned(rest))
+
+verify turned law length
+    given xs: List<Int> = [[], [1, 2]]
+    List.len(turned(xs)) => List.len(xs)
+
+fn walk(xs: List<Int>, state: Tuple<Bool, List<Int>>) -> Int
+    match state
+        (flag, values) -> match xs
+            [] -> 0
+            [_, ..rest] -> walk(turned(rest), (flag, values))
+
+verify walk law ends
+    using [turned.length]
+    shrinks List.len(xs)

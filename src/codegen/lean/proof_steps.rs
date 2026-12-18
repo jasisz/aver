@@ -23,6 +23,8 @@ use crate::ir::proof_steps::{Eqn, Proof, Script, WallRule};
 use super::expr::{aver_name_to_lean, emit_expr};
 use super::types::type_to_lean;
 
+mod tuple_split;
+
 /// The prelude section the rendered terms rely on. Each lemma is the Lean
 /// statement of one wall rule (`crate::ir::proof_steps::rules`).
 pub(crate) const LEAN_PRELUDE_AVER_STEPS: &str = r#"namespace AverSteps
@@ -1827,6 +1829,30 @@ impl Renderer<'_> {
                     );
                 }
                 acc
+            }
+            Proof::Split { on, hyp, cases, .. }
+                if matches!(on.ty(), Some(crate::ast::Type::Tuple(_))) =>
+            {
+                let [case] = cases.as_slice() else {
+                    return Err("tuple split: exactly one case".into());
+                };
+                if !matches!(case.ctor, crate::ir::proof_steps::SplitCtor::Tuple) {
+                    return Err("tuple split: expected the tuple constructor".into());
+                }
+                let mut scope = hyps.clone();
+                scope.extend(crate::ir::proof_steps::split_hyps(on, hyp, cases).remove(0));
+                let body = self.proof(&case.proof, &scope)?;
+                tuple_split::render(
+                    &self.expr(on),
+                    &self.eqn(&eq),
+                    &case
+                        .binders
+                        .iter()
+                        .map(|b| aver_name_to_lean(b))
+                        .collect::<Vec<_>>(),
+                    &self.hyp_name(hyp),
+                    &body,
+                )?
             }
             Proof::Split { on, hyp, cases, .. } => {
                 let (recursor, order) = self.recursor(on)?;
