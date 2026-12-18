@@ -67,6 +67,16 @@ fn fixed_point_restart_uses_the_lexicographic_measure() {
 }
 
 #[test]
+fn termination_combines_list_and_bool_splits_with_helper_unfolding() {
+    let report = proof("shrinks_split_cases.av");
+    assert_closed(&report, &["walk.ends"]);
+    assert!(
+        !report.contains("stuck.ends: closed"),
+        "the restart that preserves every entry must stay open:\n{report}"
+    );
+}
+
+#[test]
 fn invalid_measures_do_not_close() {
     let report = proof("shrinks_rejections.av");
     for law in [

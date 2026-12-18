@@ -3682,6 +3682,40 @@ impl Env<'_> {
     /// certificate uses is cut in just above the step.
     pub(crate) fn linear_proof(&mut self, goal: &Term, value: bool) -> Option<Proof> {
         use crate::ir::proof_steps::linear;
+        // The standard fact is written `List.len(xs) >= 0`, while a
+        // termination entry is written `0 <= List.len(xs)`.  Cite the one
+        // existing fact and let a tiny linear certificate bridge those two
+        // spellings.  Doing this directly avoids enabling every expensive
+        // wide-linear source merely because a list induction exposed a tail.
+        if value
+            && let ResolvedExpr::BinOp(BinOp::Lte, zero, len) = &goal.node
+            && term::int_value(zero) == Some(0.into())
+            && let ResolvedExpr::Call(ResolvedCallee::Builtin(builtin), args) = &len.node
+            && builtin == "List.len"
+            && let [list] = args.as_slice()
+            && let Some(fact) = crate::ir::proof_steps::facts::named("List.len.nonneg")
+        {
+            let law = fact.law_ref();
+            let subst = vec![(law.givens[0].clone(), list.clone())];
+            let nonnegative = canon(&term::subst(&law.lhs, &subst).ok()?);
+            let name = self.fresh_hyp();
+            let body = linear::from_hyps(
+                &canon(goal),
+                true,
+                &[(name.clone(), nonnegative.clone(), true)],
+            )?;
+            self.use_law(law.clone());
+            return Some(Proof::Have {
+                name,
+                fact: nonnegative,
+                proof: Box::new(Proof::Law {
+                    law: law.key,
+                    subst,
+                    premise: None,
+                }),
+                body: Box::new(body),
+            });
+        }
         let mut known: Vec<(String, crate::ir::proof_steps::Eqn)> = self
             .hyps
             .iter()

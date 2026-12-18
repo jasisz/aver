@@ -8,7 +8,7 @@ use crate::ast::{Type, TypeDef};
 use crate::codegen::proof_lower::ProofLowerInputs;
 use crate::ir::hir::ResolvedCtor;
 use crate::ir::proof_steps::term::{self, Term};
-use crate::ir::proof_steps::{Eqn, Finite, Proof};
+use crate::ir::proof_steps::{Eqn, Finite, Obligation, Proof};
 use crate::ir::{LawTheorem, QuantifierType};
 
 use super::env::Env;
@@ -200,6 +200,27 @@ impl Env<'_> {
         self.split(split, lhs, rhs, depth)
     }
 
+    /// Prove a termination obligation by enumerating its finite givens and,
+    /// inside every case, inducting on the length of one of its list givens.
+    /// This is the composition needed when a recursive branch is selected by
+    /// a Bool (or another finite value) while a different branch consumes a
+    /// list.  Both dimensions remain explicit in the proof: `Enum` outside,
+    /// `InductLength` inside, and the kernel checks every case.
+    pub(crate) fn prove_by_cases_then_length_induction(
+        &mut self,
+        split: &[(String, Finite)],
+        ob: &Obligation,
+        depth: usize,
+    ) -> Result<Proof, String> {
+        let cases = split
+            .iter()
+            .fold(1usize, |n, (_, f)| n.saturating_mul(f.count()));
+        if cases > MAX_CASES {
+            return Err(format!("{cases} cases is more than a split may write"));
+        }
+        self.split_then_length(split, ob, depth)
+    }
+
     /// A proof that `true` and `false` are equal, when a hypothesis in
     /// scope says a term is one and the term evaluates to the other: the
     /// case cannot happen.
@@ -272,6 +293,79 @@ impl Env<'_> {
             var: var.clone(),
             lhs: term::canon(lhs),
             rhs: term::canon(rhs),
+            cases,
+        })
+    }
+
+    fn split_then_length(
+        &mut self,
+        split: &[(String, Finite)],
+        ob: &Obligation,
+        depth: usize,
+    ) -> Result<Proof, String> {
+        let Some(((var, ty), rest)) = split.split_first() else {
+            if let Some(contradiction) = self.refute_a_hypothesis()? {
+                return Ok(Proof::Absurd {
+                    contradiction: Box::new(contradiction),
+                    lhs: term::canon(&ob.lhs),
+                    rhs: term::canon(&ob.rhs),
+                });
+            }
+            let mut attempts = Vec::new();
+            let (saved_hyps, saved_fuel) = (self.hyps.clone(), self.fuel);
+            for list in ob.lists.clone() {
+                self.hyps = saved_hyps.clone();
+                self.fuel = saved_fuel;
+                match self.prove_by_length_induction(&list, ob, depth) {
+                    Ok(proof) => return Ok(proof),
+                    Err(why) => attempts.push(format!("{list}: {why}")),
+                }
+            }
+            self.hyps = saved_hyps;
+            self.fuel = saved_fuel;
+            return Err(if attempts.is_empty() {
+                "the termination obligation has no list parameter to split".to_string()
+            } else {
+                format!(
+                    "termination induction did not close on any list parameter: {}",
+                    attempts.join("; ")
+                )
+            });
+        };
+        let mut cases = Vec::new();
+        let branch_fuel = self.fuel;
+        for value in ty.values() {
+            self.fuel = branch_fuel;
+            let at = [(var.clone(), value)];
+            let saved = self.hyps.clone();
+            let scoped: Result<Vec<(String, Eqn)>, String> = saved
+                .iter()
+                .map(|(n, e)| {
+                    Ok((
+                        n.clone(),
+                        Eqn::new(term::subst(&e.lhs, &at)?, term::subst(&e.rhs, &at)?),
+                    ))
+                })
+                .collect();
+            self.hyps = scoped?;
+            let case_ob = Obligation {
+                premise: ob
+                    .premise
+                    .as_ref()
+                    .map(|p| term::subst(p, &at))
+                    .transpose()?,
+                lhs: term::subst(&ob.lhs, &at)?,
+                rhs: term::subst(&ob.rhs, &at)?,
+                ..ob.clone()
+            };
+            let case = self.split_then_length(rest, &case_ob, depth);
+            self.hyps = saved;
+            cases.push(case?);
+        }
+        Ok(Proof::Enum {
+            var: var.clone(),
+            lhs: term::canon(&ob.lhs),
+            rhs: term::canon(&ob.rhs),
             cases,
         })
     }

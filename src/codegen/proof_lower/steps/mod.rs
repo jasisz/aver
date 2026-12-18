@@ -815,27 +815,60 @@ fn search<'a>(
             _ => match induct_on {
                 Some((f, named)) => env.prove_by_induction(f, named, ob, SPLIT_DEPTH),
                 None if ob.ends.is_some() => {
-                    let mut attempts = Vec::new();
-                    let mut proof = None;
-                    for list in ob.lists.clone() {
-                        match env.prove_by_length_induction(&list, ob, SPLIT_DEPTH) {
-                            Ok(found) => {
-                                proof = Some(found);
-                                break;
+                    if !ob.finite.is_empty() {
+                        let budget = env.fuel;
+                        // Guard helpers package the facts selected by the
+                        // finite and list cases. Read those hypotheses
+                        // through one pure definition body on the primary
+                        // attempt, so the case facts are present before a
+                        // speculative split can hide them.
+                        env.read_bodies = true;
+                        let first =
+                            env.prove_by_cases_then_length_induction(&ob.finite, ob, SPLIT_DEPTH);
+                        match first {
+                            Ok(proof) => Ok(proof),
+                            Err(first_why) => {
+                                // Keep the opaque-hypothesis route as a
+                                // bounded fallback: some proofs want the
+                                // helper call itself as a rewrite anchor.
+                                env.fuel = budget;
+                                env.read_bodies = false;
+                                env.prove_by_cases_then_length_induction(
+                                    &ob.finite,
+                                    ob,
+                                    SPLIT_DEPTH,
+                                )
+                                .map_err(|why| {
+                                    format!(
+                                        "finite cases followed by termination induction with helper hypotheses unfolded: {first_why}; with helper hypotheses kept whole: {why}"
+                                    )
+                                })
                             }
-                            Err(why) => attempts.push(format!("{list}: {why}")),
                         }
+                    } else {
+                        let mut attempts = Vec::new();
+                        let mut proof = None;
+                        for list in ob.lists.clone() {
+                            match env.prove_by_length_induction(&list, ob, SPLIT_DEPTH) {
+                                Ok(found) => {
+                                    proof = Some(found);
+                                    break;
+                                }
+                                Err(why) => attempts.push(format!("{list}: {why}")),
+                            }
+                        }
+                        proof.ok_or_else(|| {
+                            if attempts.is_empty() {
+                                "the termination obligation has no list parameter to split"
+                                    .to_string()
+                            } else {
+                                format!(
+                                    "termination induction did not close on any list parameter: {}",
+                                    attempts.join("; ")
+                                )
+                            }
+                        })
                     }
-                    proof.ok_or_else(|| {
-                        if attempts.is_empty() {
-                            "the termination obligation has no list parameter to split".to_string()
-                        } else {
-                            format!(
-                                "termination induction did not close on any list parameter: {}",
-                                attempts.join("; ")
-                            )
-                        }
-                    })
                 }
                 None => continue,
             },
@@ -1477,6 +1510,64 @@ fn produce_as(
             )
             .collect()
     };
+    // A termination claim begins by stating that every current measure is
+    // nonnegative.  One entry can need induction over a helper's list while
+    // the call-site part needs induction over a different list (and finite
+    // splits inside that induction).  Prove the entry facts first as local,
+    // kernel-checked cuts.  This composes those independent inductions
+    // without teaching one induction producer to carry another induction
+    // hypothesis.  A fact the ordinary producers cannot prove is simply not
+    // added; the original termination search still gets its usual chance.
+    let mut support_parts = Vec::new();
+    let support_using = using
+        .clone()
+        .or_else(|| (!auto.is_empty()).then(|| auto.to_vec()));
+    if let Some(termination) = &t.termination {
+        for (i, entry) in termination.entries.iter().enumerate() {
+            let entry = law_term(inputs, t, entry);
+            let mut helpers = Vec::new();
+            decls::callees(&entry, &mut helpers);
+            let fact = crate::ir::proof_steps::term::binop(
+                crate::ast::BinOp::Lte,
+                crate::ir::proof_steps::term::int(&0.into()),
+                entry,
+            );
+            let part_ob = Obligation {
+                key: format!("{}.measure{}", law_key(inputs, t), i + 1),
+                lhs: fact.clone(),
+                rhs: crate::ir::proof_steps::term::boolean(true),
+                ..ob.clone()
+            };
+            let known = known_of(&cuts);
+            let part = std::iter::once(None)
+                .chain(helpers.into_iter().map(|helper| Some((helper, None))))
+                .find_map(|induct_on| {
+                    prove_part(
+                        inputs,
+                        t,
+                        &part_ob,
+                        &known,
+                        &support_using,
+                        &earlier,
+                        auto,
+                        induct_on,
+                        false,
+                        fuel,
+                        hints,
+                    )
+                    .ok()
+                });
+            if let Some(part) = part {
+                cuts.push(Cut {
+                    name: format!("measure{}", i + 1),
+                    fact,
+                    proof: Some(part.proof.clone()),
+                    reason: None,
+                });
+                support_parts.push(part);
+            }
+        }
+    }
     let reasons: Vec<Term> = t.reasons.iter().map(|r| law_term(inputs, t, r)).collect();
     let n = reasons.len();
     let key = law_key(inputs, t);
@@ -1627,6 +1718,9 @@ fn produce_as(
                     plan: None,
                     proof,
                 };
+                for support in &support_parts {
+                    merge_into(&mut script, support);
+                }
                 merge_into(&mut script, part);
                 with_constants(&mut script);
                 check(script)
@@ -1681,6 +1775,9 @@ fn produce_as(
         plan: None,
         proof,
     };
+    for support in &support_parts {
+        merge_into(&mut script, support);
+    }
     for part in parts {
         merge_into(&mut script, part);
     }
