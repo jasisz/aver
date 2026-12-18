@@ -267,6 +267,14 @@ pub struct FnContract {
 /// the lowerer having proved preservation + decrease.
 #[derive(Debug, Clone)]
 pub enum RecursionContract {
+    /// A source `shrinks` law whose complete call-site obligation was proved
+    /// and independently accepted by the Aver kernel.  Lean renders the same
+    /// lexicographic Int entries as a tuple of `Int.toNat` measures.
+    ExplicitShrinks {
+        guard: Option<Spanned<crate::ir::hir::ResolvedExpr>>,
+        entries: Vec<Spanned<crate::ir::hir::ResolvedExpr>>,
+        group: Vec<FnId>,
+    },
     /// A two-member Int walk with a checked unit step. The guarded member
     /// delegates unchanged; the worker progresses and returns. Measure is
     /// `(gap + offset).toNat` with a phase rank, where gap is `bound - param`
@@ -470,6 +478,10 @@ pub struct LawTheorem {
     /// plumbing.
     pub fn_id: FnId,
     pub law_name: String,
+    /// Present for an `ends` law. Its source entries are part of the
+    /// independently checked termination certificate; `claim_lhs` is the
+    /// compiler-derived conjunction of all call-site obligations.
+    pub termination: Option<TerminationLaw>,
     pub quantifiers: Vec<Quantifier>,
     /// Premises in order: the law's `when`, if it has one.
     pub premises: Vec<Predicate>,
@@ -525,6 +537,18 @@ pub struct LawTheorem {
     /// Where the step producers spent their time on this law, reported by
     /// `aver proof --backend aver --check-json`. Never read by a proof.
     pub steps_timing: StepsTiming,
+}
+
+/// Source data retained on a lowered `shrinks` law. The group is the complete
+/// recursive SCC, not a producer-selected subset.
+#[derive(Debug, Clone)]
+pub struct TerminationLaw {
+    pub guard: Option<Spanned<crate::ir::hir::ResolvedExpr>>,
+    pub entries: Vec<Spanned<crate::ir::hir::ResolvedExpr>>,
+    pub group: Vec<FnId>,
+    /// A source/group validation refusal discovered before obligations could
+    /// be derived. Such a law remains open and grants no unfolding credit.
+    pub refusal: Option<String>,
 }
 
 /// The time the step producers took on one law, by phase. Each hint

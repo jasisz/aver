@@ -1,0 +1,95 @@
+module ShrinksRejections
+    intent = "Invalid explicit termination measures remain open for their distinct reasons."
+    exposes [unchanged, mutualA, mutualB, belowZero, movingBound, hidden, lostWhen, mismatchA, mismatchB, helperLoop, samplesOnly, restart]
+    effects []
+
+fn unchanged(n: Int) -> Int
+    unchanged(n)
+
+verify unchanged law ends
+    shrinks n
+
+fn mutualA(n: Int) -> Int
+    mutualB(n)
+fn mutualB(n: Int) -> Int
+    mutualA(n)
+
+verify mutualA law ends
+    shrinks
+        n
+        1
+
+verify mutualB law ends
+    shrinks
+        n
+        0
+
+fn belowZero(n: Int) -> Int
+    belowZero(n - 1)
+
+verify belowZero law ends
+    shrinks n
+
+fn movingBound(i: Int, limit: Int) -> Int
+    movingBound(i + 1, limit + 1)
+
+verify movingBound law ends
+    when i <= limit
+    shrinks limit - i
+
+fn identity(n: Int) -> Int
+    n
+fn hidden(n: Int) -> Int
+    identity(hidden(n))
+
+verify hidden law ends
+    shrinks n
+
+fn lostWhen(n: Int) -> Int
+    lostWhen(n - 1)
+
+verify lostWhen law ends
+    when n >= 1
+    shrinks n
+
+fn mismatchA(n: Int) -> Int
+    mismatchB(n)
+fn mismatchB(n: Int) -> Int
+    mismatchA(n - 1)
+
+verify mismatchA law ends
+    shrinks
+        n
+        1
+
+verify mismatchB law ends
+    shrinks n
+
+fn helperLoop(n: Int) -> Int
+    helperLoop(n)
+fn helperMeasured(n: Int) -> Int
+    helperMeasured(n - 1)
+
+verify helperMeasured law ends
+    when n >= 0
+    shrinks helperLoop(n)
+
+fn samplesOnly(n: Int) -> Int
+    match n == 0
+        true -> 0
+        false -> samplesOnly(n)
+
+verify samplesOnly law ends
+    given n: Int = [0]
+    shrinks n
+
+fn restart(round: Int, todo: List<Int>) -> Int
+    match todo
+        [] -> restart(round, [1])
+        [_, ..rest] -> restart(round, rest)
+
+verify restart law ends
+    when round >= 0
+    shrinks
+        round
+        List.len(todo)

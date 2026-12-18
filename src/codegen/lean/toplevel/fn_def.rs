@@ -108,6 +108,39 @@ pub fn emit_fn_def_proof(fd: &FnDef, ctx: &CodegenContext) -> Option<String> {
         return None;
     }
 
+    if let Some(crate::ir::RecursionContract::ExplicitShrinks { entries, .. }) =
+        crate::codegen::common::find_fn_contract_for_fn(ctx, fd).and_then(|c| c.recursion.as_ref())
+    {
+        let mut lines = Vec::new();
+        let measure_type =
+            (entries.len() > 1).then(|| format!("{}ShrinksMeasure", aver_name_to_lean(&fd.name)));
+        if let Some(name) = &measure_type {
+            lines.extend(explicit_shrinks_measure_support(name, entries.len()));
+            lines.push(String::new());
+        }
+        if let Some(desc) = &fd.desc {
+            lines.push(format!("/-- {} -/", sanitize_doc(desc)));
+        }
+        let ret_type = if fd.return_type.is_empty() {
+            "Unit".to_string()
+        } else {
+            type_annotation_to_lean(&fd.return_type)
+        };
+        lines.push(format!(
+            "def {} {} : {} :=",
+            aver_name_to_lean(&fd.name),
+            emit_fn_params(&fd.params),
+            ret_type
+        ));
+        lines.push(emit_fn_body_for(fd, &fd.body, ctx));
+        lines.push(format!(
+            "termination_by {}",
+            explicit_shrinks_measure(entries, ctx, measure_type.as_deref())
+        ));
+        lines.extend(explicit_shrinks_decreasing(entries, ctx, "  "));
+        return Some(lines.join("\n"));
+    }
+
     if let Some(crate::ir::RecursionContract::WellFoundedSequenceGap { sequence, bound }) =
         crate::codegen::common::find_fn_contract_for_fn(ctx, fd).and_then(|c| c.recursion.as_ref())
     {
@@ -389,6 +422,122 @@ pub fn emit_fn_def_proof(fd: &FnDef, ctx: &CodegenContext) -> Option<String> {
     Some(lines.join("\n"))
 }
 
+fn explicit_shrinks_measure(
+    entries: &[crate::ast::Spanned<crate::ir::hir::ResolvedExpr>],
+    ctx: &CodegenContext,
+    measure_type: Option<&str>,
+) -> String {
+    let rendered: Vec<String> = entries
+        .iter()
+        .map(|entry| format!("({}).toNat", super::super::expr::emit_expr(entry, ctx)))
+        .collect();
+    match rendered.as_slice() {
+        [only] => only.clone(),
+        _ => format!(
+            "{}.mk ({})",
+            measure_type.expect("a multi-entry measure has a private wrapper"),
+            rendered.join(", ")
+        ),
+    }
+}
+
+fn explicit_shrinks_measure_support(name: &str, arity: usize) -> Vec<String> {
+    debug_assert!(arity > 1);
+    let ty = std::iter::repeat_n("Nat", arity)
+        .collect::<Vec<_>>()
+        .join(" × ");
+    let mut relation = "Nat.lt_wfRel".to_string();
+    for _ in 1..arity {
+        relation = format!("Prod.lex Nat.lt_wfRel ({relation})");
+    }
+    vec![
+        format!("private structure {name} where"),
+        format!("  val : {ty}"),
+        String::new(),
+        format!("private instance : WellFoundedRelation {name} :="),
+        format!("  invImage {name}.val ({relation})"),
+    ]
+}
+
+fn explicit_shrinks_decreasing(
+    entries: &[crate::ast::Spanned<crate::ir::hir::ResolvedExpr>],
+    ctx: &CodegenContext,
+    indent: &str,
+) -> Vec<String> {
+    let mut ids = HashSet::new();
+    for entry in entries {
+        super::super::decl_order::collect_resolved_fn_refs(entry, &mut ids);
+    }
+    let helpers: Vec<String> = ids
+        .into_iter()
+        .map(|id| super::super::expr::user_fn_path(id, ctx))
+        .collect();
+    let simplify = if helpers.is_empty() {
+        "try simp_all".to_string()
+    } else {
+        format!("try simp_all [{}]", helpers.join(", "))
+    };
+    vec![
+        format!("{indent}decreasing_by"),
+        format!("{indent}  all_goals"),
+        format!("{indent}    simp_wf"),
+        format!("{indent}    {simplify}"),
+        format!("{indent}    repeat first | apply Prod.Lex.right | apply Prod.Lex.left"),
+        format!("{indent}    omega"),
+    ]
+}
+
+fn emit_explicit_shrinks_mutual_group(fns: &[&FnDef], ctx: &CodegenContext) -> Option<String> {
+    let contracts: Option<Vec<_>> = fns
+        .iter()
+        .map(|fd| {
+            let contract = crate::codegen::common::find_fn_contract_for_fn(ctx, fd)?;
+            match contract.recursion.as_ref()? {
+                crate::ir::RecursionContract::ExplicitShrinks { entries, .. } => Some(entries),
+                _ => None,
+            }
+        })
+        .collect();
+    let contracts = contracts?;
+    let arity = contracts.first()?.len();
+    let measure_type = (arity > 1).then(|| {
+        format!(
+            "{}ShrinksMeasure",
+            aver_name_to_lean(&fns.first().expect("nonempty mutual group").name)
+        )
+    });
+    let mut lines = Vec::new();
+    if let Some(name) = &measure_type {
+        lines.extend(explicit_shrinks_measure_support(name, arity));
+        lines.push(String::new());
+    }
+    lines.push("mutual".to_string());
+    for (fd, entries) in fns.iter().zip(contracts) {
+        let ret_type = if fd.return_type.is_empty() {
+            "Unit".to_string()
+        } else {
+            type_annotation_to_lean(&fd.return_type)
+        };
+        lines.push(format!(
+            "  def {} {} : {} :=",
+            aver_name_to_lean(&fd.name),
+            emit_fn_params(&fd.params),
+            ret_type
+        ));
+        for line in emit_fn_body_for(fd, &fd.body, ctx).lines() {
+            lines.push(format!("  {line}"));
+        }
+        lines.push(format!(
+            "  termination_by {}",
+            explicit_shrinks_measure(entries, ctx, measure_type.as_deref())
+        ));
+        lines.extend(explicit_shrinks_decreasing(entries, ctx, "  "));
+        lines.push(String::new());
+    }
+    lines.push("end".to_string());
+    Some(lines.join("\n"))
+}
+
 /// Native (fuel-free) emission for a graduated single-fn string-position
 /// SKIP scanner (the skipWs shape). Gated upstream by
 /// [`detect_simple_string_pos_skip_literal`], so the whole body is
@@ -585,6 +734,9 @@ pub(in crate::codegen::lean) fn emit_native_mutual_group(
 
 /// Proof-mode mutual recursion emission with optional group-level termination.
 pub fn emit_mutual_group_proof(fns: &[&FnDef], ctx: &CodegenContext) -> String {
+    if let Some(code) = emit_explicit_shrinks_mutual_group(fns, ctx) {
+        return code;
+    }
     if let Some(code) = emit_native_mutual_group(fns, ctx) {
         return code;
     }

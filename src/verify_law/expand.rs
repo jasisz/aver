@@ -213,6 +213,7 @@ mod tests {
             using: None,
             induction: None,
             by_plan: None,
+            shrinks: None,
             sample_guards: vec![],
         }
     }
@@ -276,6 +277,7 @@ mod tests {
             using: None,
             induction: None,
             by_plan: None,
+            shrinks: None,
             sample_guards: vec![],
         };
         let declared = expand_law_cases(&law, ExpansionMode::Declared);

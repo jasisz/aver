@@ -728,6 +728,13 @@ fn premise(p: &Option<Term>, names: &dyn Names) -> Result<String, String> {
     }
 }
 
+fn ends(id: Option<crate::ir::FnId>, names: &dyn Names) -> String {
+    match id {
+        Some(id) => format!("(ends {})", names.fn_name(id)),
+        None => "(plain)".to_string(),
+    }
+}
+
 pub fn script(s: &Script, names: &dyn Names) -> Result<String, String> {
     let o = &s.obligation;
     let givens: Vec<String> = o.givens.iter().map(|g| given_text(g, o, names)).collect();
@@ -742,8 +749,9 @@ pub fn script(s: &Script, names: &dyn Names) -> Result<String, String> {
         None => String::new(),
     };
     let mut out = format!(
-        "{provenance}(steps {FORMAT_VERSION}\n (obligation {} ({}) {} {} {})\n (defs",
+        "{provenance}(steps {FORMAT_VERSION}\n (obligation {} {} ({}) {} {} {})\n (defs",
         o.key,
+        ends(o.ends, names),
         givens.join(" "),
         premise(&o.premise, names)?,
         term(&o.lhs, names)?,
@@ -815,6 +823,23 @@ pub fn script(s: &Script, names: &dyn Names) -> Result<String, String> {
             ty_text(ret, names)
         ));
     }
+    out.push_str(")\n (shrinks");
+    for spec in &s.shrinks {
+        let guard = premise(&spec.guard, names)?;
+        let entries = spec
+            .entries
+            .iter()
+            .map(|entry| term(entry, names))
+            .collect::<Result<Vec<_>, _>>()?
+            .join(" ");
+        out.push_str(&format!(
+            "\n  (shrink {} ({}) {} ({}))",
+            names.fn_name(spec.fn_id),
+            spec.params.join(" "),
+            guard,
+            entries
+        ));
+    }
     out.push_str(")\n (laws");
     // A cited fact comes after every fact its own proof cites, each once.
     fn with_facts<'a>(laws: &'a [super::LawRef], out: &mut Vec<&'a super::LawRef>) {
@@ -837,7 +862,7 @@ pub fn script(s: &Script, names: &dyn Names) -> Result<String, String> {
                 .map(|g| given_text(g, &fact.obligation, names))
                 .collect();
             out.push_str(&format!(
-                "\n  (fact {} ({}) {} {} {} {})",
+                "\n  (fact {} (plain) ({}) {} {} {} {})",
                 l.key,
                 givens.join(" "),
                 premise(&l.premise, names)?,
@@ -861,8 +886,9 @@ pub fn script(s: &Script, names: &dyn Names) -> Result<String, String> {
             })
             .collect();
         out.push_str(&format!(
-            "\n  (law {} ({}) {} {} {})",
+            "\n  (law {} {} ({}) {} {} {})",
             l.key,
+            ends(l.ends, names),
             givens.join(" "),
             premise(&l.premise, names)?,
             term(&l.lhs, names)?,

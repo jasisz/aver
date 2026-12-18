@@ -277,6 +277,7 @@ fn goal(inputs: &ProofLowerInputs, ob: &Obligation, laws: Vec<LawRef>, hint: boo
         defs,
         consts,
         laws,
+        shrinks: Vec::new(),
         decls: Default::default(),
         sigs: Vec::new(),
         proof: Proof::Refl(ob.lhs.clone()),
@@ -877,6 +878,7 @@ impl Question<'_, '_> {
         let base = &self.goal.obligation;
         let mut ob = Obligation {
             key: base.key.clone(),
+            ends: base.ends,
             givens: Vec::new(),
             types: Vec::new(),
             finite: Vec::new(),

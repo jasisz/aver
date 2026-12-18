@@ -13,8 +13,8 @@ fn goal(text: String) -> Result<Goal, String>
     Result.Ok(goalOf(Kernel.Decode.script(Kernel.Sexp.readAll(text)?)?))
 
 verify goal
-    goal("(steps 18 (obligation k () (none) (i 1) (i 1)) (defs) (consts) (sums) (recs) (sigs) (laws) (proof (refl (i 1))))") => Result.Ok(Goal(obligation = Law(key = "k", givens = [], premise = [], lhs = Term.TInt(1), rhs = Term.TInt(1)), finite = [], lists = [], ints = [], defs = [], consts = [], sums = [], recs = [], laws = [], facts = [], hyps = []))
-    goal("(steps 18 (obligation k ((xs (list bool)) (n int) (b bool) (z str)) (none) (i 1) (i 1)) (defs) (consts) (sums) (recs) (sigs) (laws) (proof (refl (i 1))))") => Result.Ok(Goal(obligation = Law(key = "k", givens = [Kernel.Term.typed("xs", Ty.TyList(Ty.TyBool)), Kernel.Term.typed("n", Ty.TyInt), Kernel.Term.typed("b", Ty.TyBool), Kernel.Term.typed("z", Ty.TyStr)], premise = [], lhs = Term.TInt(1), rhs = Term.TInt(1)), finite = [Given(name = "b", fin = Fin.FBool)], lists = ["xs"], ints = ["n"], defs = [], consts = [], sums = [], recs = [], laws = [], facts = [], hyps = []))
+    goal("(steps 19 (obligation k (plain) () (none) (i 1) (i 1)) (defs) (consts) (sums) (recs) (sigs) (shrinks) (laws) (proof (refl (i 1))))") => Result.Ok(Goal(obligation = Law(key = "k", ends = "", givens = [], premise = [], lhs = Term.TInt(1), rhs = Term.TInt(1)), finite = [], lists = [], ints = [], defs = [], consts = [], sums = [], recs = [], laws = [], facts = [], hyps = []))
+    goal("(steps 19 (obligation k (plain) ((xs (list bool)) (n int) (b bool) (z str)) (none) (i 1) (i 1)) (defs) (consts) (sums) (recs) (sigs) (shrinks) (laws) (proof (refl (i 1))))") => Result.Ok(Goal(obligation = Law(key = "k", ends = "", givens = [Kernel.Term.typed("xs", Ty.TyList(Ty.TyBool)), Kernel.Term.typed("n", Ty.TyInt), Kernel.Term.typed("b", Ty.TyBool), Kernel.Term.typed("z", Ty.TyStr)], premise = [], lhs = Term.TInt(1), rhs = Term.TInt(1)), finite = [Given(name = "b", fin = Fin.FBool)], lists = ["xs"], ints = ["n"], defs = [], consts = [], sums = [], recs = [], laws = [], facts = [], hyps = []))
     goal("(a") => Result.Err("unexpected end of data")
 
 fn goalOf(s: Script) -> Goal
@@ -22,7 +22,7 @@ fn goalOf(s: Script) -> Goal
     withGivens(Goal(obligation = Law.update(s.obligation, givens = []), finite = [], lists = [], ints = [], defs = s.defs, consts = s.consts, sums = s.sums, recs = s.recs, laws = s.laws, facts = s.facts, hyps = []), s.obligation.givens)
 
 verify goalOf
-    goalOf(Script(obligation = Law(key = "k", givens = [Kernel.Term.typed("n", Ty.TyInt)], premise = [], lhs = Term.TUnit, rhs = Term.TUnit), defs = [], consts = [], sums = [], recs = [], sigs = [], laws = [], facts = [], proof = Proof.PRefl(Term.TUnit))).ints => ["n"]
+    goalOf(Script(obligation = Law(key = "k", ends = "", givens = [Kernel.Term.typed("n", Ty.TyInt)], premise = [], lhs = Term.TUnit, rhs = Term.TUnit), defs = [], consts = [], sums = [], recs = [], sigs = [], laws = [], shrinks = [], facts = [], proof = Proof.PRefl(Term.TUnit))).ints => ["n"]
 
 fn withGivens(g0: Goal, gs: List<TypedVar>) -> Goal
     ? "The goal with these givens after its own, in order."
@@ -31,7 +31,7 @@ fn withGivens(g0: Goal, gs: List<TypedVar>) -> Goal
         [g, ..rest] -> withGivens(withGiven(g0, g), rest)
 
 verify withGivens
-    withGivens(goalOf(Script(obligation = Law(key = "k", givens = [], premise = [], lhs = Term.TUnit, rhs = Term.TUnit), defs = [], consts = [], sums = [], recs = [], sigs = [], laws = [], facts = [], proof = Proof.PRefl(Term.TUnit))), [Kernel.Term.typed("xs", Ty.TyList(Ty.TyInt))]).lists => ["xs"]
+    withGivens(goalOf(Script(obligation = Law(key = "k", ends = "", givens = [], premise = [], lhs = Term.TUnit, rhs = Term.TUnit), defs = [], consts = [], sums = [], recs = [], sigs = [], laws = [], shrinks = [], facts = [], proof = Proof.PRefl(Term.TUnit))), [Kernel.Term.typed("xs", Ty.TyList(Ty.TyInt))]).lists => ["xs"]
 
 fn withGiven(g0: Goal, g: TypedVar) -> Goal
     ? "The goal with one more given, also listed among its list, Int or finite givens when its type is one of those: the views a plan reads to choose a split."
@@ -43,7 +43,7 @@ fn withGiven(g0: Goal, g: TypedVar) -> Goal
         _ -> base
 
 verify withGiven
-    withGiven(goalOf(Script(obligation = Law(key = "k", givens = [], premise = [], lhs = Term.TUnit, rhs = Term.TUnit), defs = [], consts = [], sums = [], recs = [], sigs = [], laws = [], facts = [], proof = Proof.PRefl(Term.TUnit))), Kernel.Term.typed("b", Ty.TyBool)).finite => [Given(name = "b", fin = Fin.FBool)]
+    withGiven(goalOf(Script(obligation = Law(key = "k", ends = "", givens = [], premise = [], lhs = Term.TUnit, rhs = Term.TUnit), defs = [], consts = [], sums = [], recs = [], sigs = [], laws = [], shrinks = [], facts = [], proof = Proof.PRefl(Term.TUnit))), Kernel.Term.typed("b", Ty.TyBool)).finite => [Given(name = "b", fin = Fin.FBool)]
 
 fn tyText(t: Ty) -> String
     ? "A type in the step grammar; a type the grammar cannot state is _."

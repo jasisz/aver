@@ -8,7 +8,7 @@ module Proof
         "Each step names its rule and writes out every instance; see src/ir/proof_steps/mod.rs."
         "A linear step's cuts each divide a weighted sum of the rows before it by a divisor, its"
         "constant rounded down, which holds because every atom is an integer."
-    exposes [Proof, Cut, Case, SplitCase, More, IhAt, Def, Const, Variant, Sum, Rec, FnSig, Law, Fact, Script, Goal, Given, Hyp, premiseOf, givenNames, findDef, variantNames]
+    exposes [Proof, Cut, Case, SplitCase, More, IhAt, Def, Const, Variant, Sum, Rec, FnSig, Law, Shrink, Fact, Script, Goal, Given, Hyp, premiseOf, givenNames, findDef, variantNames]
     depends [Kernel.Term]
     effects []
 
@@ -98,10 +98,17 @@ record FnSig
 
 record Law
     key: String
+    ends: String
     givens: List<TypedVar>
     premise: List<Term>
     lhs: Term
     rhs: Term
+
+record Shrink
+    f: String
+    params: List<String>
+    guard: List<Term>
+    entries: List<Term>
 
 record Fact
     law: Law
@@ -115,6 +122,7 @@ record Script
     recs: List<Rec>
     sigs: List<FnSig>
     laws: List<Law>
+    shrinks: List<Shrink>
     facts: List<Fact>
     proof: Proof
 
@@ -146,7 +154,7 @@ fn premiseOf(law: Law) -> Option<Term>
         [] -> Option.None
 
 verify premiseOf
-    premiseOf(Law(key = "k", givens = [], premise = [], lhs = Term.TInt(1), rhs = Term.TInt(1))) => Option.None
+    premiseOf(Law(key = "k", ends = "", givens = [], premise = [], lhs = Term.TInt(1), rhs = Term.TInt(1))) => Option.None
 
 fn givenNames(gs: List<TypedVar>) -> List<String>
     ? "The names of typed variables, in order."

@@ -24,6 +24,8 @@ pub mod subst;
 
 pub mod term;
 
+pub mod terminate;
+
 pub mod types;
 
 pub mod verdict;

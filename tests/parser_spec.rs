@@ -1415,6 +1415,71 @@ verify max law ordered
 }
 
 #[test]
+fn verify_termination_law_parses_inline_shrinks() {
+    let items = parse("verify count law ends\n    when i <= limit\n    shrinks limit - i\n");
+    let TopLevel::Verify(vb) = &items[0] else {
+        panic!("expected verify");
+    };
+    let VerifyKind::Law(law) = &vb.kind else {
+        panic!("expected law");
+    };
+    let entries = law.shrinks.as_ref().expect("termination measure");
+    assert_eq!(entries.len(), 1);
+    assert_eq!(aver::checker::expr_to_str(&entries[0]), "limit - i");
+    assert!(law.givens.is_empty());
+    assert!(vb.cases.is_empty());
+}
+
+#[test]
+fn verify_termination_law_parses_block_shrinks() {
+    let source = "verify grown law ends\n    shrinks\n        unlit(values) + unlit(reached)\n        pending(changed)\n        List.len(todo)\n        2\n";
+    let items = parse(source);
+    let TopLevel::Verify(vb) = &items[0] else {
+        panic!("expected verify");
+    };
+    let VerifyKind::Law(law) = &vb.kind else {
+        panic!("expected law");
+    };
+    let entries = law.shrinks.as_ref().expect("termination measure");
+    assert_eq!(
+        entries
+            .iter()
+            .map(aver::checker::expr_to_str)
+            .collect::<Vec<_>>(),
+        [
+            "unlit(values) + unlit(reached)",
+            "pending(changed)",
+            "List.len(todo)",
+            "2"
+        ]
+    );
+    let rendered = aver::ast::unparse::unparse(&items).unwrap();
+    let round_trip = parse(&rendered);
+    let TopLevel::Verify(round_trip) = &round_trip[0] else {
+        panic!("expected round-tripped verify");
+    };
+    let VerifyKind::Law(round_trip) = &round_trip.kind else {
+        panic!("expected round-tripped law");
+    };
+    assert_eq!(round_trip.shrinks.as_ref().map(Vec::len), Some(4));
+}
+
+#[test]
+fn shrinks_remains_an_ordinary_identifier() {
+    let items = parse(
+        "fn shrinks(x: Int) -> Int\n    x\n\nverify shrinks law identity\n    given shrinks: Int = [1]\n    shrinks(shrinks) => shrinks\n",
+    );
+    let TopLevel::Verify(vb) = &items[1] else {
+        panic!("expected verify");
+    };
+    let VerifyKind::Law(law) = &vb.kind else {
+        panic!("expected law");
+    };
+    assert!(law.shrinks.is_none());
+    assert_eq!(aver::checker::expr_to_str(&law.lhs), "shrinks(shrinks)");
+}
+
+#[test]
 fn verify_law_parses_holds_claim_as_predicate_true() {
     // `P holds` is sugar for `P => true`: the rhs lowers to the Bool literal
     // `true` and the lhs is the predicate, so downstream case-expansion and

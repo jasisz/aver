@@ -1010,6 +1010,7 @@ pub fn ih_law(
     });
     super::LawRef {
         key: ih.to_string(),
+        ends: None,
         types: givens
             .iter()
             .filter_map(|g| types.iter().find(|(n, _)| n == g).cloned())

@@ -335,6 +335,51 @@ verify append law appendAssoc
     induction xs
     append(append(xs, ys), zs) => append(xs, append(ys, zs))
 ```
+
+A recursive function whose termination is not one of Aver's automatic
+structural or countdown cases may state an explicit termination law with
+`shrinks`. The clause is either one expression on the same line or an
+indented, nonempty list of expressions:
+
+```aver
+verify count law ends
+    when i <= limit
+    shrinks limit - i
+
+verify grown law ends
+    shrinks
+        unlit(values) + unlit(reached)
+        pending(changed)
+        List.len(todo)
+        2
+```
+
+Every entry has type `Int` and must be at least zero whenever the law's
+`when` holds. Compare entries from the top. The first entry that changes must
+decrease. Later entries may then grow. If every entry stays the same, the call
+does not meet the law. The guard must hold on entry and at every recursive
+call. A law without `when` has the guard `true`.
+
+The quantified names are the function's parameters. Optional `given` lines
+only provide `aver verify` examples for those existing parameters; they do not
+introduce names and they never prove or close the law. With no complete set of
+parameter samples the termination law is reported as untested by `verify`.
+Within its normal per-case budget, `verify` checks every recursive call reached
+by each sample, including calls in eager bindings and call arguments. A failed
+sample names the call line and measure entry and reports the before and after
+values; a failed recursive guard is named separately.
+
+`aver proof` derives one universal obligation for every recursive call place,
+under that place's `match` branches. In a mutually recursive group each member
+using the explicit measure has its own `shrinks` law, all with the same number
+of entries. The final entry is an explicit integer phase number; Aver does not
+infer it. Measure and guard helpers must be pure and must already pass Aver's
+ordinary termination check. A closed termination law lets proof backends
+unfold the function, only under its guard; an open or missing law changes
+nothing. A termination law cannot also contain law locals, `because`, `using`,
+`induction`, or `by`. Outside this contextual position, `shrinks` remains an
+ordinary identifier.
+
  The first proof implementation targets Lean; see [law explanations](lean.md#law-explanations-in-aver) for the obligations, diagnostics and limits.
 
 `verify` is deterministic, not random. Regular cases run exactly as written. `verify ... law ...` expands the cartesian product of the explicit `given` domains, capped at `10_000` cases. A project that needs more says so in `aver.toml`: `[verify] max-cases` for the whole project, or `max-cases` in a `[[verify.costly]]` entry for the blocks of one function.

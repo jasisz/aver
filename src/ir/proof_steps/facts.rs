@@ -81,6 +81,7 @@ impl Fact {
         let ob = &self.script.obligation;
         LawRef {
             key: self.key.to_string(),
+            ends: None,
             givens: ob.givens.clone(),
             types: ob.types.clone(),
             premise: ob.premise.clone(),
@@ -339,6 +340,7 @@ fn by_list_induction(
         script: crate::ast::Shared::new(Script {
             obligation: Obligation {
                 key: key.to_string(),
+                ends: None,
                 givens: givens.clone(),
                 types: givens
                     .iter()
@@ -355,6 +357,7 @@ fn by_list_induction(
             defs: Vec::new(),
             consts: Vec::new(),
             laws: uses.iter().map(Fact::law_ref).collect(),
+            shrinks: Vec::new(),
             decls: Default::default(),
             sigs: Vec::new(),
             plan: None,
@@ -1783,6 +1786,7 @@ fn map_fact(
         script: crate::ast::Shared::new(Script {
             obligation: Obligation {
                 key: key.to_string(),
+                ends: None,
                 givens: givens.iter().map(|g| g.to_string()).collect(),
                 types: givens
                     .iter()
@@ -1799,6 +1803,7 @@ fn map_fact(
             defs: Vec::new(),
             consts: Vec::new(),
             laws: Vec::new(),
+            shrinks: Vec::new(),
             decls: Default::default(),
             sigs: Vec::new(),
             plan: None,
@@ -1905,6 +1910,7 @@ fn vector_fact(
         script: crate::ast::Shared::new(Script {
             obligation: Obligation {
                 key: key.to_string(),
+                ends: None,
                 givens,
                 types: sorts
                     .iter()
@@ -1925,6 +1931,7 @@ fn vector_fact(
             defs: Vec::new(),
             consts: Vec::new(),
             laws: uses.iter().map(Fact::law_ref).collect(),
+            shrinks: Vec::new(),
             decls: Default::default(),
             sigs: Vec::new(),
             plan: None,

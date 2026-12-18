@@ -23,6 +23,7 @@ fn script(lhs: super::Term, rhs: super::Term, proof: Proof) -> Script {
     Script {
         obligation: Obligation {
             key: "f.law".into(),
+            ends: None,
             types: givens
                 .iter()
                 .map(|g| {
@@ -45,6 +46,7 @@ fn script(lhs: super::Term, rhs: super::Term, proof: Proof) -> Script {
         defs: Vec::new(),
         consts: Vec::new(),
         laws: Vec::new(),
+        shrinks: Vec::new(),
         decls: Default::default(),
         sigs: Vec::new(),
         plan: None,

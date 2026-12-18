@@ -37,7 +37,7 @@ fn scope(goal: Goal) -> Scope
     Scope(defs = goal.defs, known = [])
 
 verify scope
-    scope(goalFor(Law(key = "k", givens = [], premise = [], lhs = Term.TInt(1), rhs = Term.TInt(1)))) => Scope(defs = [], known = [])
+    scope(goalFor(Law(key = "k", ends = "", givens = [], premise = [], lhs = Term.TInt(1), rhs = Term.TInt(1)))) => Scope(defs = [], known = [])
 
 fn assume(s: Scope, hyp: String, name: String, value: Term) -> Scope
     ? "One more case hypothesis, named hyp, stating that the variable name equals value; evaluate reads name as value."
@@ -99,7 +99,7 @@ fn whenOf(goal: Goal) -> Option<Term>
     Kernel.Proof.premiseOf(goal.obligation)
 
 verify whenOf
-    whenOf(goalFor(Law(key = "k", givens = [], premise = [Term.TBool(true)], lhs = Term.TInt(1), rhs = Term.TInt(1)))) => Option.Some(Term.TBool(true))
+    whenOf(goalFor(Law(key = "k", ends = "", givens = [], premise = [Term.TBool(true)], lhs = Term.TInt(1), rhs = Term.TInt(1)))) => Option.Some(Term.TBool(true))
 
 fn whenHolds() -> Proof
     ? "The proof of `premise = true` for the law's `when`."
@@ -115,7 +115,7 @@ fn absurdByWhen(s: Scope, goal: Goal) -> Result<Proof, String>
         Option.Some(p) -> whenRefutes(s, p, goal.obligation.lhs, goal.obligation.rhs)
 
 verify absurdByWhen
-    absurdByWhen(Scope(defs = [], known = []), goalFor(Law(key = "k", givens = [], premise = [], lhs = Term.TInt(1), rhs = Term.TInt(2)))) => Result.Err("the law has no `when`")
+    absurdByWhen(Scope(defs = [], known = []), goalFor(Law(key = "k", ends = "", givens = [], premise = [], lhs = Term.TInt(1), rhs = Term.TInt(2)))) => Result.Err("the law has no `when`")
 
 fn whenRefutes(s: Scope, premise: Term, lhs: Term, rhs: Term) -> Result<Proof, String>
     ? "lhs = rhs in a case where the `when`, as it reads in that case, evaluates to false: true = premise = … = false, so the case cannot happen. Inside a list split the `when` reads with the split variable replaced, so pass it that way."
@@ -677,9 +677,9 @@ fn taken(goal: Goal) -> List<String>
     List.concat(List.concat(List.concat(Kernel.Proof.givenNames(ob.givens), vars), List.concat(List.concat(whenLabel(goal), constNames(goal.consts)), goal.lists)), hypNames(goal.hyps))
 
 verify taken
-    taken(Goal(obligation = Law(key = "k", givens = [Kernel.Term.typed("xs", Ty.TyAny)], premise = [Term.TOp(">=", Term.TBi("List.len", [Term.TVar("xs")]), Term.TVar("n"))], lhs = Term.TVar("xs"), rhs = Term.TVar("top")), finite = [], lists = ["xs"], ints = [], defs = [], consts = [Const(name = "top", ty = Ty.TyAny, value = Term.TInt(1))], sums = [], recs = [], laws = [], facts = [], hyps = [])) => ["xs", "xs", "top", "xs", "n", "when", "top", "xs"]
-    taken(goalFor(Law(key = "k", givens = [], premise = [], lhs = Term.TInt(1), rhs = Term.TInt(1)))) => []
-    fresh("when", taken(goalFor(Law(key = "k", givens = [], premise = [Term.TBool(true)], lhs = Term.TInt(1), rhs = Term.TInt(1))))) => "when1"
+    taken(Goal(obligation = Law(key = "k", ends = "", givens = [Kernel.Term.typed("xs", Ty.TyAny)], premise = [Term.TOp(">=", Term.TBi("List.len", [Term.TVar("xs")]), Term.TVar("n"))], lhs = Term.TVar("xs"), rhs = Term.TVar("top")), finite = [], lists = ["xs"], ints = [], defs = [], consts = [Const(name = "top", ty = Ty.TyAny, value = Term.TInt(1))], sums = [], recs = [], laws = [], facts = [], hyps = [])) => ["xs", "xs", "top", "xs", "n", "when", "top", "xs"]
+    taken(goalFor(Law(key = "k", ends = "", givens = [], premise = [], lhs = Term.TInt(1), rhs = Term.TInt(1)))) => []
+    fresh("when", taken(goalFor(Law(key = "k", ends = "", givens = [], premise = [Term.TBool(true)], lhs = Term.TInt(1), rhs = Term.TInt(1))))) => "when1"
 
 fn hypNames(hs: List<Hyp>) -> List<String>
     ? "The names of the hypotheses and every variable they mention."
@@ -698,7 +698,7 @@ fn whenLabel(goal: Goal) -> List<String>
         Option.Some(_) -> [whenName()]
 
 verify whenLabel
-    whenLabel(goalFor(Law(key = "k", givens = [], premise = [Term.TBool(true)], lhs = Term.TInt(1), rhs = Term.TInt(1)))) => ["when"]
+    whenLabel(goalFor(Law(key = "k", ends = "", givens = [], premise = [Term.TBool(true)], lhs = Term.TInt(1), rhs = Term.TInt(1)))) => ["when"]
 
 fn constNames(cs: List<Const>) -> List<String>
     ? "The names of module-level bindings."
@@ -714,8 +714,8 @@ fn goalFor(law: Law) -> Goal
     Kernel.Wire.withGivens(Goal(obligation = Law.update(law, givens = []), finite = [], lists = [], ints = [], defs = [], consts = [], sums = [], recs = [], laws = [], facts = [], hyps = []), law.givens)
 
 verify goalFor
-    goalFor(Law(key = "k", givens = [], premise = [], lhs = Term.TInt(1), rhs = Term.TInt(1))).hyps => []
-    goalFor(Law(key = "k", givens = [Kernel.Term.typed("xs", Ty.TyList(Ty.TyInt))], premise = [], lhs = Term.TInt(1), rhs = Term.TInt(1))).lists => ["xs"]
+    goalFor(Law(key = "k", ends = "", givens = [], premise = [], lhs = Term.TInt(1), rhs = Term.TInt(1))).hyps => []
+    goalFor(Law(key = "k", ends = "", givens = [Kernel.Term.typed("xs", Ty.TyList(Ty.TyInt))], premise = [], lhs = Term.TInt(1), rhs = Term.TInt(1))).lists => ["xs"]
 
 fn readGoal(text: String) -> Result<Goal, String>
     ? "The goal step data states, its proof left out: how the compiler hands a plan its goal."

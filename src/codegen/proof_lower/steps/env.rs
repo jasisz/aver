@@ -67,6 +67,12 @@ pub(crate) struct Env<'a> {
     /// right where it stops when neither a cited law nor a builtin fact
     /// does (see `super::auto_pool`).
     pub auto_laws: Vec<LawRef>,
+    /// Explicit termination laws consumed by a recursion gate. They are
+    /// carried in the final script even though no `Proof::Law` rewrite cites
+    /// them: they justify opening the definition itself.
+    termination_used: std::cell::RefCell<Vec<LawRef>>,
+    /// Functions whose automatic gate failed and whose explicit gate opened.
+    termination_opened: std::cell::RefCell<Vec<FnId>>,
     pub hyps: Vec<(String, Eqn)>,
     /// The last [`Env::opened_views`], with the hypotheses it read and the
     /// definitions it looked up, in order.
@@ -458,6 +464,8 @@ impl<'a> Env<'a> {
             fact_rules: Vec::new(),
             hint_laws: Vec::new(),
             auto_laws: Vec::new(),
+            termination_used: std::cell::RefCell::new(Vec::new()),
+            termination_opened: std::cell::RefCell::new(Vec::new()),
             hyps: Vec::new(),
             views_memo: None,
             countdown_split: false,
@@ -789,11 +797,39 @@ impl<'a> Env<'a> {
             return found.clone();
         }
         let gate = self.recursion_of(def);
-        let found = if matches!(gate, Ok(Some(_)))
+        let automatic = matches!(gate, Ok(Some(_)))
             || induct::rooted_by(def, ds, |r| matches!(self.recursion_of(r), Ok(Some(_))))
             || induct::shortens(def, ds)
-            || (self.open_nested && crate::ir::proof_steps::structural::accepts(def, ds))
-        {
+            || (self.open_nested && crate::ir::proof_steps::structural::accepts(def, ds));
+        let explicit = (!automatic)
+            .then(|| {
+                let mut members = vec![def.fn_id];
+                members.extend(induct::helpers(def.fn_id, ds));
+                let laws: Option<Vec<LawRef>> = members
+                    .iter()
+                    .map(|member| {
+                        self.auto_laws
+                            .iter()
+                            .find(|law| law.ends == Some(*member))
+                            .cloned()
+                    })
+                    .collect();
+                laws
+            })
+            .flatten();
+        let found = if automatic || explicit.is_some() {
+            if let Some(laws) = explicit {
+                let mut used = self.termination_used.borrow_mut();
+                for law in laws {
+                    if !used.iter().any(|found| found.key == law.key) {
+                        used.push(law);
+                    }
+                }
+                let mut opened = self.termination_opened.borrow_mut();
+                if !opened.contains(&def.fn_id) {
+                    opened.push(def.fn_id);
+                }
+            }
             Ok(())
         } else {
             Err(gate.err())
@@ -802,6 +838,37 @@ impl<'a> Env<'a> {
             .borrow_mut()
             .insert(def.fn_id, found.clone());
         found
+    }
+
+    /// The explicit gate's guard at one call, with the function parameters
+    /// replaced by the call arguments. `None` also covers automatic gates,
+    /// which keep their previous unrestricted behaviour.
+    pub(crate) fn termination_guard(&self, id: FnId, args: &[Term]) -> Option<Term> {
+        if !self.termination_opened.borrow().contains(&id) {
+            return None;
+        }
+        let law = self
+            .termination_used
+            .borrow()
+            .iter()
+            .find(|law| law.ends == Some(id))?
+            .clone();
+        let guard = law.when()?.clone();
+        let def = self.raw_def(id)?;
+        if def.params.len() != args.len() {
+            return None;
+        }
+        let subst: Vec<(String, Term)> = def
+            .params
+            .iter()
+            .cloned()
+            .zip(args.iter().cloned())
+            .collect();
+        crate::ir::proof_steps::term::subst(&guard, &subst).ok()
+    }
+
+    pub(crate) fn termination_laws_used(&self) -> Vec<LawRef> {
+        self.termination_used.borrow().clone()
     }
 
     fn read_def(&self, id: FnId) -> Option<Def> {

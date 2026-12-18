@@ -1855,6 +1855,17 @@ impl Env<'_> {
                     }
                     return self.args_then_settle(cur);
                 };
+                if let Some(guard) = self.termination_guard(*id, args) {
+                    let guard = canon(&guard);
+                    let holds = term::eval_closed(&guard)
+                        .and_then(|value| term::bool_value(&value))
+                        == Some(true)
+                        || self.hyp_for(&guard).is_some()
+                        || self.decide_linearly(&guard).is_some();
+                    if !holds {
+                        return self.settle(cur, Some(guard));
+                    }
+                }
                 // Inside an induction on a list's length, a call its law
                 // covers stays as it stands, for its instance to be cut in
                 // where evaluation stops (see `Env::cut_in_shorter`).
@@ -5570,6 +5581,7 @@ pub(crate) fn empty_script() -> crate::ir::proof_steps::Script {
     Script {
         obligation: Obligation {
             key: String::new(),
+            ends: None,
             givens: Vec::new(),
             types: Vec::new(),
             finite: Vec::new(),
@@ -5583,6 +5595,7 @@ pub(crate) fn empty_script() -> crate::ir::proof_steps::Script {
         defs: Vec::new(),
         consts: Vec::new(),
         laws: Vec::new(),
+        shrinks: Vec::new(),
         decls: Default::default(),
         sigs: Vec::new(),
         plan: None,

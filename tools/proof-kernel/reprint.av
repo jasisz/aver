@@ -324,11 +324,14 @@ verify premise
     premise([]) => "(none)"
 
 fn lawText(head: String, l: Law) -> String
-    ? "(HEAD KEY ((NAME TYPE)…) PREMISE TERM TERM), without the closing parenthesis."
-    "({head} {l.key} " + wrap(typedVars(l.givens)) + " " + premise(l.premise) + " {term(l.lhs)} {term(l.rhs)}"
+    ? "(HEAD KEY TERMINATION ((NAME TYPE)…) PREMISE TERM TERM), without the closing parenthesis."
+    ending = match l.ends
+        "" -> "(plain)"
+        f -> "(ends {f})"
+    "({head} {l.key} {ending} " + wrap(typedVars(l.givens)) + " " + premise(l.premise) + " {term(l.lhs)} {term(l.rhs)}"
 
 verify lawText
-    lawText("law", Law(key = "k", givens = [], premise = [], lhs = Term.TUnit, rhs = Term.TUnit)) => "(law k () (none) (unit) (unit)"
+    lawText("law", Law(key = "k", ends = "", givens = [], premise = [], lhs = Term.TUnit, rhs = Term.TUnit)) => "(law k (plain) () (none) (unit) (unit)"
 
 fn laws(ls: List<Law>) -> String
     ? "Cited laws, each with a space in front."
@@ -411,9 +414,18 @@ fn sigs(gs: List<FnSig>) -> String
 verify sigs
     sigs([]) => ""
 
+fn shrinks(hs: List<Shrink>) -> String
+    ? "Explicit termination contracts, each with a space in front."
+    match hs
+        [] -> ""
+        [h, ..rest] -> " (shrink {h.f} " + wrap(h.params) + " " + premise(h.guard) + " " + wrap(terms(h.entries)) + ")" + shrinks(rest)
+
+verify shrinks
+    shrinks([]) => ""
+
 fn script(s: Script) -> String
     ? "The whole script, on one line."
-    "(steps 18 " + lawText("obligation", s.obligation) + ") (defs" + defs(s.defs) + ") (consts" + consts(s.consts) + ") (sums" + sums(s.sums) + ") (recs" + recs(s.recs) + ") (sigs" + sigs(s.sigs) + ") (laws" + laws(s.laws) + facts(s.facts) + ") (proof {proof(s.proof)}))"
+    "(steps 19 " + lawText("obligation", s.obligation) + ") (defs" + defs(s.defs) + ") (consts" + consts(s.consts) + ") (sums" + sums(s.sums) + ") (recs" + recs(s.recs) + ") (sigs" + sigs(s.sigs) + ") (shrinks" + shrinks(s.shrinks) + ") (laws" + laws(s.laws) + facts(s.facts) + ") (proof {proof(s.proof)}))"
 
 verify script
-    script(Script(obligation = Law(key = "k", givens = [], premise = [], lhs = Term.TInt(1), rhs = Term.TInt(1)), defs = [], consts = [], sums = [], recs = [], sigs = [], laws = [], facts = [], proof = Proof.PRefl(Term.TInt(1)))) => "(steps 18 (obligation k () (none) (i 1) (i 1)) (defs) (consts) (sums) (recs) (sigs) (laws) (proof (refl (i 1))))"
+    script(Script(obligation = Law(key = "k", ends = "", givens = [], premise = [], lhs = Term.TInt(1), rhs = Term.TInt(1)), defs = [], consts = [], sums = [], recs = [], sigs = [], laws = [], shrinks = [], facts = [], proof = Proof.PRefl(Term.TInt(1)))) => "(steps 19 (obligation k (plain) () (none) (i 1) (i 1)) (defs) (consts) (sums) (recs) (sigs) (shrinks) (laws) (proof (refl (i 1))))"

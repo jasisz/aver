@@ -53,6 +53,7 @@ pub(super) fn collect(
         .iter()
         .chain([&law.lhs, &law.rhs])
         .chain(law.when.iter())
+        .chain(law.shrinks.iter().flatten())
     {
         visit(expr, scope, inputs, &mut seen, &mut out);
     }

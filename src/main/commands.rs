@@ -3420,7 +3420,13 @@ fn render_verify_output(
 
             for block in &fr.blocks {
                 let total = block.passed + block.failed + block.skipped + block.declined;
-                if block.failed == 0 && block.declined == 0 {
+                if total == 0 && block.is_law {
+                    println!(
+                        "  {} {}      untested (no complete `given` samples)",
+                        "?".yellow(),
+                        block.block_label
+                    );
+                } else if block.failed == 0 && block.declined == 0 {
                     println!(
                         "  {} {}      {}/{}",
                         "✓".green(),
@@ -5210,6 +5216,20 @@ fn render_proof_ir_dump(ir: &aver::ir::ProofIR, symbols: &aver::ir::SymbolTable)
         write!(out, "- {} ", contract.source_name).unwrap();
         match &contract.recursion {
             None => writeln!(out, "(non-recursive)").unwrap(),
+            Some(RecursionContract::ExplicitShrinks {
+                guard,
+                entries,
+                group,
+            }) => {
+                writeln!(
+                    out,
+                    "ExplicitShrinks {{ guard: {}, entries: {}, group members: {} }}",
+                    guard.is_some(),
+                    entries.len(),
+                    group.len(),
+                )
+                .unwrap();
+            }
             Some(RecursionContract::Fuel { fuel_metric }) => {
                 writeln!(out, "Fuel {{ {:?} }}", fuel_metric).unwrap();
             }
@@ -11456,6 +11476,7 @@ fn build_candidate_law(
         using: None,
         induction: None,
         by_plan: None,
+        shrinks: None,
         sample_guards: vec![],
     };
     let block = VerifyBlock {
@@ -13610,6 +13631,7 @@ mod tests {
             using: None,
             induction: None,
             by_plan: None,
+            shrinks: None,
             sample_guards: vec![],
         }));
         super::TopLevel::Verify(

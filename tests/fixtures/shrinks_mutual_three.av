@@ -1,0 +1,41 @@
+module ShrinksMutualThree
+    intent = "A three-function cycle terminated by an explicit lexicographic measure."
+    exposes [first, second, third]
+    effects []
+
+fn first(n: Int) -> Int
+    match n > 0
+        true -> second(n)
+        false -> 0
+
+fn second(n: Int) -> Int
+    match n > 0
+        true -> third(n)
+        false -> 0
+
+fn third(n: Int) -> Int
+    match n > 0
+        true -> first(n - 1)
+        false -> 0
+
+verify first law ends
+    when n >= 0
+    shrinks
+        n
+        2
+
+verify second law ends
+    when n >= 0
+    shrinks
+        n
+        1
+
+verify third law ends
+    when n >= 0
+    shrinks
+        n
+        0
+
+verify first law atZero
+    given n: Int = [0]
+    first(n) => 0

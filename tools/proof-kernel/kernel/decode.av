@@ -762,22 +762,28 @@ verify premise
     premise(Sexp.Node([Sexp.Atom("none")])) => Result.Ok([])
 
 fn law(s: Sexp, head: String) -> Result<Law, String>
-    ? "(law KEY ((NAME TYPE)…) PREMISE TERM TERM), or the same headed obligation or fact."
+    ? "(law KEY (plain|(ends FUNCTION)) ((NAME TYPE)…) PREMISE TERM TERM), or the same headed obligation or fact."
     match s
-        Sexp.Node([Sexp.Atom(h), Sexp.Atom(k), gs, p, l, r]) -> lawOf(h == head, k, typedVars(items(gs)?, true)?, premise(p)?, term(l)?, term(r)?)
+        Sexp.Node([Sexp.Atom(h), Sexp.Atom(k), e, gs, p, l, r]) -> lawOf(h == head, k, ending(e)?, typedVars(items(gs)?, true)?, premise(p)?, term(l)?, term(r)?)
         _ -> Result.Err("malformed {head}")
 
 verify law
     law(Sexp.Atom("x"), "law") => Result.Err("malformed law")
 
-fn lawOf(expected: Bool, k: String, gs: List<TypedVar>, p: List<Term>, l: Term, r: Term) -> Result<Law, String>
+fn ending(s: Sexp) -> Result<String, String>
+    match s
+        Sexp.Node([Sexp.Atom("plain")]) -> Result.Ok("")
+        Sexp.Node([Sexp.Atom("ends"), Sexp.Atom(f)]) -> Result.Ok(f)
+        _ -> Result.Err("malformed termination marker")
+
+fn lawOf(expected: Bool, k: String, e: String, gs: List<TypedVar>, p: List<Term>, l: Term, r: Term) -> Result<Law, String>
     ? "A law once its head was checked."
     match expected
-        true -> Result.Ok(Law(key = k, givens = gs, premise = p, lhs = l, rhs = r))
+        true -> Result.Ok(Law(key = k, ends = e, givens = gs, premise = p, lhs = l, rhs = r))
         false -> Result.Err("unexpected head for {k}")
 
 verify lawOf
-    lawOf(false, "k", [], [], Term.TUnit, Term.TUnit) => Result.Err("unexpected head for k")
+    lawOf(false, "k", "", [], [], Term.TUnit, Term.TUnit) => Result.Err("unexpected head for k")
 
 record Cited
     laws: List<Law>
@@ -795,7 +801,7 @@ verify laws
 fn withCited(s: Sexp, rest: Cited) -> Result<Cited, String>
     ? "One cited law or fact in front of the rest; (fact KEY ((NAME TYPE)…) PREMISE TERM TERM PROOF)."
     match s
-        Sexp.Node([Sexp.Atom("fact"), Sexp.Atom(k), gs, w, l, r, p]) -> Result.Ok(Cited(laws = rest.laws, facts = List.prepend(Fact(law = Law(key = k, givens = typedVars(items(gs)?, true)?, premise = premise(w)?, lhs = term(l)?, rhs = term(r)?), proof = proof(p)?), rest.facts)))
+        Sexp.Node([Sexp.Atom("fact"), Sexp.Atom(k), e, gs, w, l, r, p]) -> Result.Ok(Cited(laws = rest.laws, facts = List.prepend(Fact(law = Law(key = k, ends = ending(e)?, givens = typedVars(items(gs)?, true)?, premise = premise(w)?, lhs = term(l)?, rhs = term(r)?), proof = proof(p)?), rest.facts)))
         _ -> Result.Ok(Cited(laws = List.prepend(law(s, "law")?, rest.laws), facts = rest.facts))
 
 verify withCited
@@ -886,22 +892,33 @@ verify sigs
     sigs([Sexp.Atom("x")]) => Result.Err("malformed signature")
     sigs([Sexp.Node([Sexp.Atom("f"), Sexp.Node([Sexp.Atom("int")]), Sexp.Atom("bool")])]) => Result.Ok([FnSig(name = "f", params = [Ty.TyInt], ret = Ty.TyBool)])
 
-fn script(s: Sexp) -> Result<Script, String>
-    ? "(steps 18 (obligation …) (defs …) (consts …) (sums …) (recs …) (sigs …) (laws …) (proof …)); version 18 only."
+fn shrink(s: Sexp) -> Result<Shrink, String>
+    ? "(shrink FUNCTION (PARAM…) GUARD (ENTRY…))."
     match s
-        Sexp.Node([Sexp.Atom("steps"), Sexp.Atom("18"), o, Sexp.Node([Sexp.Atom("defs"), ..ds]), Sexp.Node([Sexp.Atom("consts"), ..cs]), Sexp.Node([Sexp.Atom("sums"), ..ss]), Sexp.Node([Sexp.Atom("recs"), ..rs]), Sexp.Node([Sexp.Atom("sigs"), ..gs]), Sexp.Node([Sexp.Atom("laws"), ..ls]), Sexp.Node([Sexp.Atom("proof"), p])]) -> scriptOf(law(o, "obligation")?, defs(ds)?, consts(cs)?, sums(ss)?, recs(rs)?, sigs(gs)?, laws(ls)?, proof(p)?)
+        Sexp.Node([Sexp.Atom("shrink"), Sexp.Atom(f), ps, g, es]) -> Result.Ok(Shrink(f = f, params = atoms(items(ps)?)?, guard = premise(g)?, entries = terms(items(es)?)?))
+        _ -> Result.Err("malformed shrinks contract")
+
+fn shrinks(ss: List<Sexp>) -> Result<List<Shrink>, String>
+    match ss
+        [] -> Result.Ok([])
+        [s, ..rest] -> Result.Ok(List.prepend(shrink(s)?, shrinks(rest)?))
+
+fn script(s: Sexp) -> Result<Script, String>
+    ? "A version 19 proof script, including untrusted explicit termination contracts."
+    match s
+        Sexp.Node([Sexp.Atom("steps"), Sexp.Atom("19"), o, Sexp.Node([Sexp.Atom("defs"), ..ds]), Sexp.Node([Sexp.Atom("consts"), ..cs]), Sexp.Node([Sexp.Atom("sums"), ..ss]), Sexp.Node([Sexp.Atom("recs"), ..rs]), Sexp.Node([Sexp.Atom("sigs"), ..gs]), Sexp.Node([Sexp.Atom("shrinks"), ..hs]), Sexp.Node([Sexp.Atom("laws"), ..ls]), Sexp.Node([Sexp.Atom("proof"), p])]) -> scriptOf(law(o, "obligation")?, defs(ds)?, consts(cs)?, sums(ss)?, recs(rs)?, sigs(gs)?, shrinks(hs)?, laws(ls)?, proof(p)?)
         Sexp.Node([Sexp.Atom("steps"), Sexp.Atom(v), ..rest]) -> Result.Err("unsupported step format version {v}")
         _ -> Result.Err("not a step script")
 
 verify script
     script(Sexp.Node([Sexp.Atom("steps"), Sexp.Atom("3")])) => Result.Err("unsupported step format version 3")
 
-fn scriptOf(ob: Law, ds: List<Def>, cs: List<Const>, ss: List<Sum>, rs: List<Rec>, gs: List<FnSig>, ls: Cited, p: Proof) -> Result<Script, String>
+fn scriptOf(ob: Law, ds: List<Def>, cs: List<Const>, ss: List<Sum>, rs: List<Rec>, gs: List<FnSig>, hs: List<Shrink>, ls: Cited, p: Proof) -> Result<Script, String>
     ? "The script once its parts are read."
-    Result.Ok(Script(obligation = ob, defs = ds, consts = cs, sums = ss, recs = rs, sigs = gs, laws = ls.laws, facts = ls.facts, proof = p))
+    Result.Ok(Script(obligation = ob, defs = ds, consts = cs, sums = ss, recs = rs, sigs = gs, laws = ls.laws, shrinks = hs, facts = ls.facts, proof = p))
 
 verify scriptOf
-    scriptOf(Law(key = "k", givens = [], premise = [], lhs = Term.TUnit, rhs = Term.TUnit), [], [], [], [], [], Cited(laws = [], facts = []), Proof.PRefl(Term.TUnit)) => Result.Ok(Script(obligation = Law(key = "k", givens = [], premise = [], lhs = Term.TUnit, rhs = Term.TUnit), defs = [], consts = [], sums = [], recs = [], sigs = [], laws = [], facts = [], proof = Proof.PRefl(Term.TUnit)))
+    scriptOf(Law(key = "k", ends = "", givens = [], premise = [], lhs = Term.TUnit, rhs = Term.TUnit), [], [], [], [], [], [], Cited(laws = [], facts = []), Proof.PRefl(Term.TUnit)) => Result.Ok(Script(obligation = Law(key = "k", ends = "", givens = [], premise = [], lhs = Term.TUnit, rhs = Term.TUnit), defs = [], consts = [], sums = [], recs = [], sigs = [], laws = [], shrinks = [], facts = [], proof = Proof.PRefl(Term.TUnit)))
 
 fn sizeInductProof(args: List<Sexp>) -> Result<Proof, String>
     ? "(sizeinduct NAME TERM TERM [(carry NAME…)] (GENERAL…) (BOUND HYP LAW) PROOF)"

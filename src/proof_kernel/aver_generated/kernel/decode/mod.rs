@@ -2744,7 +2744,7 @@ pub fn premise(
     }
 }
 
-/// (law KEY ((NAME TYPE)…) PREMISE TERM TERM), or the same headed obligation or fact.
+/// (law KEY (plain|(ends FUNCTION)) ((NAME TYPE)…) PREMISE TERM TERM), or the same headed obligation or fact.
 pub fn law(
     s @ _: &crate::proof_kernel::aver_generated::kernel::sexp::Sexp,
     head @ _: AverStr,
@@ -2761,7 +2761,7 @@ pub fn law(
                             match aver_rt::list_uncons(&__list_subject) { Some((__pat3, __pat4)) => { match __pat3 {
         crate::proof_kernel::aver_generated::kernel::sexp::Sexp::Atom(k) => {
             let k = k.clone();
-            { let __list_subject = __pat4; match aver_rt::list_uncons(&__list_subject) { Some((gs, __pat5)) => { { let __list_subject = __pat5; match aver_rt::list_uncons(&__list_subject) { Some((p, __pat6)) => { { let __list_subject = __pat6; match aver_rt::list_uncons(&__list_subject) { Some((l, __pat7)) => { { let __list_subject = __pat7; match aver_rt::list_uncons(&__list_subject) { Some((r, __pat8)) => { { let __list_subject = __pat8; if __list_subject.is_empty() { { let __arg18 @ _ = (h == &(head)); { let __arg19 @ _ = { let __arg17 @ _ = crate::proof_kernel::aver_generated::kernel::decode::items(gs)?; crate::proof_kernel::aver_generated::kernel::decode::typedVars(&__arg17, true) }?; { let __arg20 @ _ = crate::proof_kernel::aver_generated::kernel::decode::premise(p)?; { let __arg21 @ _ = crate::proof_kernel::aver_generated::kernel::decode::term(l)?; { let __arg22 @ _ = crate::proof_kernel::aver_generated::kernel::decode::term(r)?; crate::proof_kernel::aver_generated::kernel::decode::lawOf(__arg18, k, __arg19, __arg20, __arg21, __arg22) } } } } } } else { Err(aver_rt::AverStr::from({ let mut __b = { let mut __b = aver_rt::Buffer::with_capacity(26usize); __b.push_str(&::aver_rt::str_lit!("malformed ")); __b }; __b.push_display(&(head)); __b })) } } }, None => { Err(aver_rt::AverStr::from({ let mut __b = { let mut __b = aver_rt::Buffer::with_capacity(26usize); __b.push_str(&::aver_rt::str_lit!("malformed ")); __b }; __b.push_display(&(head)); __b })) } } } }, None => { Err(aver_rt::AverStr::from({ let mut __b = { let mut __b = aver_rt::Buffer::with_capacity(26usize); __b.push_str(&::aver_rt::str_lit!("malformed ")); __b }; __b.push_display(&(head)); __b })) } } } }, None => { Err(aver_rt::AverStr::from({ let mut __b = { let mut __b = aver_rt::Buffer::with_capacity(26usize); __b.push_str(&::aver_rt::str_lit!("malformed ")); __b }; __b.push_display(&(head)); __b })) } } } }, None => { Err(aver_rt::AverStr::from({ let mut __b = { let mut __b = aver_rt::Buffer::with_capacity(26usize); __b.push_str(&::aver_rt::str_lit!("malformed ")); __b }; __b.push_display(&(head)); __b })) } } }
+            { let __list_subject = __pat4; match aver_rt::list_uncons(&__list_subject) { Some((e, __pat5)) => { { let __list_subject = __pat5; match aver_rt::list_uncons(&__list_subject) { Some((gs, __pat6)) => { { let __list_subject = __pat6; match aver_rt::list_uncons(&__list_subject) { Some((p, __pat7)) => { { let __list_subject = __pat7; match aver_rt::list_uncons(&__list_subject) { Some((l, __pat8)) => { { let __list_subject = __pat8; match aver_rt::list_uncons(&__list_subject) { Some((r, __pat9)) => { { let __list_subject = __pat9; if __list_subject.is_empty() { { let __arg20 @ _ = (h == &(head)); { let __arg21 @ _ = crate::proof_kernel::aver_generated::kernel::decode::ending(e)?; { let __arg22 @ _ = { let __arg19 @ _ = crate::proof_kernel::aver_generated::kernel::decode::items(gs)?; crate::proof_kernel::aver_generated::kernel::decode::typedVars(&__arg19, true) }?; { let __arg23 @ _ = crate::proof_kernel::aver_generated::kernel::decode::premise(p)?; { let __arg24 @ _ = crate::proof_kernel::aver_generated::kernel::decode::term(l)?; { let __arg25 @ _ = crate::proof_kernel::aver_generated::kernel::decode::term(r)?; crate::proof_kernel::aver_generated::kernel::decode::lawOf(__arg20, k, __arg21, __arg22, __arg23, __arg24, __arg25) } } } } } } } else { Err(aver_rt::AverStr::from({ let mut __b = { let mut __b = aver_rt::Buffer::with_capacity(26usize); __b.push_str(&::aver_rt::str_lit!("malformed ")); __b }; __b.push_display(&(head)); __b })) } } }, None => { Err(aver_rt::AverStr::from({ let mut __b = { let mut __b = aver_rt::Buffer::with_capacity(26usize); __b.push_str(&::aver_rt::str_lit!("malformed ")); __b }; __b.push_display(&(head)); __b })) } } } }, None => { Err(aver_rt::AverStr::from({ let mut __b = { let mut __b = aver_rt::Buffer::with_capacity(26usize); __b.push_str(&::aver_rt::str_lit!("malformed ")); __b }; __b.push_display(&(head)); __b })) } } } }, None => { Err(aver_rt::AverStr::from({ let mut __b = { let mut __b = aver_rt::Buffer::with_capacity(26usize); __b.push_str(&::aver_rt::str_lit!("malformed ")); __b }; __b.push_display(&(head)); __b })) } } } }, None => { Err(aver_rt::AverStr::from({ let mut __b = { let mut __b = aver_rt::Buffer::with_capacity(26usize); __b.push_str(&::aver_rt::str_lit!("malformed ")); __b }; __b.push_display(&(head)); __b })) } } } }, None => { Err(aver_rt::AverStr::from({ let mut __b = { let mut __b = aver_rt::Buffer::with_capacity(26usize); __b.push_str(&::aver_rt::str_lit!("malformed ")); __b }; __b.push_display(&(head)); __b })) } } }
         },
         _ => {
             Err(aver_rt::AverStr::from({ let mut __b = { let mut __b = aver_rt::Buffer::with_capacity(26usize); __b.push_str(&::aver_rt::str_lit!("malformed ")); __b }; __b.push_display(&(head)); __b }))
@@ -2802,11 +2802,60 @@ pub fn law(
     }
 }
 
+pub fn ending(
+    s @ _: &crate::proof_kernel::aver_generated::kernel::sexp::Sexp,
+) -> Result<AverStr, AverStr> {
+    crate::proof_kernel::cancel_checkpoint();
+    match s {
+        crate::proof_kernel::aver_generated::kernel::sexp::Sexp::Node(__pat0) => {
+            let __list_subject = __pat0;
+            match aver_rt::list_uncons(__list_subject) {
+                Some((__pat1, __pat2)) => match __pat1 {
+                    crate::proof_kernel::aver_generated::kernel::sexp::Sexp::Atom(__pat3) => {
+                        let __dispatch_subject = &**__pat3;
+                        if &*__dispatch_subject == "plain" {
+                            {
+                                let __list_subject = __pat2;
+                                if __list_subject.is_empty() {
+                                    Ok(::aver_rt::str_lit!(""))
+                                } else {
+                                    Err(::aver_rt::str_lit!("malformed termination marker"))
+                                }
+                            }
+                        } else {
+                            if &*__dispatch_subject == "ends" {
+                                {
+                                    let __list_subject = __pat2;
+                                    match aver_rt::list_uncons(&__list_subject) { Some((__pat4, __pat5)) => { match __pat4 {
+        crate::proof_kernel::aver_generated::kernel::sexp::Sexp::Atom(f) => {
+            let f = f.clone();
+            { let __list_subject = __pat5; if __list_subject.is_empty() { Ok(f) } else { Err(::aver_rt::str_lit!("malformed termination marker")) } }
+        },
+        _ => {
+            Err(::aver_rt::str_lit!("malformed termination marker"))
+        }
+    } }, None => { Err(::aver_rt::str_lit!("malformed termination marker")) } }
+                                }
+                            } else {
+                                Err(::aver_rt::str_lit!("malformed termination marker"))
+                            }
+                        }
+                    }
+                    _ => Err(::aver_rt::str_lit!("malformed termination marker")),
+                },
+                None => Err(::aver_rt::str_lit!("malformed termination marker")),
+            }
+        }
+        _ => Err(::aver_rt::str_lit!("malformed termination marker")),
+    }
+}
+
 /// A law once its head was checked.
 #[inline(always)]
 pub fn lawOf(
     expected @ _: bool,
     k @ _: AverStr,
+    e @ _: AverStr,
     mut gs @ _: aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::term::TypedVar>,
     mut p @ _: aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::term::Term>,
     mut l @ _: crate::proof_kernel::aver_generated::kernel::term::Term,
@@ -2816,6 +2865,7 @@ pub fn lawOf(
     if expected {
         Ok(crate::proof_kernel::aver_generated::kernel::proof::Law {
             key: k,
+            ends: e,
             givens: gs,
             premise: p,
             lhs: l,
@@ -2873,7 +2923,7 @@ pub fn withCited(
                                 match aver_rt::list_uncons(&__list_subject) { Some((__pat4, __pat5)) => { match __pat4 {
         crate::proof_kernel::aver_generated::kernel::sexp::Sexp::Atom(k) => {
             let k = k.clone();
-            { let __list_subject = __pat5; match aver_rt::list_uncons(&__list_subject) { Some((gs, __pat6)) => { { let __list_subject = __pat6; match aver_rt::list_uncons(&__list_subject) { Some((w, __pat7)) => { { let __list_subject = __pat7; match aver_rt::list_uncons(&__list_subject) { Some((l, __pat8)) => { { let __list_subject = __pat8; match aver_rt::list_uncons(&__list_subject) { Some((r, __pat9)) => { { let __list_subject = __pat9; match aver_rt::list_uncons(&__list_subject) { Some((p, __pat10)) => { { let __list_subject = __pat10; if __list_subject.is_empty() { Ok(crate::proof_kernel::aver_generated::kernel::decode::Cited { laws: rest.laws.clone(), facts: aver_rt::AverList::prepend(crate::proof_kernel::aver_generated::kernel::proof::Fact { law: crate::proof_kernel::aver_generated::kernel::proof::Law { key: k, givens: { let __arg19 @ _ = crate::proof_kernel::aver_generated::kernel::decode::items(gs)?; crate::proof_kernel::aver_generated::kernel::decode::typedVars(&__arg19, true) }?, premise: crate::proof_kernel::aver_generated::kernel::decode::premise(w)?, lhs: crate::proof_kernel::aver_generated::kernel::decode::term(l)?, rhs: crate::proof_kernel::aver_generated::kernel::decode::term(r)? }, proof: crate::proof_kernel::aver_generated::kernel::decode::proof(p)? }, &rest.facts) }) } else { Ok(crate::proof_kernel::aver_generated::kernel::decode::Cited { laws: aver_rt::AverList::prepend(crate::proof_kernel::aver_generated::kernel::decode::law(s, ::aver_rt::str_lit!("law"))?, &rest.laws), facts: rest.facts.clone() }) } } }, None => { Ok(crate::proof_kernel::aver_generated::kernel::decode::Cited { laws: aver_rt::AverList::prepend(crate::proof_kernel::aver_generated::kernel::decode::law(s, ::aver_rt::str_lit!("law"))?, &rest.laws), facts: rest.facts.clone() }) } } } }, None => { Ok(crate::proof_kernel::aver_generated::kernel::decode::Cited { laws: aver_rt::AverList::prepend(crate::proof_kernel::aver_generated::kernel::decode::law(s, ::aver_rt::str_lit!("law"))?, &rest.laws), facts: rest.facts.clone() }) } } } }, None => { Ok(crate::proof_kernel::aver_generated::kernel::decode::Cited { laws: aver_rt::AverList::prepend(crate::proof_kernel::aver_generated::kernel::decode::law(s, ::aver_rt::str_lit!("law"))?, &rest.laws), facts: rest.facts.clone() }) } } } }, None => { Ok(crate::proof_kernel::aver_generated::kernel::decode::Cited { laws: aver_rt::AverList::prepend(crate::proof_kernel::aver_generated::kernel::decode::law(s, ::aver_rt::str_lit!("law"))?, &rest.laws), facts: rest.facts.clone() }) } } } }, None => { Ok(crate::proof_kernel::aver_generated::kernel::decode::Cited { laws: aver_rt::AverList::prepend(crate::proof_kernel::aver_generated::kernel::decode::law(s, ::aver_rt::str_lit!("law"))?, &rest.laws), facts: rest.facts.clone() }) } } }
+            { let __list_subject = __pat5; match aver_rt::list_uncons(&__list_subject) { Some((e, __pat6)) => { { let __list_subject = __pat6; match aver_rt::list_uncons(&__list_subject) { Some((gs, __pat7)) => { { let __list_subject = __pat7; match aver_rt::list_uncons(&__list_subject) { Some((w, __pat8)) => { { let __list_subject = __pat8; match aver_rt::list_uncons(&__list_subject) { Some((l, __pat9)) => { { let __list_subject = __pat9; match aver_rt::list_uncons(&__list_subject) { Some((r, __pat10)) => { { let __list_subject = __pat10; match aver_rt::list_uncons(&__list_subject) { Some((p, __pat11)) => { { let __list_subject = __pat11; if __list_subject.is_empty() { Ok(crate::proof_kernel::aver_generated::kernel::decode::Cited { laws: rest.laws.clone(), facts: aver_rt::AverList::prepend(crate::proof_kernel::aver_generated::kernel::proof::Fact { law: crate::proof_kernel::aver_generated::kernel::proof::Law { key: k, ends: crate::proof_kernel::aver_generated::kernel::decode::ending(e)?, givens: { let __arg21 @ _ = crate::proof_kernel::aver_generated::kernel::decode::items(gs)?; crate::proof_kernel::aver_generated::kernel::decode::typedVars(&__arg21, true) }?, premise: crate::proof_kernel::aver_generated::kernel::decode::premise(w)?, lhs: crate::proof_kernel::aver_generated::kernel::decode::term(l)?, rhs: crate::proof_kernel::aver_generated::kernel::decode::term(r)? }, proof: crate::proof_kernel::aver_generated::kernel::decode::proof(p)? }, &rest.facts) }) } else { Ok(crate::proof_kernel::aver_generated::kernel::decode::Cited { laws: aver_rt::AverList::prepend(crate::proof_kernel::aver_generated::kernel::decode::law(s, ::aver_rt::str_lit!("law"))?, &rest.laws), facts: rest.facts.clone() }) } } }, None => { Ok(crate::proof_kernel::aver_generated::kernel::decode::Cited { laws: aver_rt::AverList::prepend(crate::proof_kernel::aver_generated::kernel::decode::law(s, ::aver_rt::str_lit!("law"))?, &rest.laws), facts: rest.facts.clone() }) } } } }, None => { Ok(crate::proof_kernel::aver_generated::kernel::decode::Cited { laws: aver_rt::AverList::prepend(crate::proof_kernel::aver_generated::kernel::decode::law(s, ::aver_rt::str_lit!("law"))?, &rest.laws), facts: rest.facts.clone() }) } } } }, None => { Ok(crate::proof_kernel::aver_generated::kernel::decode::Cited { laws: aver_rt::AverList::prepend(crate::proof_kernel::aver_generated::kernel::decode::law(s, ::aver_rt::str_lit!("law"))?, &rest.laws), facts: rest.facts.clone() }) } } } }, None => { Ok(crate::proof_kernel::aver_generated::kernel::decode::Cited { laws: aver_rt::AverList::prepend(crate::proof_kernel::aver_generated::kernel::decode::law(s, ::aver_rt::str_lit!("law"))?, &rest.laws), facts: rest.facts.clone() }) } } } }, None => { Ok(crate::proof_kernel::aver_generated::kernel::decode::Cited { laws: aver_rt::AverList::prepend(crate::proof_kernel::aver_generated::kernel::decode::law(s, ::aver_rt::str_lit!("law"))?, &rest.laws), facts: rest.facts.clone() }) } } } }, None => { Ok(crate::proof_kernel::aver_generated::kernel::decode::Cited { laws: aver_rt::AverList::prepend(crate::proof_kernel::aver_generated::kernel::decode::law(s, ::aver_rt::str_lit!("law"))?, &rest.laws), facts: rest.facts.clone() }) } } }
         },
         _ => {
             Ok(crate::proof_kernel::aver_generated::kernel::decode::Cited { laws: aver_rt::AverList::prepend(crate::proof_kernel::aver_generated::kernel::decode::law(s, ::aver_rt::str_lit!("law"))?, &rest.laws), facts: rest.facts.clone() })
@@ -3234,7 +3284,61 @@ pub fn sigs(
     }
 }
 
-/// (steps 18 (obligation …) (defs …) (consts …) (sums …) (recs …) (sigs …) (laws …) (proof …)); version 18 only.
+/// (shrink FUNCTION (PARAM…) GUARD (ENTRY…)).
+pub fn shrink(
+    s @ _: &crate::proof_kernel::aver_generated::kernel::sexp::Sexp,
+) -> Result<crate::proof_kernel::aver_generated::kernel::proof::Shrink, AverStr> {
+    crate::proof_kernel::cancel_checkpoint();
+    match s {
+        crate::proof_kernel::aver_generated::kernel::sexp::Sexp::Node(__pat0) => {
+            let __list_subject = __pat0;
+            match aver_rt::list_uncons(__list_subject) {
+                Some((__pat1, __pat2)) => match __pat1 {
+                    crate::proof_kernel::aver_generated::kernel::sexp::Sexp::Atom(__pat3) => {
+                        match &**__pat3 {
+                            "shrink" => {
+                                let __list_subject = __pat2;
+                                match aver_rt::list_uncons(&__list_subject) { Some((__pat4, __pat5)) => { match __pat4 {
+        crate::proof_kernel::aver_generated::kernel::sexp::Sexp::Atom(f) => {
+            let f = f.clone();
+            { let __list_subject = __pat5; match aver_rt::list_uncons(&__list_subject) { Some((ps, __pat6)) => { { let __list_subject = __pat6; match aver_rt::list_uncons(&__list_subject) { Some((g, __pat7)) => { { let __list_subject = __pat7; match aver_rt::list_uncons(&__list_subject) { Some((es, __pat8)) => { { let __list_subject = __pat8; if __list_subject.is_empty() { Ok(crate::proof_kernel::aver_generated::kernel::proof::Shrink { f: f, params: { let __arg14 @ _ = crate::proof_kernel::aver_generated::kernel::decode::items(ps)?; crate::proof_kernel::aver_generated::kernel::decode::atoms(&__arg14) }?, guard: crate::proof_kernel::aver_generated::kernel::decode::premise(g)?, entries: { let __arg15 @ _ = crate::proof_kernel::aver_generated::kernel::decode::items(es)?; crate::proof_kernel::aver_generated::kernel::decode::terms(&__arg15) }? }) } else { Err(::aver_rt::str_lit!("malformed shrinks contract")) } } }, None => { Err(::aver_rt::str_lit!("malformed shrinks contract")) } } } }, None => { Err(::aver_rt::str_lit!("malformed shrinks contract")) } } } }, None => { Err(::aver_rt::str_lit!("malformed shrinks contract")) } } }
+        },
+        _ => {
+            Err(::aver_rt::str_lit!("malformed shrinks contract"))
+        }
+    } }, None => { Err(::aver_rt::str_lit!("malformed shrinks contract")) } }
+                            }
+                            _ => Err(::aver_rt::str_lit!("malformed shrinks contract")),
+                        }
+                    }
+                    _ => Err(::aver_rt::str_lit!("malformed shrinks contract")),
+                },
+                None => Err(::aver_rt::str_lit!("malformed shrinks contract")),
+            }
+        }
+        _ => Err(::aver_rt::str_lit!("malformed shrinks contract")),
+    }
+}
+
+#[inline(always)]
+pub fn shrinks(
+    ss @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::sexp::Sexp>,
+) -> Result<aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Shrink>, AverStr>
+{
+    crate::proof_kernel::cancel_checkpoint();
+    {
+        let __list_subject = ss;
+        match aver_rt::list_uncons(__list_subject) {
+            Some((s, rest)) => Ok(aver_rt::AverList::prepend_owned(
+                crate::proof_kernel::aver_generated::kernel::decode::shrink(s)?,
+                crate::proof_kernel::aver_generated::kernel::decode::shrinks(&rest)?,
+            )),
+            None => Ok(aver_rt::AverList::empty()),
+        }
+    }
+}
+
+/// A version 19 proof script, including untrusted explicit termination contracts.
 pub fn script(
     s @ _: &crate::proof_kernel::aver_generated::kernel::sexp::Sexp,
 ) -> Result<crate::proof_kernel::aver_generated::kernel::proof::Script, AverStr> {
@@ -3252,7 +3356,7 @@ pub fn script(
         crate::proof_kernel::aver_generated::kernel::sexp::Sexp::Atom(v) => {
             let v = v.clone();
             match &*v {
-        "18" => {
+        "19" => {
             { let __list_subject = rest; match aver_rt::list_uncons(&__list_subject) { Some((o, __pat5)) => { { let __list_subject = __pat5; match aver_rt::list_uncons(&__list_subject) { Some((__pat6, __pat7)) => { match __pat6 {
         crate::proof_kernel::aver_generated::kernel::sexp::Sexp::Node(__pat8) => {
             { let __list_subject = __pat8; match aver_rt::list_uncons(__list_subject) { Some((__pat9, ds)) => { match __pat9 {
@@ -3285,17 +3389,38 @@ pub fn script(
         "sigs" => {
             { let __list_subject = __pat27; match aver_rt::list_uncons(&__list_subject) { Some((__pat31, __pat32)) => { match __pat31 {
         crate::proof_kernel::aver_generated::kernel::sexp::Sexp::Node(__pat33) => {
-            { let __list_subject = __pat33; match aver_rt::list_uncons(__list_subject) { Some((__pat34, ls)) => { match __pat34 {
+            { let __list_subject = __pat33; match aver_rt::list_uncons(__list_subject) { Some((__pat34, hs)) => { match __pat34 {
         crate::proof_kernel::aver_generated::kernel::sexp::Sexp::Atom(__pat35) => {
             match &**__pat35 {
-        "laws" => {
+        "shrinks" => {
             { let __list_subject = __pat32; match aver_rt::list_uncons(&__list_subject) { Some((__pat36, __pat37)) => { match __pat36 {
         crate::proof_kernel::aver_generated::kernel::sexp::Sexp::Node(__pat38) => {
-            { let __list_subject = __pat38; match aver_rt::list_uncons(__list_subject) { Some((__pat39, __pat40)) => { match __pat39 {
-        crate::proof_kernel::aver_generated::kernel::sexp::Sexp::Atom(__pat41) => {
-            match &**__pat41 {
+            { let __list_subject = __pat38; match aver_rt::list_uncons(__list_subject) { Some((__pat39, ls)) => { match __pat39 {
+        crate::proof_kernel::aver_generated::kernel::sexp::Sexp::Atom(__pat40) => {
+            match &**__pat40 {
+        "laws" => {
+            { let __list_subject = __pat37; match aver_rt::list_uncons(&__list_subject) { Some((__pat41, __pat42)) => { match __pat41 {
+        crate::proof_kernel::aver_generated::kernel::sexp::Sexp::Node(__pat43) => {
+            { let __list_subject = __pat43; match aver_rt::list_uncons(__list_subject) { Some((__pat44, __pat45)) => { match __pat44 {
+        crate::proof_kernel::aver_generated::kernel::sexp::Sexp::Atom(__pat46) => {
+            match &**__pat46 {
         "proof" => {
-            { let __list_subject = __pat40; match aver_rt::list_uncons(&__list_subject) { Some((p, __pat42)) => { { let __list_subject = __pat42; if __list_subject.is_empty() { { let __list_subject = __pat37; if __list_subject.is_empty() { { let __arg54 @ _ = crate::proof_kernel::aver_generated::kernel::decode::law(o, ::aver_rt::str_lit!("obligation"))?; { let __arg55 @ _ = crate::proof_kernel::aver_generated::kernel::decode::defs(&ds)?; { let __arg56 @ _ = crate::proof_kernel::aver_generated::kernel::decode::consts(&cs)?; { let __arg57 @ _ = crate::proof_kernel::aver_generated::kernel::decode::sums(&ss)?; { let __arg58 @ _ = crate::proof_kernel::aver_generated::kernel::decode::recs(&rs)?; { let __arg59 @ _ = crate::proof_kernel::aver_generated::kernel::decode::sigs(&gs)?; { let __arg60 @ _ = crate::proof_kernel::aver_generated::kernel::decode::laws(&ls)?; { let __arg61 @ _ = crate::proof_kernel::aver_generated::kernel::decode::proof(p)?; crate::proof_kernel::aver_generated::kernel::decode::scriptOf(__arg54, __arg55, __arg56, __arg57, __arg58, __arg59, &__arg60, __arg61) } } } } } } } } } else { Err(aver_rt::AverStr::from({ let mut __b = { let mut __b = aver_rt::Buffer::with_capacity(48usize); __b.push_str(&::aver_rt::str_lit!("unsupported step format version ")); __b }; __b.push_display(&(v)); __b })) } } } else { Err(aver_rt::AverStr::from({ let mut __b = { let mut __b = aver_rt::Buffer::with_capacity(48usize); __b.push_str(&::aver_rt::str_lit!("unsupported step format version ")); __b }; __b.push_display(&(v)); __b })) } } }, None => { Err(aver_rt::AverStr::from({ let mut __b = { let mut __b = aver_rt::Buffer::with_capacity(48usize); __b.push_str(&::aver_rt::str_lit!("unsupported step format version ")); __b }; __b.push_display(&(v)); __b })) } } }
+            { let __list_subject = __pat45; match aver_rt::list_uncons(&__list_subject) { Some((p, __pat47)) => { { let __list_subject = __pat47; if __list_subject.is_empty() { { let __list_subject = __pat42; if __list_subject.is_empty() { { let __arg60 @ _ = crate::proof_kernel::aver_generated::kernel::decode::law(o, ::aver_rt::str_lit!("obligation"))?; { let __arg61 @ _ = crate::proof_kernel::aver_generated::kernel::decode::defs(&ds)?; { let __arg62 @ _ = crate::proof_kernel::aver_generated::kernel::decode::consts(&cs)?; { let __arg63 @ _ = crate::proof_kernel::aver_generated::kernel::decode::sums(&ss)?; { let __arg64 @ _ = crate::proof_kernel::aver_generated::kernel::decode::recs(&rs)?; { let __arg65 @ _ = crate::proof_kernel::aver_generated::kernel::decode::sigs(&gs)?; { let __arg66 @ _ = crate::proof_kernel::aver_generated::kernel::decode::shrinks(&hs)?; { let __arg67 @ _ = crate::proof_kernel::aver_generated::kernel::decode::laws(&ls)?; { let __arg68 @ _ = crate::proof_kernel::aver_generated::kernel::decode::proof(p)?; crate::proof_kernel::aver_generated::kernel::decode::scriptOf(__arg60, __arg61, __arg62, __arg63, __arg64, __arg65, __arg66, &__arg67, __arg68) } } } } } } } } } } else { Err(aver_rt::AverStr::from({ let mut __b = { let mut __b = aver_rt::Buffer::with_capacity(48usize); __b.push_str(&::aver_rt::str_lit!("unsupported step format version ")); __b }; __b.push_display(&(v)); __b })) } } } else { Err(aver_rt::AverStr::from({ let mut __b = { let mut __b = aver_rt::Buffer::with_capacity(48usize); __b.push_str(&::aver_rt::str_lit!("unsupported step format version ")); __b }; __b.push_display(&(v)); __b })) } } }, None => { Err(aver_rt::AverStr::from({ let mut __b = { let mut __b = aver_rt::Buffer::with_capacity(48usize); __b.push_str(&::aver_rt::str_lit!("unsupported step format version ")); __b }; __b.push_display(&(v)); __b })) } } }
+        },
+        _ => {
+            Err(aver_rt::AverStr::from({ let mut __b = { let mut __b = aver_rt::Buffer::with_capacity(48usize); __b.push_str(&::aver_rt::str_lit!("unsupported step format version ")); __b }; __b.push_display(&(v)); __b }))
+        }
+    }
+        },
+        _ => {
+            Err(aver_rt::AverStr::from({ let mut __b = { let mut __b = aver_rt::Buffer::with_capacity(48usize); __b.push_str(&::aver_rt::str_lit!("unsupported step format version ")); __b }; __b.push_display(&(v)); __b }))
+        }
+    } }, None => { Err(aver_rt::AverStr::from({ let mut __b = { let mut __b = aver_rt::Buffer::with_capacity(48usize); __b.push_str(&::aver_rt::str_lit!("unsupported step format version ")); __b }; __b.push_display(&(v)); __b })) } } }
+        },
+        _ => {
+            Err(aver_rt::AverStr::from({ let mut __b = { let mut __b = aver_rt::Buffer::with_capacity(48usize); __b.push_str(&::aver_rt::str_lit!("unsupported step format version ")); __b }; __b.push_display(&(v)); __b }))
+        }
+    } }, None => { Err(aver_rt::AverStr::from({ let mut __b = { let mut __b = aver_rt::Buffer::with_capacity(48usize); __b.push_str(&::aver_rt::str_lit!("unsupported step format version ")); __b }; __b.push_display(&(v)); __b })) } } }
         },
         _ => {
             Err(aver_rt::AverStr::from({ let mut __b = { let mut __b = aver_rt::Buffer::with_capacity(48usize); __b.push_str(&::aver_rt::str_lit!("unsupported step format version ")); __b }; __b.push_display(&(v)); __b }))
@@ -3432,6 +3557,7 @@ pub fn scriptOf(
     mut ss @ _: aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Sum>,
     mut rs @ _: aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Rec>,
     mut gs @ _: aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::FnSig>,
+    mut hs @ _: aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Shrink>,
     ls @ _: &Cited,
     mut p @ _: crate::proof_kernel::aver_generated::kernel::proof::Proof,
 ) -> Result<crate::proof_kernel::aver_generated::kernel::proof::Script, AverStr> {
@@ -3445,6 +3571,7 @@ pub fn scriptOf(
             recs: rs,
             sigs: gs,
             laws: ls.laws.clone(),
+            shrinks: hs,
             facts: ls.facts.clone(),
             proof: p,
         },

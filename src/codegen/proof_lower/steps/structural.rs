@@ -131,6 +131,7 @@ impl Env<'_> {
         }
         let ob = Obligation {
             key: String::new(),
+            ends: None,
             givens: types.iter().map(|(n, _)| n.clone()).collect(),
             lists: vec![v.clone()],
             ints: Vec::new(),

@@ -3025,6 +3025,7 @@ mod tests {
         Script {
             obligation: Obligation {
                 key: "f.law".into(),
+                ends: None,
                 types: givens
                     .iter()
                     .map(|g| (g.clone(), crate::ast::Type::Int))
@@ -3041,6 +3042,7 @@ mod tests {
             defs: Vec::new(),
             consts: Vec::new(),
             laws: Vec::new(),
+            shrinks: Vec::new(),
             decls: Default::default(),
             sigs: Vec::new(),
             plan: None,

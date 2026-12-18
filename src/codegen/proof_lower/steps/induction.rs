@@ -1251,7 +1251,7 @@ impl Env<'_> {
     /// that do and are facts (carried), and the bound on `v`'s length,
     /// where the law of the induction is cut in as a hypothesis at each
     /// shorter call evaluation reaches ([`Self::cut_in_shorter`]).
-    fn prove_by_length_induction(
+    pub(crate) fn prove_by_length_induction(
         &mut self,
         v: &str,
         ob: &Obligation,
@@ -1753,6 +1753,7 @@ mod tests {
         ));
         let ob = Obligation {
             key: String::new(),
+            ends: None,
             givens: vec!["places".into(), "tree".into()],
             types: Vec::new(),
             finite: Vec::new(),

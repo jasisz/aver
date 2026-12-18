@@ -27,6 +27,10 @@ fn each_term(script: &Script, f: &mut dyn FnMut(&Term)) {
         f(&l.rhs);
         l.premise.iter().for_each(&mut *f);
     }
+    for spec in &script.shrinks {
+        spec.guard.iter().for_each(&mut *f);
+        spec.entries.iter().for_each(&mut *f);
+    }
     script.proof.each_term(f);
 }
 
@@ -104,7 +108,7 @@ fn signatures(
         .collect()
 }
 
-fn callees(t: &Term, out: &mut Vec<crate::ir::identity::FnId>) {
+pub(super) fn callees(t: &Term, out: &mut Vec<crate::ir::identity::FnId>) {
     use crate::ir::hir::{ResolvedCallee, ResolvedExpr};
     match &t.node {
         ResolvedExpr::Call(ResolvedCallee::Fn(id), _)

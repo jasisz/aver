@@ -41,7 +41,7 @@ pub use term::Term;
 use crate::ir::identity::FnId;
 
 /// Version of the step data. Bump on any change a replayer could observe.
-pub const FORMAT_VERSION: u32 = 18;
+pub const FORMAT_VERSION: u32 = 19;
 
 /// The types a script declares for the kernel's type checks: every sum
 /// (each constructor with its field types) and every record (each field
@@ -93,6 +93,9 @@ pub struct LawRef {
     /// `fn.law` as written in the source, qualified by module when the
     /// law lives in a dependency (`Domain.Message.littleEndian.lowDigitStep`).
     pub key: String,
+    /// The function whose explicit termination this law proves. Ordinary
+    /// equational laws and builtin facts carry `None`.
+    pub ends: Option<FnId>,
     pub givens: Vec<String>,
     /// The type of each given, by name; a given without one is written
     /// as a hole (a builtin fact's list given, which holds anything).
@@ -653,6 +656,7 @@ pub fn measure_ih(
     }
     LawRef {
         key: ih.to_string(),
+        ends: None,
         types: givens
             .iter()
             .filter_map(|g| types.iter().find(|(n, _)| n == g).cloned())
@@ -684,6 +688,8 @@ impl Obligation {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Obligation {
     pub key: String,
+    /// As [`LawRef::ends`], for the law currently being proved.
+    pub ends: Option<FnId>,
     pub givens: Vec<String>,
     /// The type of each given, by name; a given without one is written
     /// as a hole.
@@ -707,6 +713,17 @@ pub struct Obligation {
     pub rhs: Term,
 }
 
+/// A source `shrinks` contract carried as untrusted data.  The kernel finds
+/// the recursive calls in `defs` and independently derives the proposition
+/// that this contract must prove.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ShrinkSpec {
+    pub fn_id: FnId,
+    pub params: Vec<String>,
+    pub guard: Option<Term>,
+    pub entries: Vec<Term>,
+}
+
 /// Everything a checker needs: the obligation, the proof, and the
 /// definitions and laws the proof refers to.
 #[derive(Debug, Clone, PartialEq)]
@@ -715,6 +732,7 @@ pub struct Script {
     pub defs: Vec<Def>,
     pub consts: Vec<Const>,
     pub laws: Vec<LawRef>,
+    pub shrinks: Vec<ShrinkSpec>,
     /// The sums and records the script's types mention, with their field
     /// types: what the kernel types constructors and fields by.
     pub decls: Decls,

@@ -836,6 +836,7 @@ impl VerifyBlock {
                     using: _,
                     induction: _,
                     by_plan: _,
+                    shrinks,
                     lhs,
                     rhs,
                     sample_guards,
@@ -843,6 +844,7 @@ impl VerifyBlock {
                 givens.iter_mut().for_each(VerifyGiven::unshare);
                 when.iter_mut().for_each(Spanned::unshare);
                 because.iter_mut().for_each(Spanned::unshare);
+                shrinks.iter_mut().flatten().for_each(Spanned::unshare);
                 lhs.unshare();
                 rhs.unshare();
                 sample_guards.iter_mut().for_each(Spanned::unshare);
@@ -1108,6 +1110,10 @@ pub struct VerifyLaw {
     /// The proof plan a `by Module.plan` line names: the plan writes the
     /// law's whole proof and the kernel checks it.
     pub by_plan: Option<String>,
+    /// An explicit lexicographic termination measure. `Some` distinguishes
+    /// an `ends` law from an ordinary equality law; the entries are written
+    /// after `shrinks`, in source order.
+    pub shrinks: Option<Vec<Spanned<Expr>>>,
     /// Template assertion from source before given-domain expansion.
     pub lhs: Spanned<Expr>,
     pub rhs: Spanned<Expr>,

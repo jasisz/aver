@@ -339,6 +339,34 @@ Lean’s actual structural size (an Array wrapper adds one), not that invariant
 measure. Kernel source changes are regenerated with
 `python3 tools/regenerate_proof_kernel.py --aver-bin target/debug/aver`.
 
+### Explicit `shrinks` termination laws
+
+When automatic structural termination does not describe a loop, a closed
+`verify f law ...` block with `shrinks` supplies a lexicographic tuple of
+nonnegative integers. The producer derives the call-place obligations from the
+resolved definitions; it does not trust a list of calls supplied by source.
+It includes recursive calls in eager bindings, arguments, and every match arm,
+checks the callee guard, and checks nonnegativity and strict lexicographic
+descent. Mutual members carry equal-length contracts and explicit final phase
+numbers. Existing structural helpers in the surrounding source component keep
+their independently checked structural termination rather than restating the
+numeric contract.
+
+The Aver proof kernel repeats the call-graph, call-place, substitution, guard,
+and descent checks from the definitions embedded in the script. It also checks
+that every helper used by a guard or measure is pure and terminating without
+using the termination law being proved. Thus a sampled `verify` result cannot
+open recursion and laws in one recursive group cannot justify each other.
+
+After all contracts in the explicit group close, Lean emits ordinary total
+`def` or `mutual` declarations. A private wrapper carries the measure entries,
+and an explicitly nested `Prod.lex` relation gives the same top-to-bottom
+ordering as Aver's kernel. `termination_by` and `decreasing_by` discharge the
+checked call obligations with core Lean and `omega`; mathlib, `partial`, and new
+axioms are not used. A guarded contract is unfolded in other theorems only
+where its guard is available. If any contract stays open, the pre-existing
+opaque/fuel fallback remains and no other proof gains an unfolding rule.
+
 ## What "kernel-genuine" does and does not cover
 
 Kernel-genuine is a precise and narrow claim: the Lean kernel checked the proof of *the theorem as translated*. It certifies the tactics. It does not certify the translation. The Aver→Lean statement translator, the code that turns your `verify law` into a Lean proposition, is part of the trusted base. If the translator renders `Int.div` with the wrong rounding, or mistranslates a `when` guard, the kernel will still certify a true theorem about the wrong statement, and `verify` will still be green.

@@ -69,6 +69,16 @@ use crate::ir::{LawTheorem, ProofIR, ProofStrategy};
 use env::Env;
 use rewrite::Equation;
 
+/// A pure source definition before the automatic termination gate. Explicit
+/// `shrinks` lowering needs the same canonical body the step kernel sees in
+/// order to derive, rather than trust, its call-site obligations.
+pub(super) fn raw_def(
+    inputs: &ProofLowerInputs,
+    id: crate::ir::FnId,
+) -> Option<crate::ir::proof_steps::Def> {
+    Env::new(inputs).raw_def(id)
+}
+
 /// Split depth of the evaluation producer: at most 2^6 leaves.
 const SPLIT_DEPTH: usize = 6;
 /// Split depth of the attempt made again where the first ran out of fuel.
@@ -109,6 +119,7 @@ fn law_ref(inputs: &ProofLowerInputs, ir: &ProofIR, t: &LawTheorem) -> Result<La
     let (premise, refined) = assumed(inputs, ir, t)?;
     Ok(LawRef {
         key: law_key(inputs, t),
+        ends: t.termination.as_ref().map(|_| t.fn_id),
         givens: t.quantifiers.iter().map(|q| q.name.clone()).collect(),
         types: finite::given_types(inputs, t),
         premise,
@@ -325,6 +336,7 @@ fn obligation(
     let (premise, refined) = assumed(inputs, ir, t)?;
     Ok(Obligation {
         key: law_key(inputs, t),
+        ends: t.termination.as_ref().map(|_| t.fn_id),
         givens: t.quantifiers.iter().map(|q| q.name.clone()).collect(),
         types: finite::given_types(inputs, t),
         finite: finite::finite_givens(inputs, t),
@@ -802,6 +814,29 @@ fn search<'a>(
             2 => env.prove_by_cases(&ob.finite, &ob.lhs, &ob.rhs, SPLIT_DEPTH),
             _ => match induct_on {
                 Some((f, named)) => env.prove_by_induction(f, named, ob, SPLIT_DEPTH),
+                None if ob.ends.is_some() => {
+                    let mut attempts = Vec::new();
+                    let mut proof = None;
+                    for list in ob.lists.clone() {
+                        match env.prove_by_length_induction(&list, ob, SPLIT_DEPTH) {
+                            Ok(found) => {
+                                proof = Some(found);
+                                break;
+                            }
+                            Err(why) => attempts.push(format!("{list}: {why}")),
+                        }
+                    }
+                    proof.ok_or_else(|| {
+                        if attempts.is_empty() {
+                            "the termination obligation has no list parameter to split".to_string()
+                        } else {
+                            format!(
+                                "termination induction did not close on any list parameter: {}",
+                                attempts.join("; ")
+                            )
+                        }
+                    })
+                }
                 None => continue,
             },
         };
@@ -1027,8 +1062,14 @@ fn prove_part(
     for id in split {
         env.mark_used(id);
     }
+    let mut laws = laws_reached(&proof, &env.laws);
+    for law in env.termination_laws_used() {
+        if !laws.iter().any(|found| found.key == law.key) {
+            laws.push(law);
+        }
+    }
     Ok(Part {
-        laws: laws_reached(&proof, &env.laws),
+        laws,
         proof,
         advice: std::mem::take(&mut env.advice),
         defs: env.used_defs(),
@@ -1158,6 +1199,94 @@ fn merge_into(script: &mut Script, part: &Part) {
     }
 }
 
+/// Attach the source contracts and definitions behind every explicit
+/// termination marker.  These are inputs to an independent kernel check,
+/// not trusted conclusions from the producer.
+fn termination_data(
+    inputs: &ProofLowerInputs,
+    ir: &ProofIR,
+    script: &mut Script,
+) -> Result<(), String> {
+    use crate::ir::proof_steps::ShrinkSpec;
+
+    let mut seeds = Vec::new();
+    if let Some(id) = script.obligation.ends {
+        seeds.push(id);
+    }
+    for law in &script.laws {
+        if let Some(id) = law.ends
+            && !seeds.contains(&id)
+        {
+            seeds.push(id);
+        }
+    }
+    let mut group = Vec::new();
+    for id in seeds {
+        let theorem = ir
+            .law_theorems
+            .iter()
+            .find(|theorem| theorem.fn_id == id && theorem.termination.is_some())
+            .ok_or_else(|| "termination marker has no shrinks theorem".to_string())?;
+        let termination = theorem.termination.as_ref().unwrap();
+        if termination.refusal.is_some() {
+            return Err("a refused shrinks theorem cannot open recursion".into());
+        }
+        for member in &termination.group {
+            if !group.contains(member) {
+                group.push(*member);
+            }
+        }
+    }
+    let env = Env::new(inputs);
+    for id in &group {
+        let theorem = ir
+            .law_theorems
+            .iter()
+            .find(|theorem| theorem.fn_id == *id && theorem.termination.is_some())
+            .ok_or_else(|| "a recursive group member has no shrinks theorem".to_string())?;
+        let termination = theorem.termination.as_ref().unwrap();
+        let def = env
+            .raw_def(*id)
+            .ok_or_else(|| "cannot read a shrinks function definition".to_string())?;
+        if !script.defs.iter().any(|known| known.fn_id == *id) {
+            script.defs.push(def);
+        }
+        if !script.shrinks.iter().any(|spec| spec.fn_id == *id) {
+            script.shrinks.push(ShrinkSpec {
+                fn_id: *id,
+                params: env.raw_def(*id).map(|def| def.params).unwrap_or_default(),
+                guard: termination.guard.clone(),
+                entries: termination.entries.clone(),
+            });
+        }
+    }
+    let mut helpers = Vec::new();
+    for spec in &script.shrinks {
+        spec.guard
+            .iter()
+            .for_each(|term| decls::callees(term, &mut helpers));
+        for entry in &spec.entries {
+            decls::callees(entry, &mut helpers);
+        }
+    }
+    helpers.retain(|id| !group.contains(id));
+    for helper in helpers {
+        let defs = env.reachable_defs(helper);
+        if defs.is_empty() {
+            return Err(format!(
+                "measure helper '{}' is not a terminating pure definition",
+                inputs.symbol_table.fn_entry(helper).key.name
+            ));
+        }
+        for def in defs {
+            if !script.defs.iter().any(|known| known.fn_id == def.fn_id) {
+                script.defs.push(def);
+            }
+        }
+    }
+    Ok(())
+}
+
 /// `body` under the cuts in `cuts`, innermost last: a reason is read from
 /// hypothesis `h_reason<k-1>` (`with_proofs` false) or proved by its own
 /// proof; any other cut only when something after it reads it.
@@ -1245,6 +1374,33 @@ fn produce_as(
         advice: Vec::new(),
         obligations: Vec::new(),
     };
+    // Closed termination laws are ambient gate evidence, not rewrite laws.
+    // A group cannot use one of its own members while proving termination;
+    // that would be circular evidence. Other already-closed helper groups
+    // may be used, just like any previously established total definition.
+    let own_group = t
+        .termination
+        .as_ref()
+        .map(|termination| termination.group.as_slice())
+        .unwrap_or(&[]);
+    let mut automatic = auto.to_vec();
+    for candidate in &ir.law_theorems {
+        let Some(termination) = &candidate.termination else {
+            continue;
+        };
+        if candidate.steps.is_none()
+            || termination.refusal.is_some()
+            || own_group.contains(&candidate.fn_id)
+        {
+            continue;
+        }
+        if let Ok(reference) = law_ref(inputs, ir, candidate)
+            && !automatic.iter().any(|law| law.key == reference.key)
+        {
+            automatic.push(reference);
+        }
+    }
+    let auto = automatic.as_slice();
     // What the law states: its claim under everything it assumes.
     let stated = match obligation(inputs, ir, t) {
         Ok(ob) => ob,
@@ -1380,7 +1536,9 @@ fn produce_as(
         &using,
         &earlier,
         auto,
-        Some((t.fn_id, t.induction_given.as_deref())),
+        t.termination
+            .is_none()
+            .then_some((t.fn_id, t.induction_given.as_deref())),
         algebraic && n == 0,
         fuel,
         hints,
@@ -1404,6 +1562,7 @@ fn produce_as(
         // The kernel judges what the producers built; a script it refuses,
         // or cannot read back, is refused here by the kernel's reason.
         let mut script = script;
+        termination_data(inputs, ir, &mut script)?;
         decls::declare_types(inputs, &mut script);
         let text = crate::ir::proof_steps::sexpr::script(&script, inputs.symbol_table)?;
         crate::proof_kernel::verdict(&text).inspect_err(|why| {
@@ -1462,6 +1621,7 @@ fn produce_as(
                     defs: Vec::new(),
                     consts: Vec::new(),
                     laws: Vec::new(),
+                    shrinks: Vec::new(),
                     decls: Default::default(),
                     sigs: Vec::new(),
                     plan: None,
@@ -1515,6 +1675,7 @@ fn produce_as(
         defs: Vec::new(),
         consts: Vec::new(),
         laws: Vec::new(),
+        shrinks: Vec::new(),
         decls: Default::default(),
         sigs: Vec::new(),
         plan: None,
@@ -1599,6 +1760,7 @@ fn composed(
             .iter()
             .map(|s| LawRef {
                 key: s.obligation.key.clone(),
+                ends: s.obligation.ends,
                 givens: s.obligation.givens.clone(),
                 types: s.obligation.types.clone(),
                 premise: s.obligation.premise.clone(),
@@ -1608,6 +1770,7 @@ fn composed(
                 fact: None,
             })
             .collect(),
+        shrinks: Vec::new(),
         decls: Default::default(),
         sigs: Vec::new(),
         plan: None,
@@ -2040,9 +2203,31 @@ fn walk_laws(inputs: &ProofLowerInputs, ir: &mut ProofIR) {
     // stays open.
     let mut named_plans = None;
     let started = std::time::Instant::now();
-    let mut first = first_tries(inputs, ir).into_iter();
-    for i in 0..ir.law_theorems.len() {
-        let tried = first.next().flatten();
+    let has_termination = ir.law_theorems.iter().any(|law| law.termination.is_some());
+    // Termination establishes which recursive equations ordinary laws may
+    // open. Process those laws first, independent of source placement. The
+    // parallel first-try snapshot predates their proofs, so it is deliberately
+    // disabled for a program that contains one.
+    let mut first = if has_termination {
+        ir.law_theorems.iter().map(|_| None).collect()
+    } else {
+        first_tries(inputs, ir)
+    };
+    let order: Vec<usize> = (0..ir.law_theorems.len())
+        .filter(|&i| ir.law_theorems[i].termination.is_some())
+        .chain((0..ir.law_theorems.len()).filter(|&i| ir.law_theorems[i].termination.is_none()))
+        .collect();
+    for i in order {
+        let tried = first[i].take();
+        if let Some(why) = ir.law_theorems[i]
+            .termination
+            .as_ref()
+            .and_then(|termination| termination.refusal.clone())
+        {
+            ir.law_theorems[i].steps = None;
+            ir.law_theorems[i].steps_refusal = Some(why);
+            continue;
+        }
         // The laws that match where an attempt stopped, by key, and where
         // the attempts stopped.
         let mut hints = Found::default();

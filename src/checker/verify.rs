@@ -193,6 +193,7 @@ pub fn merge_verify_blocks(items: &[TopLevel]) -> Vec<VerifyBlock> {
             }
             VerifyKind::Law(_) => {
                 merged.extend(crate::verify_law::reasons::sample_blocks(vb));
+                merged.extend(crate::verify_law::shrinks::sample_blocks(items, vb));
                 merged.push((**vb).clone());
             }
         }

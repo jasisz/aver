@@ -2672,6 +2672,7 @@ impl aver_rt::AverDisplay for FnSig {
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Law {
     pub key: AverStr,
+    pub ends: AverStr,
     pub givens: aver_rt::AverList<crate::proof_std::aver_generated::kernel::term::TypedVar>,
     pub premise: aver_rt::AverList<crate::proof_std::aver_generated::kernel::term::Term>,
     pub lhs: crate::proof_std::aver_generated::kernel::term::Term,
@@ -2687,6 +2688,7 @@ impl PartialOrd for Law {
 impl Ord for Law {
     fn cmp(&self, other: &Self) -> std::cmp::Ordering {
         std::cmp::Ordering::Equal
+            .then_with(|| self.ends.cmp(&other.ends))
             .then_with(|| self.givens.cmp(&other.givens))
             .then_with(|| self.key.cmp(&other.key))
             .then_with(|| self.lhs.cmp(&other.lhs))
@@ -2701,10 +2703,53 @@ impl aver_rt::AverDisplay for Law {
             "Law({})",
             vec![
                 format!("key: {}", self.key.aver_display_inner()),
+                format!("ends: {}", self.ends.aver_display_inner()),
                 format!("givens: {}", self.givens.aver_display_inner()),
                 format!("premise: {}", self.premise.aver_display_inner()),
                 format!("lhs: {}", self.lhs.aver_display_inner()),
                 format!("rhs: {}", self.rhs.aver_display_inner())
+            ]
+            .join(", ")
+        )
+    }
+    fn aver_display_inner(&self) -> String {
+        self.aver_display()
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct Shrink {
+    pub f: AverStr,
+    pub params: aver_rt::AverList<AverStr>,
+    pub guard: aver_rt::AverList<crate::proof_std::aver_generated::kernel::term::Term>,
+    pub entries: aver_rt::AverList<crate::proof_std::aver_generated::kernel::term::Term>,
+}
+
+impl PartialOrd for Shrink {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for Shrink {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        std::cmp::Ordering::Equal
+            .then_with(|| self.entries.cmp(&other.entries))
+            .then_with(|| self.f.cmp(&other.f))
+            .then_with(|| self.guard.cmp(&other.guard))
+            .then_with(|| self.params.cmp(&other.params))
+    }
+}
+
+impl aver_rt::AverDisplay for Shrink {
+    fn aver_display(&self) -> String {
+        format!(
+            "Shrink({})",
+            vec![
+                format!("f: {}", self.f.aver_display_inner()),
+                format!("params: {}", self.params.aver_display_inner()),
+                format!("guard: {}", self.guard.aver_display_inner()),
+                format!("entries: {}", self.entries.aver_display_inner())
             ]
             .join(", ")
         )
@@ -2761,6 +2806,7 @@ pub struct Script__Fields {
     pub recs: aver_rt::AverList<Rec>,
     pub sigs: aver_rt::AverList<FnSig>,
     pub laws: aver_rt::AverList<Law>,
+    pub shrinks: aver_rt::AverList<Shrink>,
     pub facts: aver_rt::AverList<Fact>,
     pub proof: Proof,
 }
@@ -2781,6 +2827,7 @@ impl Ord for Script__Fields {
             .then_with(|| self.obligation.cmp(&other.obligation))
             .then_with(|| self.proof.cmp(&other.proof))
             .then_with(|| self.recs.cmp(&other.recs))
+            .then_with(|| self.shrinks.cmp(&other.shrinks))
             .then_with(|| self.sigs.cmp(&other.sigs))
             .then_with(|| self.sums.cmp(&other.sums))
     }
@@ -2798,6 +2845,7 @@ impl aver_rt::AverDisplay for Script__Fields {
                 format!("recs: {}", self.recs.aver_display_inner()),
                 format!("sigs: {}", self.sigs.aver_display_inner()),
                 format!("laws: {}", self.laws.aver_display_inner()),
+                format!("shrinks: {}", self.shrinks.aver_display_inner()),
                 format!("facts: {}", self.facts.aver_display_inner()),
                 format!("proof: {}", self.proof.aver_display_inner())
             ]

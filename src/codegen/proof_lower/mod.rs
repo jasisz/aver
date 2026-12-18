@@ -2387,7 +2387,7 @@ pub fn populate_law_theorems(inputs: &ProofLowerInputs, ir: &mut ProofIR) {
             continue;
         };
 
-        let quantifiers: Vec<Quantifier> = law
+        let sampled_quantifiers: Vec<Quantifier> = law
             .givens
             .iter()
             .map(|g| Quantifier {
@@ -2420,9 +2420,9 @@ pub fn populate_law_theorems(inputs: &ProofLowerInputs, ir: &mut ProofIR) {
             .map(|s| s.to_string());
         let law_scope_ref = law_scope.as_deref();
 
-        let premises: Vec<Predicate> = match &law.when {
+        let sampled_premises: Vec<Predicate> = match &law.when {
             Some(when_expr) => vec![Predicate {
-                free_vars: quantifiers
+                free_vars: sampled_quantifiers
                     .iter()
                     .map(|q| (q.name.clone(), q.binder_type.clone()))
                     .collect(),
@@ -2431,7 +2431,7 @@ pub fn populate_law_theorems(inputs: &ProofLowerInputs, ir: &mut ProofIR) {
             None => Vec::new(),
         };
 
-        let strategy = binding_unfolds::with_binding_unfolds(
+        let ordinary_strategy = binding_unfolds::with_binding_unfolds(
             classify_law_strategy(
                 law,
                 &vb.fn_name,
@@ -2445,20 +2445,85 @@ pub fn populate_law_theorems(inputs: &ProofLowerInputs, ir: &mut ProofIR) {
             law_scope_ref,
         );
 
-        let induction = law_induction::plan(law, fn_id, inputs, ir, law_scope_ref);
-        let reason_inductions = law_induction::reason_plans(law, inputs, ir, law_scope_ref);
+        let ordinary_induction = law_induction::plan(law, fn_id, inputs, ir, law_scope_ref);
+        let ordinary_reason_inductions =
+            law_induction::reason_plans(law, inputs, ir, law_scope_ref);
         let function_cone = law_dependencies::collect(law, inputs, law_scope_ref);
 
         // A `?` on the left side is read as the Lean export reads it.
         let sides = try_match::law_sides(&law.lhs, &law.rhs);
         let (lhs, rhs) = sides.as_ref().map_or((&law.lhs, &law.rhs), |(l, r)| (l, r));
+        let ordinary_lhs = inputs.resolve_expr(lhs, law_scope_ref);
+        let ordinary_rhs = inputs.resolve_expr(rhs, law_scope_ref);
+        let (
+            quantifiers,
+            premises,
+            claim_lhs,
+            claim_rhs,
+            strategy,
+            induction,
+            reason_inductions,
+            termination,
+        ) = if law.shrinks.is_some() {
+            match shrinks::lower(inputs, fn_id, law) {
+                Ok(lowered) => (
+                    lowered.quantifiers,
+                    lowered.premise.into_iter().collect(),
+                    lowered.claim,
+                    crate::ir::proof_steps::term::boolean(true),
+                    crate::ir::ProofStrategy::BackendDispatch,
+                    None,
+                    Vec::new(),
+                    Some(lowered.termination),
+                ),
+                Err(why) => {
+                    let entries = law
+                        .shrinks
+                        .as_ref()
+                        .into_iter()
+                        .flatten()
+                        .map(|entry| inputs.resolve_expr(entry, law_scope_ref))
+                        .collect();
+                    (
+                        Vec::new(),
+                        Vec::new(),
+                        crate::ir::proof_steps::term::boolean(false),
+                        crate::ir::proof_steps::term::boolean(true),
+                        crate::ir::ProofStrategy::BackendDispatch,
+                        None,
+                        Vec::new(),
+                        Some(crate::ir::proof_ir::TerminationLaw {
+                            guard: law
+                                .when
+                                .as_ref()
+                                .map(|guard| inputs.resolve_expr(guard, law_scope_ref)),
+                            entries,
+                            group: vec![fn_id],
+                            refusal: Some(why),
+                        }),
+                    )
+                }
+            }
+        } else {
+            (
+                sampled_quantifiers,
+                sampled_premises,
+                ordinary_lhs,
+                ordinary_rhs,
+                ordinary_strategy,
+                ordinary_induction,
+                ordinary_reason_inductions,
+                None,
+            )
+        };
         ir.law_theorems.push(LawTheorem {
             fn_id,
             law_name: law.name.clone(),
+            termination,
             quantifiers,
             premises,
-            claim_lhs: inputs.resolve_expr(lhs, law_scope_ref),
-            claim_rhs: inputs.resolve_expr(rhs, law_scope_ref),
+            claim_lhs,
+            claim_rhs,
             strategy,
             induction,
             reasons: law
@@ -2480,10 +2545,57 @@ pub fn populate_law_theorems(inputs: &ProofLowerInputs, ir: &mut ProofIR) {
         });
     }
     steps::populate_law_steps(inputs, ir);
+    install_closed_shrinks(inputs, ir);
+}
+
+fn install_closed_shrinks(inputs: &ProofLowerInputs, ir: &mut ProofIR) {
+    let closed: Vec<_> = ir
+        .law_theorems
+        .iter()
+        .filter_map(|theorem| {
+            let termination = theorem.termination.as_ref()?;
+            (theorem.steps.is_some() && termination.refusal.is_none()).then_some((
+                theorem.fn_id,
+                termination.guard.clone(),
+                termination.entries.clone(),
+                termination.group.clone(),
+            ))
+        })
+        .collect();
+    for (fn_id, guard, entries, group) in closed {
+        if !group.iter().all(|member| {
+            ir.law_theorems.iter().any(|theorem| {
+                theorem.fn_id == *member
+                    && theorem.steps.is_some()
+                    && theorem
+                        .termination
+                        .as_ref()
+                        .is_some_and(|termination| termination.refusal.is_none())
+            })
+        }) {
+            continue;
+        }
+        let source_name = inputs.symbol_table.fn_entry(fn_id).key.name.clone();
+        ir.fn_contracts.insert(
+            fn_id,
+            crate::ir::FnContract {
+                source_name: source_name.clone(),
+                recursion: Some(RecursionContract::ExplicitShrinks {
+                    guard,
+                    entries,
+                    group: group.clone(),
+                }),
+            },
+        );
+        let needle = format!("recursive function '{source_name}'");
+        ir.unclassified_fns
+            .retain(|issue| !issue.message.contains(&needle));
+    }
 }
 
 mod law_dependencies;
 mod law_induction;
+mod shrinks;
 
 /// The module-level bindings of `scope` (a dependency's prefix), or of the
 /// entry module for `None`.

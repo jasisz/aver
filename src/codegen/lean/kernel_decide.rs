@@ -479,6 +479,7 @@ impl Walk<'_> {
             }) => false,
             Some(
                 RecursionContract::Fuel { .. }
+                | RecursionContract::ExplicitShrinks { .. }
                 | RecursionContract::WellFoundedToNat { .. }
                 | RecursionContract::WellFoundedSequenceGap { .. }
                 | RecursionContract::WellFoundedIntPhase { .. }
