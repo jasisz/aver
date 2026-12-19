@@ -192,11 +192,31 @@ impl Env<'_> {
     /// after one cited equation. Apply that equation once at the known
     /// fact, then project its conjunction; do not split the unknown child
     /// merely to unfold the predicate which is already known to hold.
-    pub(super) fn cited_conjunct(&mut self, wanted: &Term) -> Option<Proof> {
+    pub(super) fn cited_conjunct(&mut self, wanted: &Term, unconditional: bool) -> Option<Proof> {
+        fn may_project(t: &Term, wanted: &Term) -> bool {
+            if let ResolvedExpr::Call(ResolvedCallee::Builtin(b), xs) = &t.node
+                && b == "Bool.and"
+                && xs.len() == 2
+            {
+                return xs.iter().any(|x| may_project(x, wanted));
+            }
+            matches!(
+                t.node,
+                ResolvedExpr::Ident(_) | ResolvedExpr::Resolved { .. }
+            ) || head_eq(t, wanted)
+        }
         for law in self.cited_all.clone() {
+            if unconditional && law.premise.is_some() {
+                continue;
+            }
             if !matches!(&law.rhs.node, ResolvedExpr::Call(ResolvedCallee::Builtin(b), xs)
                 if b == "Bool.and" && xs.len() == 2)
             {
+                continue;
+            }
+            // The normalization search runs at every child. An unrelated
+            // conclusion cannot project this goal, regardless of the parent.
+            if unconditional && !may_project(&law.rhs, wanted) {
                 continue;
             }
             for (hyp, eq) in self.hyps.clone().into_iter().rev() {
@@ -220,6 +240,69 @@ impl Env<'_> {
                 {
                     self.use_law(law);
                     return Some(proof);
+                }
+            }
+        }
+        None
+    }
+
+    /// Complete missing arguments from a known premise or one of its
+    /// conjuncts, then check every premise at the existing one-level limit.
+    pub(super) fn cited_parent_fact(&mut self, wanted: &Term) -> Option<Proof> {
+        if self.proving_cited_when {
+            return None;
+        }
+        for law in self.cited_all.clone() {
+            if term::bool_value(&law.rhs) != Some(true) {
+                continue;
+            }
+            let Some(when) = &law.premise else {
+                continue;
+            };
+            let mut found = Vec::new();
+            if !matches(&law.lhs, wanted, &law.givens, &mut found)
+                || ordered(&law.givens, found.clone()).is_some()
+            {
+                continue;
+            }
+            let mut patterns = vec![when.clone()];
+            let parts = super::when_lines(when);
+            if parts.len() > 1 {
+                patterns.extend(parts.into_iter().map(|(part, _)| part));
+            }
+            for pattern in patterns {
+                for (name, eq) in self.hyps.clone().into_iter().rev() {
+                    if term::bool_value(&eq.rhs) != Some(true) {
+                        continue;
+                    }
+                    let mut complete = found.clone();
+                    if !matches(&pattern, &eq.lhs, &law.givens, &mut complete) {
+                        continue;
+                    }
+                    let Some(subst) = ordered(&law.givens, complete) else {
+                        continue;
+                    };
+                    if law.fact.is_some() && !self.equality_types_fit(&law, &subst) {
+                        continue;
+                    }
+                    let premise = if pattern == *when {
+                        Proof::Hyp(name)
+                    } else {
+                        let Ok(instance) = term::subst(when, &subst) else {
+                            continue;
+                        };
+                        self.proving_cited_when = true;
+                        let proof = self.discharge_when(&law, &instance);
+                        self.proving_cited_when = false;
+                        let Some(proof) = proof else { continue };
+                        proof
+                    };
+                    self.use_law(law.clone());
+                    return Some(Proof::Law {
+                        law: law.key,
+                        subst,
+                        premise: Some(Box::new(premise)),
+                    });
                 }
             }
         }
@@ -288,6 +371,15 @@ impl Env<'_> {
         }
         // A fact inside a hypothesis that calls a predicate.
         if let Some(proof) = self.view_for(&t) {
+            return Some(proof);
+        }
+        // Premises of cited helpers need the same parent facts as ordinary
+        // evaluation, under the same one-level premise-search limit.
+        if self.open_nested
+            && let Some(proof) = self
+                .cited_conjunct(&t, true)
+                .or_else(|| self.cited_parent_fact(&t))
+        {
             return Some(proof);
         }
         // `0 <= e && e < n`: a range fact.

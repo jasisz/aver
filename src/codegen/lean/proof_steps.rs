@@ -1584,7 +1584,9 @@ impl Renderer<'_> {
                         " h_when"
                     });
                 }
-                format!("(by simpa only [beq_iff_eq, Bool.beq_eq_decide_eq] using ({application}))")
+                format!(
+                    "(by simpa only [beq_iff_eq, Bool.beq_eq_decide_eq, decide_eq_true_eq] using ({application}))"
+                )
             }
             // A module-level binding is a Lean `def` with no parameters;
             // its value is its definitional unfolding.

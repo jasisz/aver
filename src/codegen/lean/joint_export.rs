@@ -10,7 +10,7 @@ use crate::ir::proof_steps::{
 };
 use crate::ir::{
     FnId,
-    hir::{ResolvedCallee, ResolvedExpr, ResolvedPattern},
+    hir::{ResolvedCallee, ResolvedCtor, ResolvedExpr, ResolvedPattern},
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -23,19 +23,40 @@ pub(super) fn name(n: &str) -> String {
         .collect::<String>();
     format!("__aver_src_{encoded}")
 }
-fn ty(t: &Type) -> Result<String, String> {
+fn type_name(ctx: &crate::codegen::CodegenContext, id: crate::ir::TypeId) -> String {
+    let key = &ctx.symbol_table.type_entry(id).key;
+    let scope = key
+        .scope_str()
+        .map(super::syntax::aver_path_to_lean)
+        .unwrap_or_else(|| super::lean_project_name(ctx));
+    format!(
+        "_root_.{scope}.{}",
+        super::syntax::aver_path_to_lean(&key.name)
+    )
+}
+fn ty(t: &Type, ctx: &crate::codegen::CodegenContext) -> Result<String, String> {
     Ok(match t {
         Type::Int => "Int".into(),
         Type::Bool => "Bool".into(),
         Type::Unit => "Unit".into(),
         Type::Str => "String".into(),
-        Type::List(a) => format!("List ({})", ty(a)?),
-        Type::Option(a) => format!("Option ({})", ty(a)?),
-        Type::Tuple(xs) if !xs.is_empty() => xs
-            .iter()
-            .map(ty)
-            .collect::<Result<Vec<_>, _>>()?
-            .join(" × "),
+        Type::List(a) => format!("List ({})", ty(a, ctx)?),
+        Type::Option(a) => format!("Option ({})", ty(a, ctx)?),
+        Type::Named { id: Some(id), .. } => {
+            let key = &ctx.symbol_table.type_entry(*id).key;
+            if crate::codegen::proof_recognize::peano_type_named(ctx, &key.name).is_some() {
+                "Nat".into()
+            } else {
+                type_name(ctx, *id)
+            }
+        }
+        Type::Tuple(xs) if !xs.is_empty() => format!(
+            "({})",
+            xs.iter()
+                .map(|t| ty(t, ctx))
+                .collect::<Result<Vec<_>, _>>()?
+                .join(" × ")
+        ),
         _ => return Err(format!("joint Lean export does not yet support type {t:?}")),
     })
 }
@@ -161,6 +182,33 @@ impl Export<'_> {
             }
             ResolvedExpr::List(items) => format!("[{}]", xs(items)?.join(", ")),
             ResolvedExpr::Tuple(items) => format!("({})", xs(items)?.join(", ")),
+            ResolvedExpr::Ctor(
+                ResolvedCtor::User {
+                    type_id,
+                    name: variant,
+                    ..
+                },
+                args,
+            ) => {
+                let values = xs(args)?;
+                let source_type = &self.ctx.symbol_table.type_entry(*type_id).key.name;
+                match crate::codegen::proof_recognize::peano_ctor_role(
+                    self.ctx,
+                    source_type,
+                    variant,
+                ) {
+                    Some(crate::codegen::proof_recognize::PeanoCtor::Zero) => "0".into(),
+                    Some(crate::codegen::proof_recognize::PeanoCtor::Succ) => {
+                        format!("({} + 1)", values[0])
+                    }
+                    None => format!(
+                        "({}.{} {})",
+                        type_name(self.ctx, *type_id),
+                        super::syntax::lean_ctor_name(variant),
+                        values.join(" ")
+                    ),
+                }
+            }
             ResolvedExpr::Match { subject, arms } => {
                 if let [a, b] = arms.as_slice()
                     && let ResolvedPattern::Literal(Literal::Bool(first)) = &a.pattern
@@ -260,6 +308,22 @@ impl Export<'_> {
             ResolvedPattern::Literal(Literal::Int(i)) => i.to_string(),
             ResolvedPattern::EmptyList => "[]".into(),
             ResolvedPattern::Cons(h, t) => format!("{} :: {}", bind(h), bind(t)),
+            ResolvedPattern::Ctor(ctor @ ResolvedCtor::User { .. }, bindings) => {
+                let bindings = bindings.iter().map(|n| bind(n)).collect();
+                super::pattern::emit_pattern(
+                    &ResolvedPattern::Ctor(ctor.clone(), bindings),
+                    self.ctx,
+                )
+            }
+            ResolvedPattern::Tuple(items) if !items.is_empty() => {
+                let mut patterns = Vec::new();
+                for item in items {
+                    let (pattern, scope) = self.pattern(item, &env)?;
+                    patterns.push(pattern);
+                    env = scope;
+                }
+                format!("({})", patterns.join(", "))
+            }
             _ => return Err("joint Lean export does not yet support this pattern".into()),
         };
         Ok((p, env))
@@ -268,7 +332,7 @@ impl Export<'_> {
         d.params
             .iter()
             .zip(&d.param_types)
-            .map(|(n, t)| Ok(format!("({} : {})", name(n), ty(t)?)))
+            .map(|(n, t)| Ok(format!("({} : {})", name(n), ty(t, self.ctx)?)))
             .collect::<Result<Vec<_>, String>>()
             .map(|p| p.join(" "))
     }
@@ -310,7 +374,7 @@ impl Export<'_> {
             props.join(" ∧ ")
         })
     }
-    fn tactic(&self) -> String {
+    fn simp_defs(&self) -> String {
         let mut defs = vec![
             "Domain".into(),
             "Post".into(),
@@ -328,9 +392,16 @@ impl Export<'_> {
             .into_iter()
             .map(str::to_string),
         );
+        defs.join(", ")
+    }
+    fn simplify_tactic(&self) -> String {
+        format!("(try simp only [{}] at *)", self.simp_defs())
+    }
+    fn tactic(&self) -> String {
         format!(
-            "(try simp only [{}] at *) <;> ((try simp [*]) <;> omega)",
-            defs.join(", ")
+            "first | ({} <;> ((try simp [*]) <;> omega)) | ((try simp_all [{}]) <;> (repeat' apply And.intro) <;> (first | exact decide_eq_true (by omega) | omega))",
+            self.simplify_tactic(),
+            self.simp_defs()
         )
     }
     fn decrease(&self, arity: usize) -> String {
@@ -355,6 +426,31 @@ impl Export<'_> {
         if let ResolvedExpr::Match { subject, arms } = &t.node {
             return self.walk(subject, e, indent, mode, &|this, value, pad| {
                 let eq = this.fresh();
+                // Keep the failed literal tests in scope for the fallback.
+                // A wildcard `match` arm alone does not give Lean those
+                // exclusions when proving the original source equation.
+                if let Some((fallback, literals)) = arms.split_last()
+                    && !literals.is_empty()
+                    && literals.iter().all(|a| matches!(a.pattern, ResolvedPattern::Literal(Literal::Int(_))))
+                    && matches!(fallback.pattern, ResolvedPattern::Wildcard | ResolvedPattern::Ident(_))
+                {
+                    let mut out = String::new();
+                    let mut branch_pad = pad.to_owned();
+                    for arm in literals {
+                        let ResolvedPattern::Literal(Literal::Int(i)) = &arm.pattern else { unreachable!() };
+                        let test = this.fresh();
+                        out.push_str(&format!("{branch_pad}by_cases {test} : {value} = ({i} : Int)\n{branch_pad}·\n"));
+                        out.push_str(&this.walk(&arm.body, e, &format!("{branch_pad}  "), mode, done)?);
+                        out.push_str(&format!("{branch_pad}·\n"));
+                        branch_pad.push_str("  ");
+                    }
+                    let mut scope = e.clone();
+                    if let ResolvedPattern::Ident(n) = &fallback.pattern {
+                        scope.insert(n.clone(), value.clone());
+                    }
+                    out.push_str(&this.walk(&fallback.body, &scope, &branch_pad, mode, done)?);
+                    return Ok(out);
+                }
                 // A proof-dependent Bool match cannot in general be rewritten
                 // beneath its subtype result. A decidable proposition gives
                 // the same branches and the standard dite reduction lemmas.
@@ -468,8 +564,8 @@ impl Export<'_> {
                 match mode {
                     Mode::Step => {
                         let arity = self.spec(*id).entries.len();
-                        out.push_str(&format!("{pad}let {r} := rec ⟨{target}, {h}⟩ (by dsimp [Rel, rank, Prod.lex, Nat.lt_wfRel, measure, invImage, InvImage]; {} <;> ({}))\n",self.tactic().replace(" <;> ((try simp [*]) <;> omega)",""),self.decrease(arity)));
-                        out.push_str(&format!("{pad}let {value} : {} := {r}.val\n{pad}have {value}_eq : {value} = {r}.val := rfl\n{pad}have {r}_post : {predicate} := {r}.property\n{pad}clear_value {value}\n",ty(&d.ret)?));
+                        out.push_str(&format!("{pad}let {r} := rec ⟨{target}, {h}⟩ (by dsimp [Rel, rank, Prod.lex, Nat.lt_wfRel, measure, invImage, InvImage]; {} <;> ({}))\n",self.simplify_tactic(),self.decrease(arity)));
+                        out.push_str(&format!("{pad}let {value} : {} := {r}.val\n{pad}have {value}_eq : {value} = {r}.val := rfl\n{pad}have {r}_post : {predicate} := {r}.property\n{pad}clear_value {value}\n",ty(&d.ret, self.ctx)?));
                     }
                     Mode::Law => {
                         out.push_str(&format!(
@@ -574,8 +670,8 @@ pub(super) fn export(s: &Script, ctx: &crate::codegen::CodegenContext) -> Result
     if group.is_empty() {
         return Err("empty joint group".into());
     }
-    if !s.consts.is_empty() || !s.decls.sums.is_empty() || !s.decls.recs.is_empty() {
-        return Err("joint Lean export does not yet render declared types or constants".into());
+    if !s.consts.is_empty() || !s.decls.recs.is_empty() {
+        return Err("joint Lean export does not yet render records or constants".into());
     }
     let mut x = Export {
         s,
@@ -613,7 +709,7 @@ pub(super) fn export(s: &Script, ctx: &crate::codegen::CodegenContext) -> Result
             "  | .{} {} => {}\n",
             name(&d.name),
             x.args(d),
-            ty(&d.ret)?
+            ty(&d.ret, ctx)?
         ));
     }
     out.push_str("\nabbrev Post (i : Input) : Output i → Prop :=\n  match i with\n");
@@ -622,7 +718,7 @@ pub(super) fn export(s: &Script, ctx: &crate::codegen::CodegenContext) -> Result
             "  | .{} {} => fun (answer : {}) => {}\n",
             name(&d.name),
             x.args(d),
-            ty(&d.ret)?,
+            ty(&d.ret, ctx)?,
             x.post(d, &Env::new(), "answer")?
         ));
     }
@@ -693,7 +789,7 @@ def step (s : State)
             name(&d.name),
             x.args(d),
             x.guard_prop(d, &Env::new())?,
-            ty(&d.ret)?,
+            ty(&d.ret, ctx)?,
             x.post(d, &Env::new(), "r")?
         ));
         if let Some(guard) = &x.spec(d.fn_id).guard {
@@ -733,7 +829,7 @@ theorem {post} {ps} (h : Domain ({c} {args})) :
   rw [{at} {args} h]
   exact (checked ⟨{c} {args}, h⟩).property
 "#,
-            ret = ty(&d.ret)?,
+            ret = ty(&d.ret, ctx)?,
             outside = name(&format!("{}.outside", d.name)),
             at = name(&format!("{}.at", d.name)),
             value = name(&format!("{}.value", d.name)),
@@ -786,7 +882,7 @@ impl Export<'_> {
         let ps = ob
             .types
             .iter()
-            .map(|(n, t)| Ok(format!("({} : {})", name(n), ty(t)?)))
+            .map(|(n, t)| Ok(format!("({} : {})", name(n), ty(t, x.ctx)?)))
             .collect::<Result<Vec<_>, String>>()?
             .join(" ");
         let premise = ob

@@ -1,0 +1,30 @@
+module SumResultJoint
+    intent = "Declared-sum inputs, matches and results in a joint model."
+
+type Packet
+    First(List<Int>)
+    Next(List<Int>)
+
+fn unread(first: Packet) -> List<Int>
+    match first
+        Packet.First(xs) -> xs
+        Packet.Next(xs) -> xs
+
+fn consume(first: Packet) -> Packet
+    match first
+        Packet.First(xs) -> match xs
+            [] -> Packet.First([])
+            [_, ..rest] -> consume(consume(Packet.Next(rest)))
+        Packet.Next(xs) -> match xs
+            [] -> Packet.Next([])
+            [op, ..rest] -> match op == 0
+                true -> Packet.Next(xs)
+                false -> consume(Packet.First(rest))
+
+verify consume law bounded
+    given first: Packet = [Packet.First([]), Packet.First([1, 0]), Packet.Next([0, 1])]
+    List.len(unread(consume(first))) <= List.len(unread(first)) holds
+
+verify consume law ends
+    using [consume.bounded]
+    shrinks List.len(unread(first))

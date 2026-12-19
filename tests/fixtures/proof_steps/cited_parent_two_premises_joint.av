@@ -1,0 +1,53 @@
+module CitedParentTwoPremisesJoint
+    intent = "Infer the missing child from one premise and still require the Boolean gate."
+
+type Tree
+    Leaf(Bool)
+    Pair(Tree, Tree)
+    Many(List<Tree>)
+
+fn good(word: Tree) -> Bool
+    match word
+        Tree.Leaf(flag) -> flag
+        Tree.Pair(one, two) -> Bool.and(good(one), good(two))
+        Tree.Many(words) -> allGood(words)
+
+fn allGood(words: List<Tree>) -> Bool
+    match words
+        [] -> true
+        [first, ..rest] -> Bool.and(good(first), allGood(rest))
+
+fn permitted(word: Tree, flag: Bool) -> Bool
+    Bool.and(good(word), flag)
+
+fn consume(word: Tree, fuel: Int, flag: Bool) -> Tree
+    match fuel <= 0
+        true -> word
+        false -> match word
+            Tree.Pair(one, two) -> consume(consume(one, fuel - 1, flag), fuel - 1, flag)
+            Tree.Leaf(_) -> word
+            Tree.Many(words) -> word
+
+verify good law first
+    given one: Tree = [Tree.Leaf(true), Tree.Leaf(false)]
+    given two: Tree = [Tree.Leaf(true), Tree.Many([])]
+    given flag: Bool = [false, true]
+    when good(Tree.Pair(one, two))
+    when flag
+    using []
+    permitted(one, flag) holds
+
+verify consume law bounded
+    given word: Tree = [Tree.Leaf(true), Tree.Pair(Tree.Leaf(true), Tree.Many([]))]
+    given fuel: Int = [0, 1, 4]
+    given flag: Bool = [false, true]
+    when Bool.and(permitted(word, flag), 0 <= fuel)
+    permitted(consume(word, fuel, flag), flag) holds
+
+verify consume law ends
+    given word: Tree = [Tree.Leaf(true), Tree.Pair(Tree.Leaf(true), Tree.Many([]))]
+    given fuel: Int = [0, 1, 4]
+    given flag: Bool = [false, true]
+    when Bool.and(permitted(word, flag), 0 <= fuel)
+    using [good.first, consume.bounded]
+    shrinks fuel
