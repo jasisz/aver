@@ -1784,7 +1784,7 @@ impl Env<'_> {
         if let Some(p) = self.discharge(t) {
             return Some(p);
         }
-        if let Some(p) = self.cited_conjunct(t) {
+        if let Some(p) = self.cited_conjunct(t, false) {
             return Some(p);
         }
         let fuel = self.fuel;

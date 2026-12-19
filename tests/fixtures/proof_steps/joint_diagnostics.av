@@ -1,0 +1,32 @@
+module JointDiagnostics
+    intent = "Both members must be attempted, and all obligations must pass before publication."
+
+fn left(xs: List<Int>) -> List<Int>
+    match xs
+        [] -> []
+        [_, ..rest] -> right(left(rest))
+
+fn right(xs: List<Int>) -> List<Int>
+    match xs
+        [] -> []
+        [_, ..rest] -> left(right(rest))
+
+verify left law bounded
+    given xs: List<Int> = [[], [1], [1, 2]]
+    List.len(left(xs)) <= List.len(xs) holds
+
+verify right law bounded
+    given xs: List<Int> = [[], [1], [1, 2]]
+    List.len(right(xs)) <= List.len(xs) holds
+
+verify left law ends
+    using [left.bounded, right.bounded]
+    shrinks
+        List.len(xs)
+        0
+
+verify right law ends
+    using [left.bounded, right.bounded]
+    shrinks
+        List.len(xs)
+        0

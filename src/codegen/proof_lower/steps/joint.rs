@@ -209,6 +209,7 @@ fn produce_group(
     decls::declare_types(inputs, &mut script);
     let texts = crate::proof_kernel::joint_goals(&sexpr::script(&script, symbols)?)?;
     let mut proofs = Vec::new();
+    let mut failures = Vec::new();
     for text in texts {
         let ob = read_goal(&script, symbols, &text)?;
         let parts = when_lines(ob.premise.as_ref().unwrap_or(&term::boolean(true)));
@@ -224,14 +225,31 @@ fn produce_group(
             .collect();
         let using = Some(script.laws.clone());
         let mut hints = Found::default();
-        let part=prove_part(inputs,root,&ob,&known,&using,&[],&[],None,false,env::FUEL,&mut hints,ob.key.ends_with(".jointBody"))
-            .map_err(|why| {
+        let part = match prove_part(
+            inputs,
+            root,
+            &ob,
+            &known,
+            &using,
+            &[],
+            &[],
+            None,
+            false,
+            env::FUEL,
+            &mut hints,
+            ob.key.ends_with(".jointBody"),
+        ) {
+            Ok(part) => part,
+            Err(why) => {
+                failures.push(
                 if ob.key.ends_with(".jointGuard") {
                     format!("joint goal {}: result-law premise does not imply the guard: {why}", ob.key)
                 } else {
                     format!("joint goal {} remains open: access (including strictly smaller calls) and every exit result must hold: {why}", ob.key)
-                }
-            })?;
+                });
+                continue;
+            }
+        };
         let mut p = part.proof;
         for (j, (t, q)) in parts.into_iter().enumerate().rev() {
             p = Proof::Have {
@@ -257,6 +275,12 @@ fn produce_group(
             }
         }
         proofs.push(p);
+    }
+    // Every member gets its own search, but publication is still all-or-nothing.
+    // In particular, never attach the shorter list of successful proofs to the
+    // joint script when any generated obligation remains open.
+    if !failures.is_empty() {
+        return Err(failures.join("\n"));
     }
     let evidence: Vec<_> = crate::proof_kernel::citation_scripts(&script, &ir.law_theorems)
         .into_iter()

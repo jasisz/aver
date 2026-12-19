@@ -1078,6 +1078,20 @@ impl Env<'_> {
         if let Some(proof) = self.view_for(cur) {
             return Ok(Some(Step::Progress(Box::new((proof, term::boolean(true))))));
         }
+        // Use a cited parent fact before the unknown child unfolds. Only
+        // the second search uses this lookup: project an unconditional equation,
+        // or infer missing arguments from a hypothesis and check every premise.
+        if self.open_nested
+            && matches!(
+                cur.node,
+                ResolvedExpr::Call(ResolvedCallee::Fn(_), _) | ResolvedExpr::BinOp(_, _, _)
+            )
+            && let Some(proof) = self
+                .cited_conjunct(cur, true)
+                .or_else(|| self.cited_parent_fact(cur))
+        {
+            return Ok(Some(Step::Progress(Box::new((proof, term::boolean(true))))));
+        }
         if let Some(step) = self.cited_int_equality(cur) {
             return Ok(Some(step));
         }
