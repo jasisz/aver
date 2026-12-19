@@ -3,8 +3,8 @@ module Citations
         "Check the complete proof closure offered to a termination law, independently of selection."
         "Every cited statement is pinned to a checked script. Cycles, missing proofs, laws of the"
         "same source recursive component and dependencies on its termination are refused."
-    exposes [check]
-    depends [Kernel.Term, Kernel.Proof, Kernel.Sexp, Kernel.Decode, Kernel.Check, Kernel.Induct]
+    exposes [check, checkProof]
+    depends [Kernel.Term, Kernel.Proof, Kernel.Sexp, Kernel.Decode, Kernel.Check, Kernel.Induct, Kernel.Joint]
     effects []
 
 fn read(text: String) -> Result<Script, String>
@@ -24,7 +24,7 @@ fn check(text: String, evidence: List<String>) -> Result<String, String>
     match root.obligation.ends == ""
         true -> Result.Err("citation closure requires a termination obligation")
         false -> match walk(root.laws, scripts, group, [root.obligation.key], [])?
-            _ -> Kernel.Check.checkScript(root)
+            _ -> checkProof(root)
 
 fn definitions(ss: List<Script>, ds: List<Def>) -> Result<List<Def>, String>
     match ss
@@ -67,5 +67,26 @@ fn walk(ls: List<Law>, ss: List<Script>, group: List<Def>, path: List<String>, c
 
 fn checkedThen(l: Law, s: Script, rest: List<Law>, ss: List<Script>, group: List<Def>, path: List<String>, checked: List<String>) -> Result<List<String>, String>
     more = walk(s.laws, ss, group, List.prepend(l.key, path), checked)?
-    Kernel.Check.checkScript(s)?
+    checkProof(s)?
     walk(rest, ss, group, path, List.prepend(l.key, more))
+
+fn checkProof(s: Script) -> Result<String, String>
+    ? "Joint publication has the same independent closure check, with its complete group forbidden."
+    match s.proof
+        Proof.PJoint(root, results, proofs, evidence) -> joint(s, root, evidence)
+        _ -> Kernel.Check.checkScript(s)
+
+fn joint(s: Script, root: String, offered: List<Script>) -> Result<String, String>
+    evidence = jointEvidence(offered)
+    Kernel.Joint.agree(s, evidence)?
+    ds = definitions(List.prepend(s, evidence), [])?
+    group = Kernel.Induct.component(root, ds, ds)
+    walk(s.laws, evidence, group, [s.obligation.key], [])?
+    Kernel.Check.checkScript(s)
+
+fn jointEvidence(ss: List<Script>) -> List<Script>
+    match ss
+        [] -> []
+        [s, ..rest] -> match s.proof
+            Proof.PJoint(root, results, proofs, more) -> List.prepend(s, jointEvidence(List.concat(more, rest)))
+            _ -> List.prepend(s, jointEvidence(rest))

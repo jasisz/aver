@@ -412,6 +412,32 @@ fn bindings(subst: &[(String, Term)], names: &dyn Names) -> Result<String, Strin
 
 pub fn proof(p: &Proof, names: &dyn Names) -> Result<String, String> {
     Ok(match p {
+        Proof::Joint {
+            root,
+            results,
+            goals,
+            evidence,
+        } => {
+            let results = results
+                .iter()
+                .map(|l| law_text(l, names))
+                .collect::<Result<Vec<_>, _>>()?
+                .join(" ");
+            let goals = goals
+                .iter()
+                .map(|p| proof(p, names))
+                .collect::<Result<Vec<_>, _>>()?
+                .join(" ");
+            let evidence = evidence
+                .iter()
+                .map(|s| super::shared::unshare(&script(s, names)?))
+                .collect::<Result<Vec<_>, _>>()?
+                .join(" ");
+            format!(
+                "(joint {} ({results}) ({goals}) ({evidence}))",
+                names.fn_name(*root)
+            )
+        }
         Proof::Refl(t) => format!("(refl {})", term(t, names)?),
         Proof::Symm(p) => format!("(symm {})", proof(p, names)?),
         Proof::Trans { terms, steps } => {
@@ -924,4 +950,21 @@ fn ih_body(ih: &super::IhAt, names: &dyn Names) -> Result<String, String> {
         .collect::<Result<Vec<_>, String>>()?
         .join(" ");
     Ok(format!("{} ({at}) ({carry})", ih.name))
+}
+
+fn law_text(l: &super::LawRef, names: &dyn Names) -> Result<String, String> {
+    let givens = l
+        .types
+        .iter()
+        .map(|(n, t)| format!("({n} {})", ty_text(t, names)))
+        .collect::<Vec<_>>()
+        .join(" ");
+    Ok(format!(
+        "(law {} {} ({givens}) {} {} {})",
+        l.key,
+        ends(l.ends, names),
+        premise(&l.premise, names)?,
+        term(&l.lhs, names)?,
+        term(&l.rhs, names)?
+    ))
 }

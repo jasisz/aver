@@ -3,13 +3,13 @@ module Verdict
         "One step script in, the law it proves or the refusal of its first wrong step out."
         "Pure: the CLI in main.av and the aver binary (src/proof_kernel, generated) both call it."
     exposes [verdict]
-    depends [Kernel.Sexp, Kernel.Decode, Kernel.Check]
+    depends [Kernel.Sexp, Kernel.Decode, Kernel.Check, Kernel.Citations]
     effects []
 
 fn verdict(text: String) -> Result<String, String>
     ? "Read one script and check it: the law it proves, or the refusal."
     sexp = Kernel.Sexp.readAll(text)?
-    Kernel.Check.checkScript(Kernel.Decode.script(sexp)?)
+    Kernel.Citations.checkProof(Kernel.Decode.script(sexp)?)
 
 verify verdict
     verdict("(steps 18 (obligation k () (none) (i 1) (i 1)) (defs) (consts) (sums) (recs) (sigs) (laws) (proof (refl (i 1))))") => Result.Ok("k")

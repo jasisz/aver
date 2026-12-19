@@ -4,7 +4,7 @@ module Check
         "definitions and the hypotheses in scope, and compare the last one with the claim."
         "A refused step is named by its path from the root of the proof."
     exposes [Env, conclude, checkScript, emptyEnv]
-    depends [Kernel.Term, Kernel.Subst, Kernel.Proof, Kernel.Rules, Kernel.Eval, Kernel.Finite, Kernel.Induct, Kernel.Structural, Kernel.Terminate, Kernel.Ring, Kernel.Types]
+    depends [Kernel.Term, Kernel.Subst, Kernel.Proof, Kernel.Rules, Kernel.Eval, Kernel.Finite, Kernel.Induct, Kernel.Structural, Kernel.Terminate, Kernel.Ring, Kernel.Types, Kernel.Inhabited, Kernel.Joint]
     effects []
 
 record Env
@@ -89,7 +89,10 @@ fn declarationsTyped(env: Env, path: String) -> Result<Unit, String>
     Kernel.Types.sumVariantsTyped(scope.sums, tyEnv(scope), path)?
     Kernel.Types.recordFieldsUnique(scope.recs, path)?
     defsTyped(scope.defs, scope, path)?
-    constsTyped(scope.consts, scope, path)
+    constsTyped(scope.consts, scope, path)?
+    match Kernel.Inhabited.check(tyEnv(scope))
+        Result.Ok(u) -> Result.Ok(Unit)
+        Result.Err(why) -> Result.Err("step {path}: {why}")
 
 verify declarationsTyped
     declarationsTyped(Env(defs = [Def(name = "cast", params = [Kernel.Term.typed("x", Ty.TyStr)], ret = Ty.TyInt, lets = [], body = Term.TVar("x"))], consts = [], laws = [], hyps = [], vars = [], sums = [], recs = [], sigs = []), "proof") => Result.Err("step proof: definition cast has type String, declared Int")
@@ -322,6 +325,7 @@ verify refuse
 fn conclude(p: Proof, env: Env, path: String) -> Result<Eqn, String>
     ? "The equation a step proves, or the refusal of the first wrong step under it."
     match p
+        Proof.PJoint(root, results, proofs, evidence) -> refuse(path, "a joint proof must be the whole script")
         Proof.PRefl(t) -> Result.Ok(Eqn(lhs = t, rhs = t))
         Proof.PSymm(q) -> flip(conclude(q, env, path + "/symm")?)
         Proof.PTrans(ts, ps) -> trans(ts, ps, env, path)
@@ -1389,8 +1393,10 @@ fn checkScript(s: Script) -> Result<String, String>
     declarationsTyped(env, "proof")?
     shrinksTyped(s.shrinks, s.defs, env)?
     statementTyped(s.obligation, env)?
-    e = conclude(s.proof, env, "proof")?
-    match e == Eqn(lhs = s.obligation.lhs, rhs = s.obligation.rhs)
+    e = match s.proof
+        Proof.PJoint(root, results, proofs, evidence) -> checkJoint(s, root, results, proofs, evidence)
+        _ -> conclude(s.proof, env, "proof")
+    match e? == Eqn(lhs = s.obligation.lhs, rhs = s.obligation.rhs)
         true -> Result.Ok(s.obligation.key)
         false -> Result.Err("step proof: the proof ends at a different equation than the claim")
 
@@ -2297,3 +2303,19 @@ fn hypEquations(hs: List<Hyp>) -> List<Eqn>
     match hs
         [] -> []
         [h, ..rest] -> List.prepend(h.eqn, hypEquations(rest))
+
+fn checkJoint(s: Script, root: String, results: List<Law>, proofs: List<Proof>, evidence: List<Script>) -> Result<Eqn, String>
+    goals = Kernel.Joint.goals(s, root, results)?
+    Kernel.Types.unique(lawKeys(results), [], "joint result laws repeat key")?
+    jointGoals(goals, proofs, s)?
+    Result.Ok(Eqn(lhs = s.obligation.lhs, rhs = s.obligation.rhs))
+
+fn jointGoals(goals: List<Law>, proofs: List<Proof>, s: Script) -> Result<Unit, String>
+    match (goals, proofs)
+        ([], []) -> Result.Ok(Unit)
+        ([g, ..gs], [p, ..ps]) -> match p
+            Proof.PJoint(root, ls, qs, es) -> Result.Err("joint generated goals require ordinary proofs")
+            _ -> match checkScript(Script.update(s, obligation = g, proof = p))
+                Result.Err(why) -> Result.Err("joint goal {g.key}: {why}")
+                Result.Ok(_) -> jointGoals(gs, ps, s)
+        _ -> Result.Err("joint proof count differs from the generated goals")

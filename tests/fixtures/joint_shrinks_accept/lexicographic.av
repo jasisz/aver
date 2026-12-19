@@ -1,0 +1,23 @@
+module JointAcceptance
+    intent = "Joint access and result obligations follow every evaluated call."
+    effects []
+
+fn f(a: Int, b: Int) -> Int
+    match b <= 0
+        true -> match a <= 0
+            true -> 0
+            false -> f(a - 1, 0)
+        false -> f(a, f(a, b - 1))
+
+verify f law small
+    given a: Int = [0]
+    given b: Int = [0]
+    when Bool.and(0 <= a, 0 <= b)
+    Bool.and(0 <= f(a, b), f(a, b) <= b) holds
+
+verify f law ends
+    when Bool.and(0 <= a, 0 <= b)
+    using [f.small]
+    shrinks 
+        a
+        b

@@ -294,6 +294,18 @@ fn needed_defs(goal: &Script, proof: &Proof) -> Vec<Def> {
         let all = |ps: &[Proof], out: &mut Vec<FnId>| ps.iter().for_each(|q| named(q, out));
         let mut terms: Vec<&Term> = Vec::new();
         match p {
+            Proof::Joint {
+                root,
+                goals,
+                evidence,
+                ..
+            } => {
+                out.push(*root);
+                all(goals, out);
+                for s in evidence {
+                    out.extend(s.defs.iter().map(|d| d.fn_id));
+                }
+            }
             Proof::Refl(t) | Proof::Proj { term: t } | Proof::Cell { list: t } => terms.push(t),
             Proof::Symm(q) => named(q, out),
             Proof::Trans { terms: ts, steps } => {

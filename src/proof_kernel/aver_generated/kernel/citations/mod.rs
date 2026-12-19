@@ -53,7 +53,7 @@ fn __mutual_tco_trampoline_1(
                         checked,
                     )
                 }?;
-                crate::proof_kernel::aver_generated::kernel::check::checkScript(s)?;
+                crate::proof_kernel::aver_generated::kernel::citations::checkProof(s)?;
                 let __arg10 @ _ = aver_rt::AverList::prepend_owned(l.key, more);
                 __MutualTco1::Walk(rest, __arg10)
             }
@@ -150,7 +150,7 @@ pub fn check(
                     )
                 }
             }?;
-            crate::proof_kernel::aver_generated::kernel::check::checkScript(root)
+            crate::proof_kernel::aver_generated::kernel::citations::checkProof(root)
         }
     }
 }
@@ -363,6 +363,102 @@ pub fn forbidden(
                     ))
             }
             None => false,
+        }
+    }
+}
+
+/// Joint publication has the same independent closure check, with its complete group forbidden.
+pub fn checkProof(
+    mut s @ _: crate::proof_kernel::aver_generated::kernel::proof::Script,
+) -> Result<AverStr, AverStr> {
+    crate::proof_kernel::cancel_checkpoint();
+    {
+        let __t = &s.proof;
+        match __t.view() {
+            crate::proof_kernel::aver_generated::kernel::proof::Proof__view::PJoint(
+                __root_fields,
+            ) => {
+                let root = __root_fields.0.clone();
+                let results = __root_fields.1.clone();
+                let proofs = __root_fields.2.clone();
+                let evidence = __root_fields.3.clone();
+                crate::proof_kernel::aver_generated::kernel::citations::joint(s, &root, &evidence)
+            }
+            _ => crate::proof_kernel::aver_generated::kernel::check::checkScript(s),
+        }
+    }
+}
+
+pub fn joint(
+    mut s @ _: crate::proof_kernel::aver_generated::kernel::proof::Script,
+    root @ _: &AverStr,
+    offered @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Script>,
+) -> Result<AverStr, AverStr> {
+    crate::proof_kernel::cancel_checkpoint();
+    let evidence @ _ =
+        crate::proof_kernel::aver_generated::kernel::citations::jointEvidence(offered);
+    crate::proof_kernel::aver_generated::kernel::joint::agree(&s, &evidence)?;
+    let ds @ _ = {
+        let __arg8 @ _ = aver_rt::AverList::prepend(s.clone(), &evidence);
+        {
+            let __arg9 @ _ = <aver_rt::AverList<
+                crate::proof_kernel::aver_generated::kernel::proof::Def,
+            >>::empty();
+            crate::proof_kernel::aver_generated::kernel::citations::definitions(&__arg8, __arg9)
+        }
+    }?;
+    let group @ _ = crate::proof_kernel::aver_generated::kernel::induct::component(root, &ds, &ds);
+    {
+        let __arg10 @ _ =
+            aver_rt::AverList::prepend_owned(s.obligation.key.clone(), aver_rt::AverList::empty());
+        {
+            let __arg11 @ _ = <aver_rt::AverList<AverStr>>::empty();
+            crate::proof_kernel::aver_generated::kernel::citations::walk(
+                s.laws.clone(),
+                &evidence,
+                &group,
+                &__arg10,
+                __arg11,
+            )
+        }
+    }?;
+    crate::proof_kernel::aver_generated::kernel::check::checkScript(s)
+}
+
+#[inline(always)]
+pub fn jointEvidence(
+    ss @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Script>,
+) -> aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Script> {
+    crate::proof_kernel::cancel_checkpoint();
+    {
+        let __list_subject = ss;
+        match aver_rt::list_uncons(__list_subject) {
+            Some((s, rest)) => {
+                let __t = &s.proof;
+                match __t.view() {
+                    crate::proof_kernel::aver_generated::kernel::proof::Proof__view::PJoint(
+                        __root_fields,
+                    ) => {
+                        let root = __root_fields.0.clone();
+                        let results = __root_fields.1.clone();
+                        let proofs = __root_fields.2.clone();
+                        let more = __root_fields.3.clone();
+                        aver_rt::AverList::prepend_owned(s.clone(), {
+                            let __arg7 @ _ = aver_rt::AverList::concat(&more, &rest);
+                            crate::proof_kernel::aver_generated::kernel::citations::jointEvidence(
+                                &__arg7,
+                            )
+                        })
+                    }
+                    _ => aver_rt::AverList::prepend_owned(
+                        s.clone(),
+                        crate::proof_kernel::aver_generated::kernel::citations::jointEvidence(
+                            &rest,
+                        ),
+                    ),
+                }
+            }
+            None => aver_rt::AverList::empty(),
         }
     }
 }

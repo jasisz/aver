@@ -142,12 +142,13 @@ fn termination_uses_only_closed_explicit_citations() {
 #[test]
 fn termination_rejects_source_scc_and_citation_cycles() {
     let dir = tempfile::tempdir().unwrap();
-    for (using, helper_using, message) in [
-        ("peer.reflexive", "", "same recursive component"),
+    for (using, helper_using, message, source_valid) in [
+        ("peer.reflexive", "", "no shrinks contract", true),
         (
             "helper.identity",
             "    using [drain.ends]\n",
             "cyclic 'using'",
+            false,
         ),
     ] {
         let source = format!(
@@ -160,7 +161,12 @@ fn termination_rejects_source_scc_and_citation_cycles() {
             .arg(path)
             .output()
             .unwrap();
-        assert!(!out.status.success(), "{}", format_output(&out));
+        assert_eq!(
+            out.status.success(),
+            source_valid,
+            "{}",
+            format_output(&out)
+        );
         assert!(
             format_output(&out).contains(message),
             "{}",

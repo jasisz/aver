@@ -1,0 +1,19 @@
+module HiddenMeasure
+    intent = "The joint dependency walk reaches unadmitted recursion behind a nonrecursive helper."
+    effects []
+
+fn stuck(n: Int) -> Int
+    stuck(n)
+
+fn measure(n: Int) -> Int
+    unused = stuck(n)
+    0
+
+fn f(n: Int) -> Int
+    match n <= 0
+        true -> 0
+        false -> f(n - 1)
+
+verify f law ends
+    when n == 0
+    shrinks measure(n)

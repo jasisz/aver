@@ -1,0 +1,30 @@
+module JointOpaqueHelper
+    intent = "Shrinks speaks about its own group; an outside unadmitted helper stays opaque."
+    effects []
+
+fn stuck(n: Int) -> Int
+    stuck(n)
+
+fn helper(n: Int) -> Int
+    stuck(n)
+
+fn f(n: Int) -> Int
+    unused = helper(n)
+    match n <= 0
+        true -> 0
+        false -> f(n - 1)
+
+verify f law nonnegative
+    given n: Int = [0]
+    when 0 <= n
+    0 <= f(n) holds
+
+verify f law ends
+    when 0 <= n
+    using [f.nonnegative]
+    shrinks n
+
+verify helper law opaqueValue
+    given n: Int = [0]
+    using []
+    helper(n) => 0

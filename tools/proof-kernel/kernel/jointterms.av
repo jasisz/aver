@@ -1,0 +1,138 @@
+module JointTerms
+    intent = "Term children in evaluation order and capture-free names for joint continuations."
+    exposes [children, rebuild, names, namesAll, prefix, alpha, variables]
+    depends [Kernel.Term, Kernel.Subst]
+    effects []
+
+fn fields(fs: List<Field>) -> List<Term>
+    match fs
+        [] -> []
+        [f, ..rest] -> List.prepend(f.value, fields(rest))
+
+fn children(t: Term) -> List<Term>
+    match t
+        Term.TGet(x, f) -> [x]
+        Term.TNeg(x) -> [x]
+        Term.TOp(o, a, b) -> [a, b]
+        Term.TCall(f, xs) -> xs
+        Term.TBi(f, xs) -> xs
+        Term.TCtor(f, xs) -> xs
+        Term.TParts(xs) -> xs
+        Term.TList(xs) -> xs
+        Term.TTuple(xs) -> xs
+        Term.TRec(n, fs) -> fields(fs)
+        Term.TUpd(n, b, fs) -> List.prepend(b, fields(fs))
+        Term.TMatch(s, arms) -> List.prepend(s, armBodies(arms))
+        _ -> []
+
+fn armBodies(xs: List<Arm>) -> List<Term>
+    match xs
+        [] -> []
+        [a, ..rest] -> List.prepend(a.body, armBodies(rest))
+
+fn newFields(fs: List<Field>, xs: List<Term>) -> List<Field>
+    match (fs, xs)
+        ([f, ..rest], [x, ..more]) -> List.prepend(Field(name = f.name, value = x), newFields(rest, more))
+        _ -> []
+
+fn rebuild(t: Term, xs: List<Term>) -> Term
+    match (t, xs)
+        (Term.TGet(x, f), [a]) -> Term.TGet(a, f)
+        (Term.TNeg(x), [a]) -> Term.TNeg(a)
+        (Term.TOp(o, a, b), [x, y]) -> Term.TOp(o, x, y)
+        (Term.TCall(f, old), _) -> Term.TCall(f, xs)
+        (Term.TBi(f, old), _) -> Term.TBi(f, xs)
+        (Term.TCtor(f, old), _) -> Term.TCtor(f, xs)
+        (Term.TParts(old), _) -> Term.TParts(xs)
+        (Term.TList(old), _) -> Term.TList(xs)
+        (Term.TTuple(old), _) -> Term.TTuple(xs)
+        (Term.TRec(n, fs), _) -> Term.TRec(n, newFields(fs, xs))
+        (Term.TUpd(n, b, fs), [x, ..rest]) -> Term.TUpd(n, x, newFields(fs, rest))
+        _ -> t
+
+fn names(t: Term) -> List<String>
+    match t
+        Term.TVar(n) -> [n]
+        Term.TMatch(s, arms) -> List.concat(names(s), armNames(arms))
+        _ -> namesAll(children(t))
+
+fn namesAll(ts: List<Term>) -> List<String>
+    match ts
+        [] -> []
+        [t, ..rest] -> List.concat(names(t), namesAll(rest))
+
+fn armNames(xs: List<Arm>) -> List<String>
+    match xs
+        [] -> []
+        [a, ..rest] -> List.concat(Kernel.Subst.patNames(a.pattern), List.concat(names(a.body), armNames(rest)))
+
+fn clashes(p: String, ns: List<String>) -> Bool
+    match ns
+        [] -> false
+        [n, ..rest] -> Bool.or(String.startsWith(n, p), clashes(p, rest))
+
+fn prefix(p: String, ns: List<String>) -> String
+    match clashes(p, ns)
+        true -> prefix(p + "_", ns)
+        false -> p
+
+fn variables(p: String, i: Int, count: Int) -> List<Term>
+    match count <= 0
+        true -> []
+        false -> List.prepend(Term.TVar("{p}{i}"), variables(p, i + 1, count - 1))
+
+fn renamed(n: String, bs: List<Binding>) -> String
+    match Kernel.Subst.lookup(n, bs)
+        Option.Some(Term.TVar(v)) -> v
+        _ -> n
+
+fn pattern(p: Pat, bs: List<Binding>) -> Pat
+    match p
+        Pat.PVar(n) -> Pat.PVar(renamed(n, bs))
+        Pat.PCons(h, t) -> Pat.PCons(renamed(h, bs), renamed(t, bs))
+        Pat.PCtor(c, ns) -> Pat.PCtor(c, renamedAll(ns, bs))
+        Pat.PTuple(ps) -> Pat.PTuple(patterns(ps, bs))
+        _ -> p
+
+fn renamedAll(ns: List<String>, bs: List<Binding>) -> List<String>
+    match ns
+        [] -> []
+        [n, ..rest] -> List.prepend(renamed(n, bs), renamedAll(rest, bs))
+
+fn patterns(ps: List<Pat>, bs: List<Binding>) -> List<Pat>
+    match ps
+        [] -> []
+        [p, ..rest] -> List.prepend(pattern(p, bs), patterns(rest, bs))
+
+fn zip(ns: List<String>, xs: List<Term>) -> List<Binding>
+    match (ns, xs)
+        ([n, ..rest], [x, ..more]) -> List.prepend(Kernel.Term.bind(n, x), zip(rest, more))
+        _ -> []
+
+fn alpha(t: Term, p: String, i: Int) -> Result<Tuple<Term, Int>, String>
+    ? "Rename all arm binders before moving a continuation under any of them."
+    match t
+        Term.TMatch(s, arms) -> match alpha(s, p, i)?
+            (subject, j) -> match alphaArms(arms, p, j)?
+                (more, k) -> Result.Ok((Term.TMatch(subject, more), k))
+        _ -> match alphaAll(children(t), p, i)?
+            (xs, j) -> Result.Ok((rebuild(t, xs), j))
+
+fn alphaAll(ts: List<Term>, p: String, i: Int) -> Result<Tuple<List<Term>, Int>, String>
+    match ts
+        [] -> Result.Ok(([], i))
+        [t, ..rest] -> match alpha(t, p, i)?
+            (x, j) -> match alphaAll(rest, p, j)?
+                (xs, k) -> Result.Ok((List.prepend(x, xs), k))
+
+fn alphaArms(arms: List<Arm>, p: String, i: Int) -> Result<Tuple<List<Arm>, Int>, String>
+    match arms
+        [] -> Result.Ok(([], i))
+        [a, ..rest] -> alphaArm(a, rest, p, i, Kernel.Subst.patNames(a.pattern))
+
+fn alphaArm(a: Arm, rest: List<Arm>, p: String, i: Int, ns: List<String>) -> Result<Tuple<List<Arm>, Int>, String>
+    bs = zip(ns, variables(p, i, List.len(ns)))
+    body = Kernel.Subst.subst(a.body, bs)?
+    match alpha(body, p, i + List.len(ns))?
+        (x, j) -> match alphaArms(rest, p, j)?
+            (xs, k) -> Result.Ok((List.prepend(Arm(pattern = pattern(a.pattern, bs), body = x), xs), k))

@@ -377,10 +377,15 @@ infer it. Measure and guard helpers must be pure and must already pass Aver's
 ordinary termination check. A closed termination law lets proof backends
 unfold the function, only under its guard; an open or missing law changes
 nothing. `using [...]` offers ordinary closed laws to that function's termination
-obligations; a cited law must be outside its recursive component and must not
-depend, even transitively, on its termination. A termination law cannot also
-contain law locals, `because`, `induction`, or `by`. Outside this contextual
-position, `shrinks` remains an ordinary identifier.
+obligations. Outside citations must not depend, even transitively, on its
+recursive group. Naming a result law of the same group instead asks the Aver
+backend to check the result and `shrinks` together: access to each call is
+proved before its result facts are available, and every selected result law
+is checked at every exit. The first version requires result laws ending in
+`holds`, with exactly their function's parameters as givens. See
+[joint result laws](joint-shrinks-draft.md) for the limits and helper policy.
+A termination law cannot also contain law locals, `because`, `induction`, or
+`by`. Outside this contextual position, `shrinks` remains an ordinary identifier.
 
 Proof case analysis can open a tuple pattern in ordinary laws and in termination
 obligations. There is one case, with a fresh variable of the declared type for

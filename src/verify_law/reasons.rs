@@ -114,6 +114,52 @@ pub fn dependency_errors<'a>(
         .collect();
     let components =
         crate::call_graph::ordered_fn_components(&functions, &std::collections::HashSet::new());
+    // A shrinks citation of a same-component result requests joint checking.
+    // Only edges within that selected set are deferred; external cycles remain errors.
+    let mut joint_groups = Vec::<BTreeSet<String>>::new();
+    for (key, block) in &laws {
+        let VerifyKind::Law(law) = &block.kind else {
+            continue;
+        };
+        if law.shrinks.is_none() {
+            continue;
+        }
+        let Some(component) = components
+            .iter()
+            .find(|g| g.iter().any(|f| f.name == block.fn_name))
+        else {
+            continue;
+        };
+        let own = |key: &str| {
+            laws.get(key)
+                .is_some_and(|b| component.iter().any(|f| f.name == b.fn_name))
+        };
+        if !law.using.iter().flatten().any(|k| own(k)) {
+            continue;
+        }
+        let mut selected: BTreeSet<String> = laws
+            .iter()
+            .filter(|(k, b)| own(k) && matches!(&b.kind, VerifyKind::Law(l) if l.shrinks.is_some()))
+            .map(|(k, _)| k.clone())
+            .collect();
+        let mut pending = vec![key.clone()];
+        let mut visited = BTreeSet::new();
+        while let Some(k) = pending.pop() {
+            if !visited.insert(k.clone()) {
+                continue;
+            }
+            if let Some(b) = laws.get(&k)
+                && let VerifyKind::Law(l) = &b.kind
+            {
+                for dep in l.using.iter().flatten().filter(|k| own(k)) {
+                    selected.insert(dep.clone());
+                    pending.push(dep.clone());
+                }
+            }
+        }
+        joint_groups.push(selected);
+    }
+    let same_joint = |a: &str, b: &str| joint_groups.iter().any(|g| g.contains(a) && g.contains(b));
     let mut errors = Vec::new();
     for (name, block) in &laws {
         let VerifyKind::Law(law) = &block.kind else {
@@ -138,6 +184,7 @@ pub fn dependency_errors<'a>(
                 ));
             }
             if law.shrinks.is_some()
+                && !same_joint(name, dependency)
                 && let Some(target) = laws.get(dependency)
                 && components.iter().any(|group| {
                     group.iter().any(|fd| fd.name == block.fn_name)
@@ -148,10 +195,13 @@ pub fn dependency_errors<'a>(
                     "Termination law '{name}' cannot cite '{dependency}' from the same recursive component"
                 )));
             }
+            if same_joint(name, dependency) {
+                continue;
+            }
             let mut pending = vec![dependency.as_str()];
             let mut seen = BTreeSet::new();
             while let Some(next) = pending.pop() {
-                if next == name {
+                if next == name || same_joint(name, next) {
                     errors.push((
                         block.line,
                         format!(

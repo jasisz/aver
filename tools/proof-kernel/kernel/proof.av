@@ -13,6 +13,7 @@ module Proof
     effects []
 
 type Proof
+    PJoint(String, List<Law>, List<Proof>, List<Script>)
     PRefl(Term)
     PSymm(Proof)
     PTrans(List<Term>, List<Proof>)

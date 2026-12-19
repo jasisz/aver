@@ -1,0 +1,96 @@
+module Inhabited
+    intent =
+        "A call is a logical value even while its definition remains closed. Its result type"
+        "must therefore have a finite inhabitant. Compute the least fixed point of the script's"
+        "own declarations, starting with no named types; a recursive revisit proves nothing."
+    exposes [check]
+    depends [Kernel.Term, Kernel.Proof, Kernel.Types]
+    effects []
+
+fn has(t: Ty, known: List<String>) -> Bool
+    ? "A finite value built from literals, empty containers and already inhabited names."
+    match t
+        Ty.TyInt -> true
+        Ty.TyBool -> true
+        Ty.TyStr -> true
+        Ty.TyFloat -> true
+        Ty.TyUnit -> true
+        Ty.TyList(a) -> true
+        Ty.TyOption(a) -> true
+        Ty.TyMap(k, v) -> true
+        Ty.TyVector(a) -> true
+        Ty.TyResult(a, b) -> Bool.or(has(a, known), has(b, known))
+        Ty.TyTuple(ts) -> all(ts, known)
+        Ty.TyNamed(n) -> List.contains(known, n)
+        _ -> false
+
+fn all(ts: List<Ty>, known: List<String>) -> Bool
+    match ts
+        [] -> true
+        [t, ..rest] -> Bool.and(has(t, known), all(rest, known))
+
+fn variant(vs: List<Variant>, known: List<String>) -> Bool
+    match vs
+        [] -> false
+        [v, ..rest] -> Bool.or(all(v.fields, known), variant(rest, known))
+
+fn sums(ss: List<Sum>, known: List<String>) -> List<String>
+    match ss
+        [] -> known
+        [s, ..rest] -> match Bool.and(Bool.not(List.contains(known, s.name)), variant(s.variants, known))
+            true -> sums(rest, List.prepend(s.name, known))
+            false -> sums(rest, known)
+
+fn records(rs: List<Rec>, known: List<String>) -> List<String>
+    match rs
+        [] -> known
+        [r, ..rest] -> match Bool.and(Bool.not(List.contains(known, r.name)), all(Kernel.Types.typesOfVars(r.fields), known))
+            true -> records(rest, List.prepend(r.name, known))
+            false -> records(rest, known)
+
+fn fixed(e: TyEnv, known: List<String>) -> List<String>
+    ? "Each changing pass adds a declared name, so there are at most as many as declarations."
+    more = records(e.recs, sums(e.sums, known))
+    match List.len(more) == List.len(known)
+        true -> known
+        false -> fixed(e, more)
+
+fn need(t: Ty, name: String, kind: String, known: List<String>) -> Result<Unit, String>
+    match has(t, known)
+        true -> Result.Ok(Unit)
+        false -> Result.Err("{kind} {name} has result type {Kernel.Types.show(t)}, which is not evidently inhabited")
+
+fn defs(ds: List<Def>, known: List<String>) -> Result<Unit, String>
+    match ds
+        [] -> Result.Ok(Unit)
+        [d, ..rest] -> match need(d.ret, d.name, "function", known)?
+            _ -> defs(rest, known)
+
+fn sigs(ss: List<FnSig>, known: List<String>) -> Result<Unit, String>
+    match ss
+        [] -> Result.Ok(Unit)
+        [s, ..rest] -> match need(s.ret, s.name, "function", known)?
+            _ -> sigs(rest, known)
+
+fn consts(cs: List<Const>, known: List<String>) -> Result<Unit, String>
+    match cs
+        [] -> Result.Ok(Unit)
+        [c, ..rest] -> match need(c.ty, c.name, "module-level binding", known)?
+            _ -> consts(rest, known)
+
+fn check(e: TyEnv) -> Result<Unit, String>
+    ? "Definitions, opaque signatures and constants must all denote values of inhabited types."
+    known = fixed(e, [])
+    defs(e.defs, known)?
+    sigs(e.sigs, known)?
+    consts(e.consts, known)
+
+verify has
+    has(Ty.TyNamed("Never"), []) => false
+    has(Ty.TyOption(Ty.TyNamed("Never")), []) => true
+    has(Ty.TyResult(Ty.TyNamed("Never"), Ty.TyInt), []) => true
+    has(Ty.TyTuple([Ty.TyInt, Ty.TyNamed("Never")]), []) => false
+    has(Ty.TyVar("T", true), []) => false
+
+verify check
+    check(Kernel.Types.empty()) => Result.Ok(Unit)

@@ -26,7 +26,7 @@ const REFUSED: [(&str, &str, bool); 55] = [
     ),
     (
         "law_at_int_through_a_definition",
-        "only: x := Int is not One",
+        "function only has result type One, which is not evidently inhabited",
         true,
     ),
     // A law about an Int cited at a list or a text, and one about a list
@@ -106,12 +106,12 @@ const REFUSED: [(&str, &str, bool); 55] = [
     // over it does not come back as a term of every type.
     (
         "int_rule_at_texts_through_an_untyped_function",
-        "f: x := String is not ?",
+        "function f has result type ?, which is not evidently inhabited",
         false,
     ),
     (
         "reflexive_equality_of_a_float_through_an_untyped_function",
-        "f: y := Float is not ?",
+        "function f has result type ?, which is not evidently inhabited",
         false,
     ),
     // No name a script can write stands for the kernel's own notions: a
@@ -119,7 +119,7 @@ const REFUSED: [(&str, &str, bool); 55] = [
     // `=T` has no equality.
     (
         "int_rule_at_texts_through_a_type_named_like_the_unknown",
-        "f: x := String is not _",
+        "function f has result type _, which is not evidently inhabited",
         false,
     ),
     (

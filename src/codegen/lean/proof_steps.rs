@@ -1563,6 +1563,9 @@ impl Renderer<'_> {
                 _ => false,
             };
         let body = match p {
+            Proof::Joint { .. } => {
+                return Err("joint definitions need a well-founded export".into());
+            }
             // A module-level binding is a Lean `def` with no parameters;
             // its value is its definitional unfolding.
             // `[x, y]` is notation for `x :: [y]`.

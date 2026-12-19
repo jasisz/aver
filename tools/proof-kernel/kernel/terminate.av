@@ -3,7 +3,7 @@ module Terminate
         "Independent checking of explicit lexicographic shrinks contracts."
         "The producer supplies contracts and a proposition, but this module finds every recursive"
         "call in the canonical definitions and reconstructs that proposition itself."
-    exposes [check, gate]
+    exposes [check, gate, findShrink, condition, zip, substAll, nonnegative, lexLess, andAll, defNames, namesAll, sameOwner]
     depends [Kernel.Term, Kernel.Subst, Kernel.Proof, Kernel.Induct]
     effects []
 

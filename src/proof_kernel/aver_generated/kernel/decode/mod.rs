@@ -1013,81 +1013,83 @@ pub fn proofOf(
     crate::proof_kernel::cancel_checkpoint();
     {
         let __dispatch_subject = &*tag;
-        if &*__dispatch_subject == "refl" {
-            Ok(
-                crate::proof_kernel::aver_generated::kernel::proof::Proof::PRefl(
-                    crate::proof_kernel::aver_generated::kernel::proof::Proof__PRefl(
-                        crate::proof_kernel::aver_generated::kernel::decode::oneTerm(args)?,
-                    ),
-                ),
-            )
+        if &*__dispatch_subject == "joint" {
+            crate::proof_kernel::aver_generated::kernel::decode::jointProof(args)
         } else {
-            if &*__dispatch_subject == "symm" {
+            if &*__dispatch_subject == "refl" {
                 Ok(
-                    crate::proof_kernel::aver_generated::kernel::proof::Proof::PSymm(
-                        crate::proof_kernel::aver_generated::kernel::proof::Proof__PSymm(
-                            crate::proof_kernel::aver_generated::kernel::decode::oneProof(args)?,
+                    crate::proof_kernel::aver_generated::kernel::proof::Proof::PRefl(
+                        crate::proof_kernel::aver_generated::kernel::proof::Proof__PRefl(
+                            crate::proof_kernel::aver_generated::kernel::decode::oneTerm(args)?,
                         ),
                     ),
                 )
             } else {
-                if &*__dispatch_subject == "trans" {
-                    crate::proof_kernel::aver_generated::kernel::decode::transProof(args)
+                if &*__dispatch_subject == "symm" {
+                    Ok(
+                        crate::proof_kernel::aver_generated::kernel::proof::Proof::PSymm(
+                            crate::proof_kernel::aver_generated::kernel::proof::Proof__PSymm(
+                                crate::proof_kernel::aver_generated::kernel::decode::oneProof(
+                                    args,
+                                )?,
+                            ),
+                        ),
+                    )
                 } else {
-                    if &*__dispatch_subject == "congr" {
-                        crate::proof_kernel::aver_generated::kernel::decode::congrProof(args)
+                    if &*__dispatch_subject == "trans" {
+                        crate::proof_kernel::aver_generated::kernel::decode::transProof(args)
                     } else {
-                        if &*__dispatch_subject == "unfold" {
-                            crate::proof_kernel::aver_generated::kernel::decode::unfoldProof(args)
+                        if &*__dispatch_subject == "congr" {
+                            crate::proof_kernel::aver_generated::kernel::decode::congrProof(args)
                         } else {
-                            if &*__dispatch_subject == "const" {
-                                Ok(crate::proof_kernel::aver_generated::kernel::proof::Proof::PConst(crate::proof_kernel::aver_generated::kernel::proof::Proof__PConst(crate::proof_kernel::aver_generated::kernel::decode::onlyAtom(args)?)))
+                            if &*__dispatch_subject == "unfold" {
+                                crate::proof_kernel::aver_generated::kernel::decode::unfoldProof(
+                                    args,
+                                )
                             } else {
-                                if &*__dispatch_subject == "arm" {
-                                    crate::proof_kernel::aver_generated::kernel::decode::armProof(
-                                        args,
-                                    )
+                                if &*__dispatch_subject == "const" {
+                                    Ok(crate::proof_kernel::aver_generated::kernel::proof::Proof::PConst(crate::proof_kernel::aver_generated::kernel::proof::Proof__PConst(crate::proof_kernel::aver_generated::kernel::decode::onlyAtom(args)?)))
                                 } else {
-                                    if &*__dispatch_subject == "proj" {
-                                        Ok(crate::proof_kernel::aver_generated::kernel::proof::Proof::PProj(crate::proof_kernel::aver_generated::kernel::proof::Proof__PProj(crate::proof_kernel::aver_generated::kernel::decode::oneTerm(args)?)))
+                                    if &*__dispatch_subject == "arm" {
+                                        crate::proof_kernel::aver_generated::kernel::decode::armProof(args)
                                     } else {
-                                        if &*__dispatch_subject == "cell" {
-                                            Ok(crate::proof_kernel::aver_generated::kernel::proof::Proof::PCell(crate::proof_kernel::aver_generated::kernel::proof::Proof__PCell(crate::proof_kernel::aver_generated::kernel::decode::oneTerm(args)?)))
+                                        if &*__dispatch_subject == "proj" {
+                                            Ok(crate::proof_kernel::aver_generated::kernel::proof::Proof::PProj(crate::proof_kernel::aver_generated::kernel::proof::Proof__PProj(crate::proof_kernel::aver_generated::kernel::decode::oneTerm(args)?)))
                                         } else {
-                                            if &*__dispatch_subject == "hyp" {
-                                                Ok(crate::proof_kernel::aver_generated::kernel::proof::Proof::PHyp(crate::proof_kernel::aver_generated::kernel::proof::Proof__PHyp(crate::proof_kernel::aver_generated::kernel::decode::onlyAtom(args)?)))
+                                            if &*__dispatch_subject == "cell" {
+                                                Ok(crate::proof_kernel::aver_generated::kernel::proof::Proof::PCell(crate::proof_kernel::aver_generated::kernel::proof::Proof__PCell(crate::proof_kernel::aver_generated::kernel::decode::oneTerm(args)?)))
                                             } else {
-                                                if &*__dispatch_subject == "rule" {
-                                                    crate::proof_kernel::aver_generated::kernel::decode::instanceProof(args, ::aver_rt::str_lit!("rule"))
+                                                if &*__dispatch_subject == "hyp" {
+                                                    Ok(crate::proof_kernel::aver_generated::kernel::proof::Proof::PHyp(crate::proof_kernel::aver_generated::kernel::proof::Proof__PHyp(crate::proof_kernel::aver_generated::kernel::decode::onlyAtom(args)?)))
                                                 } else {
-                                                    if &*__dispatch_subject == "law" {
-                                                        crate::proof_kernel::aver_generated::kernel::decode::instanceProof(args, ::aver_rt::str_lit!("law"))
+                                                    if &*__dispatch_subject == "rule" {
+                                                        crate::proof_kernel::aver_generated::kernel::decode::instanceProof(args, ::aver_rt::str_lit!("rule"))
                                                     } else {
-                                                        if &*__dispatch_subject == "compute" {
-                                                            crate::proof_kernel::aver_generated::kernel::decode::computeProof(args)
+                                                        if &*__dispatch_subject == "law" {
+                                                            crate::proof_kernel::aver_generated::kernel::decode::instanceProof(args, ::aver_rt::str_lit!("law"))
                                                         } else {
-                                                            if &*__dispatch_subject == "cases" {
-                                                                crate::proof_kernel::aver_generated::kernel::decode::casesProof(args)
+                                                            if &*__dispatch_subject == "compute" {
+                                                                crate::proof_kernel::aver_generated::kernel::decode::computeProof(args)
                                                             } else {
-                                                                if &*__dispatch_subject == "split" {
-                                                                    crate::proof_kernel::aver_generated::kernel::decode::splitProof(args)
+                                                                if &*__dispatch_subject == "cases" {
+                                                                    crate::proof_kernel::aver_generated::kernel::decode::casesProof(args)
                                                                 } else {
                                                                     if &*__dispatch_subject
-                                                                        == "have"
+                                                                        == "split"
                                                                     {
-                                                                        crate::proof_kernel::aver_generated::kernel::decode::haveProof(args)
+                                                                        crate::proof_kernel::aver_generated::kernel::decode::splitProof(args)
                                                                     } else {
                                                                         if &*__dispatch_subject
-                                                                            == "enum"
+                                                                            == "have"
                                                                         {
-                                                                            crate::proof_kernel::aver_generated::kernel::decode::enumProof(args)
+                                                                            crate::proof_kernel::aver_generated::kernel::decode::haveProof(args)
                                                                         } else {
                                                                             if &*__dispatch_subject
-                                                                                == "absurd"
+                                                                                == "enum"
                                                                             {
-                                                                                crate::proof_kernel::aver_generated::kernel::decode::absurdProof(args)
+                                                                                crate::proof_kernel::aver_generated::kernel::decode::enumProof(args)
                                                                             } else {
-                                                                                if &*__dispatch_subject == "induct" { crate::proof_kernel::aver_generated::kernel::decode::inductProof(args) } else { if &*__dispatch_subject == "listinduct" { crate::proof_kernel::aver_generated::kernel::decode::listInductProof(args) } else { if &*__dispatch_subject == "listcases" { crate::proof_kernel::aver_generated::kernel::decode::listCasesProof(args) } else { if &*__dispatch_subject == "leninduct" { crate::proof_kernel::aver_generated::kernel::decode::lenInductProof(args) } else { if &*__dispatch_subject == "sizeinduct" { crate::proof_kernel::aver_generated::kernel::decode::sizeInductProof(args) } else { if &*__dispatch_subject == "subterm" { crate::proof_kernel::aver_generated::kernel::decode::subtermProof(args) } else { if &*__dispatch_subject == "ring" { crate::proof_kernel::aver_generated::kernel::decode::ringProof(args) } else { if &*__dispatch_subject == "linear" { crate::proof_kernel::aver_generated::kernel::decode::linearProof(args) } else { Err(aver_rt::AverStr::from({ let mut __b = { let mut __b = aver_rt::Buffer::with_capacity(29usize); __b.push_str(&::aver_rt::str_lit!("unknown rule ")); __b }; __b.push_display(&(tag)); __b })) } } } } } } } }
+                                                                                if &*__dispatch_subject == "absurd" { crate::proof_kernel::aver_generated::kernel::decode::absurdProof(args) } else { if &*__dispatch_subject == "induct" { crate::proof_kernel::aver_generated::kernel::decode::inductProof(args) } else { if &*__dispatch_subject == "listinduct" { crate::proof_kernel::aver_generated::kernel::decode::listInductProof(args) } else { if &*__dispatch_subject == "listcases" { crate::proof_kernel::aver_generated::kernel::decode::listCasesProof(args) } else { if &*__dispatch_subject == "leninduct" { crate::proof_kernel::aver_generated::kernel::decode::lenInductProof(args) } else { if &*__dispatch_subject == "sizeinduct" { crate::proof_kernel::aver_generated::kernel::decode::sizeInductProof(args) } else { if &*__dispatch_subject == "subterm" { crate::proof_kernel::aver_generated::kernel::decode::subtermProof(args) } else { if &*__dispatch_subject == "ring" { crate::proof_kernel::aver_generated::kernel::decode::ringProof(args) } else { if &*__dispatch_subject == "linear" { crate::proof_kernel::aver_generated::kernel::decode::linearProof(args) } else { Err(aver_rt::AverStr::from({ let mut __b = { let mut __b = aver_rt::Buffer::with_capacity(29usize); __b.push_str(&::aver_rt::str_lit!("unknown rule ")); __b }; __b.push_display(&(tag)); __b })) } } } } } } } } }
                                                                             }
                                                                         }
                                                                     }
@@ -3683,6 +3685,89 @@ pub fn subtermProof(
                 }
             }
             None => Err(::aver_rt::str_lit!("malformed subterm")),
+        }
+    }
+}
+
+pub fn jointProof(
+    args @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::sexp::Sexp>,
+) -> Result<crate::proof_kernel::aver_generated::kernel::proof::Proof, AverStr> {
+    crate::proof_kernel::cancel_checkpoint();
+    {
+        let __list_subject = args;
+        match aver_rt::list_uncons(__list_subject) {
+            Some((__pat0, __pat1)) => {
+                match __pat0 {
+                    crate::proof_kernel::aver_generated::kernel::sexp::Sexp::Atom(root) => {
+                        let root = root.clone();
+                        {
+                            let __list_subject = __pat1;
+                            match aver_rt::list_uncons(&__list_subject) { Some((__pat2, __pat3)) => { match __pat2 {
+        crate::proof_kernel::aver_generated::kernel::sexp::Sexp::Node(ls) => {
+            { let __list_subject = __pat3; match aver_rt::list_uncons(&__list_subject) { Some((__pat4, __pat5)) => { match __pat4 {
+        crate::proof_kernel::aver_generated::kernel::sexp::Sexp::Node(ps) => {
+            { let __list_subject = __pat5; match aver_rt::list_uncons(&__list_subject) { Some((__pat6, __pat7)) => { match __pat6 {
+        crate::proof_kernel::aver_generated::kernel::sexp::Sexp::Node(es) => {
+            { let __list_subject = __pat7; if __list_subject.is_empty() { Ok(crate::proof_kernel::aver_generated::kernel::proof::Proof::PJoint(crate::proof_kernel::aver_generated::kernel::proof::Proof__PJoint(root, crate::proof_kernel::aver_generated::kernel::decode::jointLaws(ls)?, crate::proof_kernel::aver_generated::kernel::decode::proofs(ps)?, crate::proof_kernel::aver_generated::kernel::decode::jointScripts(es)?))) } else { Err(::aver_rt::str_lit!("malformed joint proof")) } }
+        },
+        _ => {
+            Err(::aver_rt::str_lit!("malformed joint proof"))
+        }
+    } }, None => { Err(::aver_rt::str_lit!("malformed joint proof")) } } }
+        },
+        _ => {
+            Err(::aver_rt::str_lit!("malformed joint proof"))
+        }
+    } }, None => { Err(::aver_rt::str_lit!("malformed joint proof")) } } }
+        },
+        _ => {
+            Err(::aver_rt::str_lit!("malformed joint proof"))
+        }
+    } }, None => { Err(::aver_rt::str_lit!("malformed joint proof")) } }
+                        }
+                    }
+                    _ => Err(::aver_rt::str_lit!("malformed joint proof")),
+                }
+            }
+            None => Err(::aver_rt::str_lit!("malformed joint proof")),
+        }
+    }
+}
+
+#[inline(always)]
+pub fn jointLaws(
+    ls @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::sexp::Sexp>,
+) -> Result<aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Law>, AverStr> {
+    crate::proof_kernel::cancel_checkpoint();
+    {
+        let __list_subject = ls;
+        match aver_rt::list_uncons(__list_subject) {
+            Some((l, rest)) => Ok(aver_rt::AverList::prepend_owned(
+                crate::proof_kernel::aver_generated::kernel::decode::law(
+                    l,
+                    ::aver_rt::str_lit!("law"),
+                )?,
+                crate::proof_kernel::aver_generated::kernel::decode::jointLaws(&rest)?,
+            )),
+            None => Ok(aver_rt::AverList::empty()),
+        }
+    }
+}
+
+#[inline(always)]
+pub fn jointScripts(
+    ss @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::sexp::Sexp>,
+) -> Result<aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Script>, AverStr>
+{
+    crate::proof_kernel::cancel_checkpoint();
+    {
+        let __list_subject = ss;
+        match aver_rt::list_uncons(__list_subject) {
+            Some((s, rest)) => Ok(aver_rt::AverList::prepend_owned(
+                crate::proof_kernel::aver_generated::kernel::decode::script(s)?,
+                crate::proof_kernel::aver_generated::kernel::decode::jointScripts(&rest)?,
+            )),
+            None => Ok(aver_rt::AverList::empty()),
         }
     }
 }

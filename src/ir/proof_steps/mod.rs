@@ -181,6 +181,14 @@ pub struct Const {
 /// alone does not determine it.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Proof {
+    /// All ordinary goals reconstructed for a complete recursive group.
+    /// Only a whole script can publish a selected result or shrinks law.
+    Joint {
+        root: FnId,
+        results: Vec<LawRef>,
+        goals: Vec<Proof>,
+        evidence: Vec<Script>,
+    },
     /// `t = t`.
     Refl(Term),
     /// From `a = b`, `b = a`.
@@ -819,6 +827,12 @@ impl Proof {
     pub fn each_step(&self, f: &mut dyn FnMut(&Proof)) {
         f(self);
         match self {
+            Proof::Joint {
+                goals, evidence, ..
+            } => {
+                goals.iter().for_each(|p| p.each_step(f));
+                evidence.iter().for_each(|s| s.proof.each_step(f));
+            }
             Proof::Refl(_)
             | Proof::Proj { .. }
             | Proof::Cell { .. }
@@ -876,6 +890,20 @@ impl Proof {
     pub fn each_term(&self, f: &mut dyn FnMut(&Term)) {
         let all = |ts: &[Term], f: &mut dyn FnMut(&Term)| ts.iter().for_each(f);
         match self {
+            Proof::Joint {
+                results,
+                goals,
+                evidence,
+                ..
+            } => {
+                for l in results {
+                    f(&l.lhs);
+                    f(&l.rhs);
+                    l.premise.iter().for_each(&mut *f);
+                }
+                goals.iter().for_each(|p| p.each_term(f));
+                evidence.iter().for_each(|s| s.proof.each_term(f));
+            }
             Proof::Refl(t) | Proof::Proj { term: t } | Proof::Cell { list: t } => f(t),
             Proof::Subterm {
                 smaller, larger, ..
@@ -1026,6 +1054,12 @@ impl Proof {
     /// Number of nodes, for reports.
     pub fn size(&self) -> usize {
         1 + match self {
+            Proof::Joint {
+                goals, evidence, ..
+            } => {
+                goals.iter().map(Proof::size).sum::<usize>()
+                    + evidence.iter().map(|s| s.proof.size()).sum::<usize>()
+            }
             Proof::Refl(_)
             | Proof::Proj { .. }
             | Proof::Cell { .. }

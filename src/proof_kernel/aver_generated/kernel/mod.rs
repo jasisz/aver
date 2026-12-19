@@ -12,6 +12,12 @@ pub mod finite;
 
 pub mod induct;
 
+pub mod inhabited;
+
+pub mod joint;
+
+pub mod joint_terms;
+
 pub mod proof;
 
 pub mod ring;
@@ -31,3 +37,5 @@ pub mod terminate;
 pub mod types;
 
 pub mod verdict;
+
+pub mod wire;

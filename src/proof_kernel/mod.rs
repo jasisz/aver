@@ -119,6 +119,9 @@ pub fn check_termination(
     theorems: &[crate::ir::LawTheorem],
     symbols: &crate::ir::SymbolTable,
 ) -> Result<String, String> {
+    if matches!(script.proof, crate::ir::proof_steps::Proof::Joint { .. }) {
+        return verdict(&crate::ir::proof_steps::sexpr::script(script, symbols)?);
+    }
     let evidence = citation_scripts(script, theorems)
         .into_iter()
         .map(|s| crate::ir::proof_steps::sexpr::script(s, symbols))
@@ -127,4 +130,13 @@ pub fn check_termination(
         &crate::ir::proof_steps::sexpr::script(script, symbols)?,
         &evidence,
     )
+}
+
+/// Kernel-generated ordinary goals, also reconstructed at final acceptance.
+pub fn joint_goals(script: &str) -> Result<Vec<String>, String> {
+    crate::proof_stack::run("joint goals", || {
+        aver_generated::entry::jointGoals(AverStr::from(script))
+            .map(|goals| goals.iter().map(ToString::to_string).collect())
+            .map_err(|why| why.to_string())
+    })?
 }

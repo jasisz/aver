@@ -471,11 +471,16 @@ impl Env<'_> {
         {
             on.set_ty(ty.clone());
         }
-        // A typed list or sum, including locals bound by an outer match.
+        // A typed subject, including a fresh result in a joint goal and
+        // locals bound by an outer match. Literal splits carry inequalities
+        // for the final catch-all, just as a definition's literal match does.
         // The type must be known: the Lean export reads the split by it.
         match on.ty() {
             Some(
-                Type::Named { .. }
+                Type::Int
+                | Type::Str
+                | Type::Bool
+                | Type::Named { .. }
                 | Type::Tuple(_)
                 | Type::Option(_)
                 | Type::Result(_, _)
@@ -490,12 +495,6 @@ impl Env<'_> {
             return None;
         }
         let ctors = self.split_ctors(arms, on.ty())?;
-        if ctors
-            .iter()
-            .any(|(c, _)| matches!(c, SplitCtor::Lit(_) | SplitCtor::Other))
-        {
-            return None;
-        }
         if (mentions_any(&on, &self.split_binders)
             && !matches!(on.ty(), Some(Type::Tuple(_) | Type::List(_)))
             && !self.structural_indexed_read(&on))

@@ -2072,7 +2072,7 @@ impl Env<'_> {
             ResolvedExpr::Match { subject, arms } => {
                 let ev = self.whnf(subject)?;
                 let value = ev.chain.cur().clone();
-                match select_arm(arms, &value, &[]) {
+                match select_arm(arms, &value, &self.hyps) {
                     Some((k, binders, cell)) => {
                         let (_, premise) = with_cell(ev.chain, cell).finish();
                         let arm = Proof::Arm {

@@ -1,0 +1,23 @@
+module JointAcceptance
+    intent = "Joint access and result obligations follow every evaluated call."
+    effects []
+
+fn f(n: Int) -> Int
+    match n <= 0
+        true -> 0
+        false -> f(f(n - 1))
+
+verify f law lower
+    given n: Int = [0]
+    when 0 <= n
+    0 <= f(n) holds
+
+verify f law upper
+    given n: Int = [0]
+    when 0 <= n
+    f(n) <= n holds
+
+verify f law ends
+    when 0 <= n
+    using [f.lower, f.upper]
+    shrinks n

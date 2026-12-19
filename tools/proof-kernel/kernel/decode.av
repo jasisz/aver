@@ -330,6 +330,7 @@ verify proof
 fn proofOf(tag: String, args: List<Sexp>) -> Result<Proof, String>
     ? "A proof step by its rule."
     match tag
+        "joint" -> jointProof(args)
         "refl" -> Result.Ok(Proof.PRefl(oneTerm(args)?))
         "symm" -> Result.Ok(Proof.PSymm(oneProof(args)?))
         "trans" -> transProof(args)
@@ -932,3 +933,18 @@ fn subtermProof(args: List<Sexp>) -> Result<Proof, String>
     match args
         [a, b, hs] -> Result.Ok(Proof.PSubterm(term(a)?, term(b)?, atoms(items(hs)?)?))
         _ -> Result.Err("malformed subterm")
+
+fn jointProof(args: List<Sexp>) -> Result<Proof, String>
+    match args
+        [Sexp.Atom(root), Sexp.Node(ls), Sexp.Node(ps), Sexp.Node(es)] -> Result.Ok(Proof.PJoint(root, jointLaws(ls)?, proofs(ps)?, jointScripts(es)?))
+        _ -> Result.Err("malformed joint proof")
+
+fn jointLaws(ls: List<Sexp>) -> Result<List<Law>, String>
+    match ls
+        [] -> Result.Ok([])
+        [l, ..rest] -> Result.Ok(List.prepend(law(l, "law")?, jointLaws(rest)?))
+
+fn jointScripts(ss: List<Sexp>) -> Result<List<Script>, String>
+    match ss
+        [] -> Result.Ok([])
+        [s, ..rest] -> Result.Ok(List.prepend(script(s)?, jointScripts(rest)?))

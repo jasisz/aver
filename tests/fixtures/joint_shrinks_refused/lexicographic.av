@@ -1,0 +1,20 @@
+module JointRefusal
+    intent = "A joint admission must refuse this source for its stated reason."
+    effects []
+
+fn flip(a: Int, b: Int) -> Int
+    flip(b, a)
+
+verify flip law same
+    given a: Int = [0]
+    given b: Int = [1]
+    when Bool.and(0 <= a, Bool.and(0 <= b, a != b))
+    flip(a, b) => flip(a, b)
+
+verify flip law ends
+    when Bool.and(0 <= a, Bool.and(0 <= b, a != b))
+    using [flip.same]
+    shrinks
+        a
+        b
+

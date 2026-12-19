@@ -1,0 +1,37 @@
+module JointAcceptance
+    intent = "Joint access and result obligations follow every evaluated call."
+    effects []
+
+fn first(n: Int) -> Int
+    match n <= 0
+        true -> 0
+        false -> second(second(n - 1))
+
+fn second(n: Int) -> Int
+    match n <= 0
+        true -> 0
+        false -> first(n - 1)
+
+verify first law small
+    given n: Int = [0]
+    when 0 <= n
+    Bool.and(0 <= first(n), first(n) <= n) holds
+
+verify second law small
+    given n: Int = [0]
+    when 0 <= n
+    Bool.and(0 <= second(n), second(n) <= n) holds
+
+verify first law ends
+    when 0 <= n
+    using [first.small, second.small]
+    shrinks 
+        n
+        1
+
+verify second law ends
+    when 0 <= n
+    using [first.small, second.small]
+    shrinks 
+        n
+        0

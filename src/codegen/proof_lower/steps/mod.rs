@@ -54,6 +54,7 @@ mod finite;
 pub(crate) use finite::finite_of;
 mod hypotheses;
 mod induction;
+mod joint;
 mod lemma;
 mod memo;
 mod nonlinear;
@@ -686,6 +687,12 @@ fn cuts_used(p: &Proof) -> bool {
 /// Calls `f` on each proof directly inside `p`.
 fn each_part<'a>(p: &'a Proof, f: &mut dyn FnMut(&'a Proof)) {
     match p {
+        Proof::Joint {
+            goals, evidence, ..
+        } => {
+            goals.iter().for_each(&mut *f);
+            evidence.iter().for_each(|s| f(&s.proof));
+        }
         Proof::Symm(q) | Proof::Congr { inner: q, .. } | Proof::InductLength { body: q, .. } => {
             f(q)
         }
@@ -2470,7 +2477,31 @@ fn walk_laws(inputs: &ProofLowerInputs, ir: &mut ProofIR) {
     {
         visit(inputs, ir, i, &mut seen, &mut order);
     }
+    let mut jointly_handled = std::collections::HashSet::new();
     for i in order {
+        if jointly_handled.contains(&i) {
+            continue;
+        }
+        if let Some((selected, outcome)) = joint::attempt(inputs, ir, i) {
+            match outcome {
+                Ok(scripts) => {
+                    for (&j, script) in selected.iter().zip(scripts) {
+                        ir.law_theorems[j].steps = Some(script);
+                        ir.law_theorems[j].steps_refusal = None;
+                        ir.law_theorems[j].obligation_steps.clear();
+                    }
+                }
+                Err(why) => {
+                    for &j in &selected {
+                        ir.law_theorems[j].steps = None;
+                        ir.law_theorems[j].steps_refusal = Some(why.clone());
+                        ir.law_theorems[j].obligation_steps.clear();
+                    }
+                }
+            }
+            jointly_handled.extend(selected);
+            continue;
+        }
         let tried = first[i].take();
         if let Some(why) = ir.law_theorems[i]
             .termination
