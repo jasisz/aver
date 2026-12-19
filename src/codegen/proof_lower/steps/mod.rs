@@ -1136,6 +1136,7 @@ fn prove_part(
     algebraic: bool,
     fuel: usize,
     hints: &mut Found,
+    tuple_givens: bool,
 ) -> Result<Part, String> {
     // Each attempt starts from a fresh environment: a failed one may have
     // opened definitions and bound hypothesis names. The attempts share
@@ -1160,7 +1161,26 @@ fn prove_part(
         let mut env = fresh();
         (algebra(&mut env, t, ob)?, env)
     } else {
-        let mut first = search(&fresh, using, ob, induct_on, hints, Resume::default());
+        let mut tuple_env = fresh();
+        let tuple = tuple_givens
+            .then(|| tuple_env.split_tuple_given(&ob.types, &ob.lhs, &ob.rhs, SPLIT_DEPTH))
+            .flatten();
+        let tuple_refusal = tuple.as_ref().and_then(|r| r.as_ref().err()).cloned();
+        let mut first = if let Some(Ok(proof)) = tuple {
+            Searched {
+                found: Some(Closed {
+                    proof,
+                    env: tuple_env,
+                    stage: 1,
+                    by_table: false,
+                }),
+                refusal: String::new(),
+                met_halving: false,
+                pending_whens: Vec::new(),
+            }
+        } else {
+            search(&fresh, using, ob, induct_on, hints, Resume::default())
+        };
         if first.found.is_none() {
             // More unfolding can hide a shape used by a cited law. Keep
             // successful existing proofs; retry failures with nested groups.
@@ -1188,7 +1208,15 @@ fn prove_part(
                 }
             }
             Some(found) => (found.proof, found.env),
-            None => return Err(first.refusal),
+            None => {
+                return Err(match tuple_refusal {
+                    Some(why) => format!(
+                        "tuple given split: {why}; ordinary search: {}",
+                        first.refusal
+                    ),
+                    None => first.refusal,
+                });
+            }
         }
     };
     // The kernel types a call it splits on by its definition, so a
@@ -1677,6 +1705,7 @@ fn produce_as(
                         false,
                         fuel,
                         hints,
+                        false,
                     )
                     .ok()
                 });
@@ -1722,6 +1751,7 @@ fn produce_as(
         let known = known_of(&cuts);
         let part = prove_part(
             inputs, t, &part_ob, &known, &using, &earlier, auto, induct_on, false, fuel, hints,
+            false,
         )
         .map_err(|why| format!("reason {} of {n}: {why}", i + 1));
         let proof = part.as_ref().ok().map(|p| p.proof.clone());
@@ -1756,6 +1786,7 @@ fn produce_as(
         algebraic && n == 0,
         fuel,
         hints,
+        false,
     )
     .map_err(|why| {
         if n == 0 {
@@ -2127,6 +2158,7 @@ fn auto_at(
         false,
         env::FUEL,
         &mut hints,
+        false,
     )?;
     part.proof = under_cuts(&cuts, part.proof, true);
     Ok(part)

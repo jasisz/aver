@@ -1,0 +1,22 @@
+module TupleGivenJoint
+    intent = "A joint continuation keeps the tuple input equal to its opened fields."
+
+fn unread(first: Tuple<Bool, List<Int>>) -> List<Int>
+    match first
+        (_, xs) -> xs
+
+fn consume(first: Tuple<Bool, List<Int>>) -> Tuple<Bool, List<Int>>
+    match first
+        (stop, xs) -> match stop
+            true -> (stop, xs)
+            false -> match xs
+                [] -> (true, [])
+                [_, ..rest] -> consume(consume((false, rest)))
+
+verify consume law bounded
+    given first: Tuple<Bool, List<Int>> = [(false, []), (true, [1]), (false, [0, 1, 2])]
+    List.len(unread(consume(first))) <= List.len(unread(first)) holds
+
+verify consume law ends
+    using [consume.bounded]
+    shrinks List.len(unread(first))

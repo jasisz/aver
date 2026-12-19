@@ -224,7 +224,7 @@ fn produce_group(
             .collect();
         let using = Some(script.laws.clone());
         let mut hints = Found::default();
-        let part=prove_part(inputs,root,&ob,&known,&using,&[],&[],None,false,env::FUEL,&mut hints)
+        let part=prove_part(inputs,root,&ob,&known,&using,&[],&[],None,false,env::FUEL,&mut hints,ob.key.ends_with(".jointBody"))
             .map_err(|why| {
                 if ob.key.ends_with(".jointGuard") {
                     format!("joint goal {}: result-law premise does not imply the guard: {why}", ob.key)
