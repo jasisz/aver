@@ -1,5 +1,5 @@
-(steps 18
- (obligation duplicateDefinitionProvesZeroIsOne () (none)
+(steps 21
+ (obligation duplicateDefinitionProvesZeroIsOne (plain) () (none)
   (i 0)
   (i 1))
  (defs
@@ -13,6 +13,7 @@
  (sums)
  (recs)
  (sigs)
+ (shrinks)
  (laws)
  (proof
   (trans

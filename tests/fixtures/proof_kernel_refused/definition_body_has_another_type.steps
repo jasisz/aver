@@ -1,5 +1,5 @@
-(steps 18
- (obligation castMakesStringsCommute () (none)
+(steps 21
+ (obligation castMakesStringsCommute (plain) () (none)
   (op + (s "a") (s "b"))
   (op + (s "b") (s "a")))
  (defs
@@ -8,6 +8,7 @@
  (sums)
  (recs)
  (sigs)
+ (shrinks)
  (laws)
  (proof
   (trans

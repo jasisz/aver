@@ -1,5 +1,5 @@
-(steps 18
- (obligation eagerLocalRecursionIsOpened () (none)
+(steps 21
+ (obligation eagerLocalRecursionIsOpened (plain) () (none)
   (call f (i 0))
   (i 0))
  (defs
@@ -10,6 +10,7 @@
  (sums)
  (recs)
  (sigs)
+ (shrinks)
  (laws)
  (proof
   (unfold f 0 ((i 0)) ())))

@@ -1,5 +1,5 @@
-(steps 18
- (obligation citedLawShadowsFactWithSameKey () (none)
+(steps 21
+ (obligation citedLawShadowsFactWithSameKey (plain) () (none)
   (i 0)
   (i 1))
  (defs)
@@ -7,9 +7,10 @@
  (sums)
  (recs)
  (sigs)
+ (shrinks)
  (laws
-  (law Int.zeroIsZero () (none) (i 0) (i 1))
-  (fact Int.zeroIsZero () (none) (i 0) (i 0)
+  (law Int.zeroIsZero (plain) () (none) (i 0) (i 1))
+  (fact Int.zeroIsZero (plain) () (none) (i 0) (i 0)
    (refl (i 0))))
  (proof
   (law Int.zeroIsZero ())))

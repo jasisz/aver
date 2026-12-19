@@ -1,5 +1,5 @@
-(steps 18
- (obligation everyIntIsZero ((n int)) (none)
+(steps 21
+ (obligation everyIntIsZero (plain) ((n int)) (none)
   (v n)
   (i 0))
  (defs)
@@ -8,5 +8,6 @@
  (sums)
  (recs)
  (sigs)
+ (shrinks)
  (laws)
  (proof (const n)))

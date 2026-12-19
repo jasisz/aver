@@ -1,5 +1,5 @@
-(steps 18
- (obligation zero.isOne ((n int)) (none) (call zero (v n)) (i 1))
+(steps 21
+ (obligation zero.isOne (plain) ((n int)) (none) (call zero (v n)) (i 1))
  (defs
   (def zero ((n int)) int () (i 0))
   (def only ((x (named One))) (named One) () (v x)))
@@ -7,8 +7,9 @@
  (sums)
  (recs)
  (sigs)
+ (shrinks)
  (laws
-  (law only.isOnly ((x (named One))) (none) (call only (v x)) (ctor One.Only)))
+  (law only.isOnly (plain) ((x (named One))) (none) (call only (v x)) (ctor One.Only)))
  (proof (trans ((call zero (v n)) (i 0) (call only (i 0)) (ctor One.Only) (call only (i 1)) (i 1))
   (unfold zero 0 ((v n)) ())
   (symm (unfold only 0 ((i 0)) ()))

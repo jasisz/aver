@@ -4494,7 +4494,7 @@ impl Env<'_> {
         // chooses by a `match`: each call evaluated, split on what its
         // `match` reads where that is open, and its value cut in.
         if depth > 0
-            && let Some(proof) = self.open_comparison_calls(lhs, rhs, depth)?
+            && let Some(proof) = self.open_comparison_calls(lhs, rhs, depth, false)?
         {
             return Ok(Ok(proof));
         }
@@ -4535,6 +4535,14 @@ impl Env<'_> {
             let rc = nr.cur().clone();
             nl.push(proof, rc);
             return Ok(Ok(meet(nl, nr)));
+        }
+        // Keep all existing closing strategies ahead of the broader equality search.
+        // Opening a recursive call can expose irrelevant constructor cases
+        // before the existing equality table has had a chance to close the goal.
+        if depth > 0
+            && let Some(proof) = self.open_comparison_calls(lhs, rhs, depth, true)?
+        {
+            return Ok(Ok(proof));
         }
         Err(self.stopped_at(nl.cur(), nr.cur()))
     }
@@ -5398,15 +5406,15 @@ impl Env<'_> {
         Ok(proof)
     }
 
-    /// The calls inside the Int comparisons the hypotheses decide, inner
-    /// ones first, each once: calls of a definition that does not recurse
-    /// and whose body is a `match`, not opened on the way here.
-    fn comparison_calls(&mut self) -> Vec<Term> {
+    /// Calls inside comparisons the hypotheses decide, inner ones first,
+    /// each once. Every candidate must pass the unchanged unfolding gate
+    /// and have lawful equality for the checked equality cut-in below.
+    fn comparison_calls(&mut self, extended: bool) -> Vec<Term> {
         fn calls(t: &Term, out: &mut Vec<Term>) {
             for c in term::children(t) {
                 calls(c, out);
             }
-            if matches!(t.node, ResolvedExpr::Call(ResolvedCallee::Fn(_), _)) && is_int(t) {
+            if matches!(t.node, ResolvedExpr::Call(ResolvedCallee::Fn(_), _)) {
                 let t = canon(t);
                 if !out.contains(&t) {
                     out.push(t);
@@ -5423,31 +5431,30 @@ impl Env<'_> {
                 a,
                 b,
             ) = &e.lhs.node
-                && (is_int(a) || is_int(b))
+                && (extended || is_int(a) || is_int(b))
             {
                 calls(a, &mut found);
                 calls(b, &mut found);
             }
         }
-        found.retain(|c| {
-            let ResolvedExpr::Call(ResolvedCallee::Fn(id), _) = &c.node else {
-                return false;
-            };
-            !self.inputs.recursive_fns.contains(id) && !self.opened.contains(c)
-        });
+        found.retain(|c| !self.opened.contains(c));
         found
             .into_iter()
             .filter(|c| {
                 let ResolvedExpr::Call(ResolvedCallee::Fn(id), _) = &c.node else {
                     return false;
                 };
-                self.def(*id)
-                    .is_some_and(|d| matches!(d.body.node, ResolvedExpr::Match { .. }))
+                (extended || (is_int(c) && !self.inputs.recursive_fns.contains(id)))
+                    && (is_int(c) || self.beq_is_equality(c))
+                    && self
+                        .gate_def(*id)
+                        .ok()
+                        .is_some_and(|d| matches!(d.body.node, ResolvedExpr::Match { .. }))
             })
             .collect()
     }
 
-    /// `lhs = rhs` once the calls inside the Int comparisons in scope (see
+    /// `lhs = rhs` once the calls inside comparisons in scope (see
     /// [`Self::comparison_calls`]) are opened: a call evaluation takes a
     /// step on (its arguments literals, or what its `match` reads decided
     /// by a hypothesis) is cut in as `(call == value) = true`; one stopped
@@ -5460,8 +5467,9 @@ impl Env<'_> {
         lhs: &Term,
         rhs: &Term,
         depth: usize,
+        extended: bool,
     ) -> Result<Option<Proof>, String> {
-        let calls = self.comparison_calls();
+        let calls = self.comparison_calls(extended);
         if calls.is_empty() {
             return Ok(None);
         }
@@ -5494,11 +5502,38 @@ impl Env<'_> {
         // A short evaluation, as for a hypothesis that calls a function.
         let fuel = self.fuel;
         self.fuel = fuel.min(HYPOTHESIS_FUEL);
+        // Inspect the definition here. Reading the equality premise back
+        // as the call's value would only cut in that same premise again.
+        let outer = self.reading_body.replace(c.clone());
         let ev = self.whnf(c);
+        self.reading_body = outer;
         self.fuel = fuel - (fuel.min(HYPOTHESIS_FUEL) - self.fuel);
         let Ok(ev) = ev else {
             return self.open_calls(calls, i + 1, any, lhs, rhs, depth);
         };
+        if let Some(g) = ev.blocked.clone().map(|g| canon(&g))
+            && !is_bool_value(&g)
+            && self.hyp_for(&g).is_none()
+        {
+            let hyp = self.fresh_hyp();
+            let branch = |env: &mut Self, v: bool| -> Result<Option<Proof>, String> {
+                env.hyps
+                    .push((hyp.clone(), Eqn::new(g.clone(), term::boolean(v))));
+                let out = env.open_calls(calls, i, any, lhs, rhs, depth);
+                env.hyps.pop();
+                out
+            };
+            let (Some(if_true), Some(if_false)) = (branch(self, true)?, branch(self, false)?)
+            else {
+                return Ok(None);
+            };
+            return Ok(Some(Proof::Cases {
+                on: g,
+                hyp,
+                if_true: Box::new(if_true),
+                if_false: Box::new(if_false),
+            }));
+        }
         if !ev.chain.is_empty() {
             let (to, chain) = ev.chain.finish();
             let to = canon(&to);
@@ -5531,29 +5566,6 @@ impl Env<'_> {
                 fact,
                 proof: Box::new(proof),
                 body: Box::new(body),
-            }));
-        }
-        if let Some(g) = ev.blocked.map(|g| canon(&g))
-            && !is_bool_value(&g)
-            && self.hyp_for(&g).is_none()
-        {
-            let hyp = self.fresh_hyp();
-            let branch = |env: &mut Self, v: bool| -> Result<Option<Proof>, String> {
-                env.hyps
-                    .push((hyp.clone(), Eqn::new(g.clone(), term::boolean(v))));
-                let out = env.open_calls(calls, i, any, lhs, rhs, depth);
-                env.hyps.pop();
-                out
-            };
-            let (Some(if_true), Some(if_false)) = (branch(self, true)?, branch(self, false)?)
-            else {
-                return Ok(None);
-            };
-            return Ok(Some(Proof::Cases {
-                on: g,
-                hyp,
-                if_true: Box::new(if_true),
-                if_false: Box::new(if_false),
             }));
         }
         if let Some(st) = self.stuck_subject(c, false) {

@@ -1,5 +1,5 @@
-(steps 18
- (obligation holeDiffers () (none)
+(steps 21
+ (obligation holeDiffers (plain) () (none)
   (op != (match (i 0)) (i 1))
   (bi Bool.not (op == (match (i 0)) (i 1))))
  (defs)
@@ -7,5 +7,6 @@
  (sums)
  (recs)
  (sigs)
+ (shrinks)
  (laws)
  (proof (rule int.ne.def ((a (match (i 0))) (b (i 1))))))

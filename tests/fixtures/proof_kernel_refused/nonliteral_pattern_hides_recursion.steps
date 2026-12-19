@@ -1,5 +1,5 @@
-(steps 18
- (obligation nonliteralPatternHidesRecursion () (none)
+(steps 21
+ (obligation nonliteralPatternHidesRecursion (plain) () (none)
   (i 0)
   (i 1))
  (defs
@@ -11,6 +11,7 @@
  (sums)
  (recs)
  (sigs)
+ (shrinks)
  (laws)
  (proof
   (trans

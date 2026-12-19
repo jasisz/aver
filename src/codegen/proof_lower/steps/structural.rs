@@ -252,9 +252,9 @@ impl Env<'_> {
         };
         let saved = self.hyps.clone();
         // Generalise an exact computed view in the hypotheses as well as in
-        // the claim. Facts that then vary with the list are dropped; the
-        // independently proved size bound below is the one fact carried to
-        // the tail.
+        // the claim. Boolean facts that vary with the list are carried by
+        // ordinary list induction: each use at the tail must prove them
+        // again. Non-fact equalities are not induction premises.
         self.hyps = self
             .hyps
             .iter()
@@ -272,7 +272,7 @@ impl Env<'_> {
             let mut vars = Vec::new();
             term::free_vars(&e.lhs, &mut vars);
             term::free_vars(&e.rhs, &mut vars);
-            !vars.contains(&v)
+            !vars.contains(&v) || term::bool_value(&e.rhs) == Some(true)
         });
         let general_fact = term::replace(&fact, on, &alias).ok()?;
         self.hyps

@@ -1,5 +1,5 @@
-(steps 18
- (obligation everyRecordIsCanonical ((r (named R))) (none)
+(steps 21
+ (obligation everyRecordIsCanonical (plain) ((r (named R))) (none)
   (v r)
   (rec R (value (ctor One.Only))))
  (defs)
@@ -12,6 +12,7 @@
   (rec R eq
    (value (named One))))
  (sigs)
+ (shrinks)
  (laws)
  (proof
   (enum r

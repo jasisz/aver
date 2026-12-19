@@ -1,0 +1,64 @@
+module CitedBoolPremise
+    intent = "Use an earlier Boolean fact to discharge a conditional equality, without recursive premise search."
+
+fn query(word: Int, inputs: List<Int>) -> Bool
+    match inputs
+        [] -> false
+        [head, ..tail] -> Bool.or(word == head, query(word, tail))
+
+verify query law isContains
+    given word: Int = [0, 1]
+    given inputs: List<Int> = [[], [0], [1, 0]]
+    induction inputs
+    using []
+    query(word, inputs) => List.contains(inputs, word)
+
+fn agrees(word: Int, one: List<Int>, two: List<Int>) -> Bool
+    List.contains(one, word) == List.contains(two, word)
+
+verify agrees law answers
+    given word: Int = [0, 1]
+    given one: List<Int> = [[], [0]]
+    given two: List<Int> = [[], [0]]
+    when agrees(word, one, two)
+    using [query.isContains]
+    query(word, one) => query(word, two)
+
+verify agrees law appended
+    given word: Int = [0, 1]
+    given one: List<Int> = [[], [0]]
+    given two: List<Int> = [[], [0]]
+    given common: List<Int> = [[], [1]]
+    when agrees(word, one, two)
+    using [List.contains.ofConcat]
+    agrees(word, List.concat(one, common), List.concat(two, common)) holds
+
+fn boxed(word: Int, inputs: List<Int>) -> Option<Bool>
+    Option.Some(query(word, inputs))
+
+verify boxed law appended
+    given word: Int = [0, 1]
+    given one: List<Int> = [[], [0]]
+    given two: List<Int> = [[], [0]]
+    given common: List<Int> = [[], [1]]
+    when agrees(word, one, two)
+    using [agrees.answers, agrees.appended]
+    boxed(word, List.concat(one, common)) => boxed(word, List.concat(two, common))
+
+verify boxed law missingAgreement
+    given word: Int = [0]
+    given one: List<Int> = [[]]
+    given two: List<Int> = [[0]]
+    given common: List<Int> = [[]]
+    using [agrees.answers, agrees.appended]
+    boxed(word, List.concat(one, common)) => boxed(word, List.concat(two, common))
+
+verify boxed law differentSuffix
+    given word: Int = [0]
+    given one: List<Int> = [[]]
+    given two: List<Int> = [[]]
+    given common: List<Int> = [[]]
+    given other: List<Int> = [[0]]
+    when agrees(word, one, two)
+    using [agrees.answers, agrees.appended]
+    boxed(word, List.concat(one, common)) => boxed(word, List.concat(two, other))

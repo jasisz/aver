@@ -1,9 +1,10 @@
-(steps 18
- (obligation k ((a str) (b str)) (none) (op + (v a) (v b)) (op + (v b) (v a)))
+(steps 21
+ (obligation k (plain) ((a str) (b str)) (none) (op + (v a) (v b)) (op + (v b) (v a)))
  (defs)
  (consts)
  (sums)
  (recs)
  (sigs)
+ (shrinks)
  (laws)
  (proof (ring (op + (v a) (v b)) (op + (v b) (v a)))))

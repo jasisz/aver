@@ -1,5 +1,5 @@
-(steps 18
-  (obligation fakeEq ((r (named R))) (none)
+(steps 21
+  (obligation fakeEq (plain) ((r (named R))) (none)
     (op == (v r) (v r))
     (b true))
   (defs)
@@ -8,6 +8,7 @@
   (recs
     (rec R eq (value float)))
   (sigs)
+  (shrinks)
   (laws)
   (proof
     (rule bool.beq.refl ((a (v r))))))

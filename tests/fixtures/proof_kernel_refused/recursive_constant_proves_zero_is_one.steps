@@ -1,5 +1,5 @@
-(steps 18
- (obligation recursiveConstantProvesZeroIsOne () (none)
+(steps 21
+ (obligation recursiveConstantProvesZeroIsOne (plain) () (none)
   (i 0)
   (i 1))
  (defs)
@@ -8,6 +8,7 @@
  (sums)
  (recs)
  (sigs)
+ (shrinks)
  (laws)
  (proof
   (trans

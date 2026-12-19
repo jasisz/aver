@@ -232,10 +232,56 @@ impl Env<'_> {
         if let Some(p) = self.discharge_by_lengths(&t) {
             return Some(p);
         }
+        // A cited ordinary law may establish the Bool premise itself.
+        // Keep this to one backchaining level; its premises are checked
+        // by the existing discharge paths, never assumed or rewritten in
+        // a loop. The arithmetic premise search shares the same guard.
+        if !self.proving_cited_when {
+            self.proving_cited_when = true;
+            let proof = self.cited_bool_premise(&t);
+            self.proving_cited_when = false;
+            if proof.is_some() {
+                return proof;
+            }
+        }
         // Last, a comparison evaluated, within a short budget:
         // `List.len(List.prepend(x, l)) > 0` is `List.len(l) + 1 > 0`,
         // which linear arithmetic settles.
         self.discharge_by_evaluation(&t)
+    }
+
+    fn cited_bool_premise(&mut self, t: &Term) -> Option<Proof> {
+        for law in self.cited_all.clone() {
+            if term::bool_value(&law.rhs) != Some(true) {
+                continue;
+            }
+            let mut found = Vec::new();
+            if !matches(&law.lhs, t, &law.givens, &mut found) {
+                continue;
+            }
+            let Some(subst) = ordered(&law.givens, found) else {
+                continue;
+            };
+            let premise = match &law.premise {
+                None => None,
+                Some(when) => {
+                    let Ok(when) = term::subst(when, &subst) else {
+                        continue;
+                    };
+                    let Some(proof) = self.discharge_when(&law, &when) else {
+                        continue;
+                    };
+                    Some(Box::new(proof))
+                }
+            };
+            self.use_law(law.clone());
+            return Some(Proof::Law {
+                law: law.key,
+                subst,
+                premise,
+            });
+        }
+        None
     }
 
     /// `t = true` for a call `t` of a predicate that does not recurse and

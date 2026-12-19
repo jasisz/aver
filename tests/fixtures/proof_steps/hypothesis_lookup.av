@@ -1,0 +1,35 @@
+module HypothesisLookup
+    intent = "Read an admitted recursive lookup in a structural equality premise; retain all branch conditions."
+
+fn picked(items: List<Int>, index: Int) -> Option<Int>
+    match items
+        [] -> Option.None
+        [head, ..tail] -> match index == 0
+            true -> Option.Some(head)
+            false -> picked(tail, index - 1)
+
+verify picked law headOrTail
+    given head: Int = [0]
+    given tail: List<Int> = [[], [1]]
+    given index: Int = [0, 1]
+    given value: Int = [0, 1]
+    when picked(List.prepend(head, tail), index) == Option.Some(value)
+    using []
+    Bool.or(head == value, picked(tail, index - 1) == Option.Some(value)) holds
+
+verify picked law cannotForgetTail
+    given head: Int = [0]
+    given tail: List<Int> = [[1]]
+    given index: Int = [1]
+    given value: Int = [1]
+    when picked(List.prepend(head, tail), index) == Option.Some(value)
+    using []
+    head => value
+
+verify picked law cannotForgetPremise
+    given head: Int = [0]
+    given tail: List<Int> = [[]]
+    given index: Int = [0]
+    given value: Int = [1]
+    using []
+    Bool.or(head == value, picked(tail, index - 1) == Option.Some(value)) holds
