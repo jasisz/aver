@@ -164,6 +164,33 @@ pub(super) fn renumber_plans(plans: &mut crate::codegen::cert::ModulePlans, at: 
     types
         .maps
         .retain_mut(|(_, _, _, get)| at.get(*get).map(|n| *get = n).is_some());
+    types.map_bodies.retain_mut(|(_, body)| {
+        let Some(get) = at.get(body.get) else {
+            return false;
+        };
+        let Some(reroot) = at.get(body.reroot) else {
+            return false;
+        };
+        let Some(key_hash) = at.get(body.key_hash) else {
+            return false;
+        };
+        let Some(int_hash) = at.get(body.int_hash) else {
+            return false;
+        };
+        let Some(key_eq) = at.get(body.key_eq) else {
+            return false;
+        };
+        let Some(int_eq) = at.get(body.int_eq) else {
+            return false;
+        };
+        body.get = get;
+        body.reroot = reroot;
+        body.key_hash = key_hash;
+        body.int_hash = int_hash;
+        body.key_eq = key_eq;
+        body.int_eq = int_eq;
+        true
+    });
 }
 
 /// The call graph of a module, over the whole function index space.
@@ -466,7 +493,7 @@ mod tests {
 
     #[test]
     fn map_get_helpers_follow_dead_function_renumbering() {
-        use crate::codegen::cert::{ModulePlans, PlanTy};
+        use crate::codegen::cert::{ModulePlans, PlanMapBody, PlanTy};
 
         let at = FnRenumbering {
             new_index: vec![Some(0), None, Some(1), Some(2), None, Some(3)],
@@ -476,10 +503,53 @@ mod tests {
             (PlanTy::Int, PlanTy::Str, 7, 5),
             (PlanTy::Bool, PlanTy::Int, 8, 4),
         ];
+        plans.types.map_bodies = vec![(
+            PlanTy::Str,
+            PlanMapBody {
+                map_ty: 7,
+                diff_ty: 8,
+                keys_ty: 9,
+                values_ty: 10,
+                hashes_ty: 11,
+                key_box: 12,
+                option_ty: 13,
+                carrier: 14,
+                magnitude: 15,
+                get: 5,
+                reroot: 3,
+                key_hash: 2,
+                int_hash: 0,
+                key_eq: 5,
+                int_eq: 2,
+            },
+        )];
 
         renumber_plans(&mut plans, &at);
 
         assert_eq!(plans.types.maps, vec![(PlanTy::Int, PlanTy::Str, 7, 3)]);
+        assert_eq!(
+            plans.types.map_bodies,
+            vec![(
+                PlanTy::Str,
+                PlanMapBody {
+                    map_ty: 7,
+                    diff_ty: 8,
+                    keys_ty: 9,
+                    values_ty: 10,
+                    hashes_ty: 11,
+                    key_box: 12,
+                    option_ty: 13,
+                    carrier: 14,
+                    magnitude: 15,
+                    get: 3,
+                    reroot: 2,
+                    key_hash: 1,
+                    int_hash: 0,
+                    key_eq: 3,
+                    int_eq: 1,
+                },
+            )]
+        );
     }
 
     #[test]

@@ -222,6 +222,9 @@ jobs:
     #     verifier before any Lean process starts and cost milliseconds. Slice
     #     partitioning is round-robin over the sorted names, which spreads the
     #     expensive ones four or five to a lane.
+    # One single test also has its own lane: the Map.get body gate in certify
+    # checks the honest package and six hostile byte edits, each a full
+    # verification, and beside the rest of `rest` it passed the hour limit.
     # The `rest` lane of each suite excludes exactly those prefixes. Prefix in,
     # prefix out. A model or fixture added to the lists inside a suite lands in
     # an existing shard test, so these lanes never need editing for coverage —

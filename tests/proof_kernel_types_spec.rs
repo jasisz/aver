@@ -26,7 +26,7 @@ const REFUSED: [(&str, &str, bool); 55] = [
     ),
     (
         "law_at_int_through_a_definition",
-        "function only has result type One, which is not evidently inhabited",
+        "only: x := Int is not One",
         true,
     ),
     // A law about an Int cited at a list or a text, and one about a list
@@ -119,7 +119,7 @@ const REFUSED: [(&str, &str, bool); 55] = [
     // `=T` has no equality.
     (
         "int_rule_at_texts_through_a_type_named_like_the_unknown",
-        "function f has result type _, which is not evidently inhabited",
+        "f: x := String is not _",
         false,
     ),
     (

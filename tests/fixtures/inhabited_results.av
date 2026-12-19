@@ -18,31 +18,3 @@ verify bad law same
 verify wrapped law none
     given n: Int = [0]
     wrapped(n) => Option.None
-
-fn yes(t: Never) -> Bool
-    match t
-        Never.Again(inner) -> yes(inner)
-
-fn queried(n: Int) -> Bool
-    match n == 0
-        true -> true
-        false -> yes(bad(n))
-
-verify yes law isTrue
-    given t: Never = [bad(0)]
-    yes(t) => true
-
-verify yes law isFalse
-    given t: Never = [bad(0)]
-    yes(t) => false
-
-verify queried law lie
-    given n: Int = [0]
-    using [yes.isTrue]
-    queried(n) => true
-
-verify queried law lie2
-    given n: Int = [1]
-    when n != 0
-    using [yes.isFalse]
-    queried(n) => false

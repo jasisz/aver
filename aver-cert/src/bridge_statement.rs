@@ -17,7 +17,7 @@
 //! renders a different text (or no text at all), and the pin then fails to
 //! elaborate — which declines the package rather than crediting the claim.
 //!
-//! The statement is over the plan grammar of statement schema 10
+//! The statement is over the plan grammar of statement schema 11
 //! (`GrammarBridge.lean`), in one of two kinds:
 //!
 //! * `exact` — above some fuel, the model at every encoded argument list

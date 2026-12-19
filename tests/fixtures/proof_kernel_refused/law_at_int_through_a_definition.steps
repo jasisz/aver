@@ -4,7 +4,7 @@
   (def zero ((n int)) int () (i 0))
   (def only ((x (named One))) (named One) () (v x)))
  (consts)
- (sums)
+ (sums (sum One eq (One.Only)))
  (recs)
  (sigs)
  (shrinks)

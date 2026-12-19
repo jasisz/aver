@@ -526,15 +526,7 @@ pub fn owner(
             let __list_subject = ds;
             match aver_rt::list_uncons_lent_head(__list_subject) {
                 Some((d, rest)) => {
-                    if l.key.starts_with(&*aver_rt::AverStr::from({
-                        let mut __b = {
-                            let mut __b = aver_rt::Buffer::with_capacity(17usize);
-                            __b.push_display(&(d.name));
-                            __b
-                        };
-                        __b.push_str(&::aver_rt::str_lit!("."));
-                        __b
-                    })) {
+                    if crate::proof_kernel::aver_generated::kernel::joint::owns(d, l) {
                         return Ok(d.clone());
                     } else {
                         {
@@ -578,6 +570,25 @@ pub fn owner(
             }
         }
     }
+}
+
+/// Whether the law is stated about this very function: its key is the function's whole name and one more segment, so a function named like a module owns none of the module's laws.
+#[inline(always)]
+pub fn owns(
+    d @ _: &crate::proof_kernel::aver_generated::kernel::proof::Def,
+    l @ _: &crate::proof_kernel::aver_generated::kernel::proof::Law,
+) -> bool {
+    crate::proof_kernel::cancel_checkpoint();
+    (l.key.starts_with(&*aver_rt::AverStr::from({
+        let mut __b = {
+            let mut __b = aver_rt::Buffer::with_capacity(17usize);
+            __b.push_display(&(d.name));
+            __b
+        };
+        __b.push_str(&::aver_rt::str_lit!("."));
+        __b
+    })) && (((aver_rt::string_split_byte(&l.key, 46u8)).len() as i64)
+        == (((aver_rt::string_split_byte(&d.name, 46u8)).len() as i64) + 1i64)))
 }
 
 #[inline(always)]
@@ -676,15 +687,7 @@ pub fn facts(
             let __list_subject = ls;
             match aver_rt::list_uncons(__list_subject) {
                 Some((l, rest)) => {
-                    if l.key.starts_with(&*aver_rt::AverStr::from({
-                        let mut __b = {
-                            let mut __b = aver_rt::Buffer::with_capacity(17usize);
-                            __b.push_display(&(d.name));
-                            __b
-                        };
-                        __b.push_str(&::aver_rt::str_lit!("."));
-                        __b
-                    })) {
+                    if crate::proof_kernel::aver_generated::kernel::joint::owns(d, l) {
                         return Ok(aver_rt::AverList::prepend_owned(
                             crate::proof_kernel::aver_generated::kernel::joint::result(
                                 l.clone(),

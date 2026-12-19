@@ -17,7 +17,7 @@ verify law
 
 fn pick() -> Def
     ? "pick(x) is 10 when x is 1 and 20 otherwise: a literal arm, then a catch-all."
-    Def(name = "pick", params = [Kernel.Term.typed("x", Ty.TyAny)], ret = Ty.TyAny, lets = [], body = Term.TMatch(Term.TVar("x"), [Arm(pattern = Pat.PLit(Term.TInt(1)), body = Term.TInt(10)), Arm(pattern = Pat.PWild, body = Term.TInt(20))]))
+    Def(name = "pick", params = [Kernel.Term.typed("x", Ty.TyAny)], ret = Ty.TyInt, lets = [], body = Term.TMatch(Term.TVar("x"), [Arm(pattern = Pat.PLit(Term.TInt(1)), body = Term.TInt(10)), Arm(pattern = Pat.PWild, body = Term.TInt(20))]))
 
 verify pick
     pick().name => "pick"

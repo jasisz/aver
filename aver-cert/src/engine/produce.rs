@@ -520,6 +520,12 @@ impl Cited {
                 })
                 .cloned()
                 .collect(),
+            map_bodies: tt
+                .map_bodies
+                .iter()
+                .filter(|m| has(PlanTy::Map(Box::new(PlanTy::Int), Box::new(m.0.clone()))))
+                .cloned()
+                .collect(),
             opaques: tt
                 .opaques
                 .iter()
@@ -1039,7 +1045,21 @@ pub fn analyze(
     let used_chk = types.int_chk.filter(|f| {
         called(f) || used_bytes.iter().any(|(r, _)| *r == PlanBytesRole::Pack)
     });
-    let map_get_used = types.maps.iter().any(|entry| called(&entry.3));
+    let has_map_body = |key: &PlanTy, value: &PlanTy, get: u32| {
+        *key == PlanTy::Int
+            && types
+                .map_bodies
+                .iter()
+                .any(|(body_value, body)| body_value == value && body.get == get)
+    };
+    let map_get_body_used = types
+        .maps
+        .iter()
+        .any(|(key, value, _, get)| called(get) && has_map_body(key, value, *get));
+    let map_get_contract_used = types
+        .maps
+        .iter()
+        .any(|(key, value, _, get)| called(get) && !has_map_body(key, value, *get));
     for (t, r, _) in &used_helpers {
         calls.extend(m.helper_inner_calls(*r, t));
     }
@@ -1115,7 +1135,8 @@ pub fn analyze(
         (has(m.eq), EQ_CONTRACT),
         (has(m.divmod), DIVMOD_CONTRACT),
         (has(m.bitwise), BITWISE_CONTRACT),
-        (map_get_used, MAP_GET_CONTRACT),
+        (map_get_contract_used, MAP_GET_CONTRACT),
+        (map_get_body_used, MAP_GET_BODY_DOMAIN),
         (any_total, INT_ADD_TOTAL_CONTRACT),
         (any_total, INT_SUB_TOTAL_CONTRACT),
         (any_total_mul, INT_MUL_TOTAL_CONTRACT),

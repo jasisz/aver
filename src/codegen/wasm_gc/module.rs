@@ -3534,9 +3534,15 @@ fn emit_module_pass(
     // yet lower (`?!` / `!` independent-product markers, etc.) are
     // out-of-scope for Phase 1.2b1; rejection lives upstream.
     let mut map_helpers_lookup: HashMap<String, super::maps::MapKVHelpers> = HashMap::new();
+    let mut map_key_helpers_lookup: HashMap<String, super::maps::KeyHelpers> = HashMap::new();
     for canonical in &registry.map_order {
         if let Some(h) = map_helpers.kv_helpers(canonical) {
             map_helpers_lookup.insert(canonical.clone(), h);
+        }
+        if let Some((key, _)) = super::types::parse_map_kv(canonical)
+            && let Some(h) = map_helpers.key_helpers(key)
+        {
+            map_key_helpers_lookup.insert(super::types::normalize_compound(key), h);
         }
     }
     let mut list_ops_lookup: HashMap<String, super::lists::ListOps> = HashMap::new();
@@ -3619,6 +3625,7 @@ fn emit_module_pass(
         builtins: builtin_idx_lookup,
         effects: effect_idx_lookup.clone(),
         map_helpers: map_helpers_lookup,
+        map_key_helpers: map_key_helpers_lookup,
         list_ops: list_ops_lookup,
         vfl_ops: vfl_ops_lookup,
         zip_ops: zip_ops_lookup,

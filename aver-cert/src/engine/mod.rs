@@ -75,6 +75,7 @@ pub const DIVMOD_CONTRACT: &str = "__aint_divmod (canonical carrier pair, nonzer
 /// twin of `ClaimAxes.bitwiseContract`.
 pub const BITWISE_CONTRACT: &str = "__aint_bitwise (canonical carrier pair, op 0, 1 or 2 -> canonical infinite two's-complement and (0), or (1) or xor (2))";
 pub const MAP_GET_CONTRACT: &str = "Map.get (represented persistent map and represented key -> represented Some of the first equal-key value, or None when absent)";
+pub const MAP_GET_BODY_DOMAIN: &str = "Map.get body domain (current Map<Int,V>, diff = null, power-of-two capacity below 2^31, represented open-addressing table, stored and query Ints are Small i64)";
 /// The one approved final-theorem statement line. `aver cert verify` confirms
 /// this exact line is present in `Final.lean` (name + `Holds manifest`), which
 /// is what pins the statement without matching arbitrary Lean syntax.

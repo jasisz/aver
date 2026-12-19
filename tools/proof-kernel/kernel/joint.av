@@ -35,9 +35,13 @@ fn definition(f: String, ds: List<Def>) -> Result<Def, String>
 fn owner(l: Law, ds: List<Def>) -> Result<Def, String>
     match ds
         [] -> Result.Err("joint result law {l.key} has no member")
-        [d, ..rest] -> match String.startsWith(l.key, "{d.name}.")
+        [d, ..rest] -> match owns(d, l)
             true -> Result.Ok(d)
             false -> owner(l, rest)
+
+fn owns(d: Def, l: Law) -> Bool
+    ? "Whether the law is stated about this very function: its key is the function's whole name and one more segment, so a function named like a module owns none of the module's laws."
+    Bool.and(String.startsWith(l.key, "{d.name}."), List.len(String.split(l.key, ".")) == List.len(String.split(d.name, ".")) + 1)
 
 fn params(d: Def) -> List<Term>
     variables(Kernel.Proof.givenNames(d.params))
@@ -59,7 +63,7 @@ fn result(l: Law, d: Def, xs: List<Term>, value: Term) -> Result<Term, String>
 fn facts(ls: List<Law>, d: Def, xs: List<Term>, value: Term) -> Result<List<Term>, String>
     match ls
         [] -> Result.Ok([])
-        [l, ..rest] -> match String.startsWith(l.key, "{d.name}.")
+        [l, ..rest] -> match owns(d, l)
             true -> Result.Ok(List.prepend(result(l, d, xs, value)?, facts(rest, d, xs, value)?))
             false -> facts(rest, d, xs, value)
 

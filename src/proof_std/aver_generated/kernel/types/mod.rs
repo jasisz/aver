@@ -1549,13 +1549,9 @@ pub fn typeOf(
                         {
                             let __arg40 @ _ =
                                 crate::proof_std::aver_generated::kernel::types::typeOf(s, e)?;
-                            {
-                                let __arg41 @ _ =
-                                    crate::proof_std::aver_generated::kernel::term::Ty::TyAny;
-                                crate::proof_std::aver_generated::kernel::types::armsType(
-                                    __arg40, arms, __arg41, e,
-                                )
-                            }
+                            crate::proof_std::aver_generated::kernel::types::matchType(
+                                &__arg40, arms, e,
+                            )
                         }
                     }
                 }
@@ -1563,22 +1559,22 @@ pub fn typeOf(
             crate::proof_std::aver_generated::kernel::term::Term__view::TParts(__xs_fields) => {
                 let xs = &__xs_fields.0;
                 {
-                    let __arg42 @ _ =
+                    let __arg41 @ _ =
                         crate::proof_std::aver_generated::kernel::types::typesOf(xs, e)?;
-                    crate::proof_std::aver_generated::kernel::types::partsType(&__arg42)
+                    crate::proof_std::aver_generated::kernel::types::partsType(&__arg41)
                 }
             }
             crate::proof_std::aver_generated::kernel::term::Term__view::TList(__xs_fields) => {
                 let xs = &__xs_fields.0;
                 Ok(crate::proof_std::aver_generated::kernel::term::Ty::TyList(
                     crate::proof_std::aver_generated::kernel::term::Ty__TyList({
-                        let __arg43 @ _ =
+                        let __arg42 @ _ =
                             crate::proof_std::aver_generated::kernel::types::typesOf(xs, e)?;
                         {
-                            let __arg44 @ _ =
+                            let __arg43 @ _ =
                                 crate::proof_std::aver_generated::kernel::term::Ty::TyAny;
                             crate::proof_std::aver_generated::kernel::types::joinAll(
-                                &__arg43, __arg44,
+                                &__arg42, __arg43,
                             )
                         }
                     }?),
@@ -1602,18 +1598,18 @@ pub fn typeOf(
                 let b = &__n_fields.1;
                 let fs = &__n_fields.2;
                 {
-                    let __arg48 @ _ = {
-                        let __arg45 @ _ =
+                    let __arg47 @ _ = {
+                        let __arg44 @ _ =
                             crate::proof_std::aver_generated::kernel::types::typeOf(b, e)?;
                         {
-                            let __arg46 @ _ =
+                            let __arg45 @ _ =
                                 crate::proof_std::aver_generated::kernel::term::Ty::TyNamed(
                                     crate::proof_std::aver_generated::kernel::term::Ty__TyNamed(
                                         n.clone(),
                                     ),
                                 );
                             {
-                                let __arg47 @ _ = aver_rt::AverStr::from({
+                                let __arg46 @ _ = aver_rt::AverStr::from({
                                     let mut __b = {
                                         let mut __b = aver_rt::Buffer::with_capacity(29usize);
                                         __b.push_str(&::aver_rt::str_lit!("an update of "));
@@ -1623,12 +1619,12 @@ pub fn typeOf(
                                     __b
                                 });
                                 crate::proof_std::aver_generated::kernel::types::must(
-                                    &__arg45, __arg46, __arg47,
+                                    &__arg44, __arg45, __arg46,
                                 )
                             }
                         }
                     }?;
-                    crate::proof_std::aver_generated::kernel::types::fieldsFit(n, fs, __arg48, e)
+                    crate::proof_std::aver_generated::kernel::types::fieldsFit(n, fs, __arg47, e)
                 }
             }
         }
@@ -3119,6 +3115,21 @@ pub fn namedOne(
     }
 }
 
+/// The one type of the arms, when the match is sure to stand for a value of it.
+#[inline(always)]
+pub fn matchType(
+    subject @ _: &crate::proof_std::aver_generated::kernel::term::Ty,
+    arms @ _: &aver_rt::AverList<crate::proof_std::aver_generated::kernel::term::Arm>,
+    e @ _: &TyEnv,
+) -> Result<crate::proof_std::aver_generated::kernel::term::Ty, AverStr> {
+    crate::proof_std::cancel_checkpoint();
+    let __arg4 @ _ = {
+        let __arg3 @ _ = crate::proof_std::aver_generated::kernel::term::Ty::TyAny;
+        crate::proof_std::aver_generated::kernel::types::armsType(subject.clone(), arms, __arg3, e)
+    }?;
+    crate::proof_std::aver_generated::kernel::types::matchValue(subject, arms, __arg4, e)
+}
+
 /// The one type every arm's body has, each under the variables its pattern binds.
 #[inline(always)]
 pub fn armsType(
@@ -3181,6 +3192,505 @@ pub fn armsType(
                     return Ok(acc);
                 }
             }
+        }
+    }
+}
+
+/// Whether the type visibly has a value: a literal, an empty container, or a declared name already known to have one. A hole, a type variable and an undeclared name show none.
+pub fn inhabitedBy(
+    t @ _: &crate::proof_std::aver_generated::kernel::term::Ty,
+    known @ _: &aver_rt::AverList<AverStr>,
+) -> bool {
+    crate::proof_std::cancel_checkpoint();
+    {
+        let __t = t;
+        match __t.view() {
+            crate::proof_std::aver_generated::kernel::term::Ty__view::TyInt => true,
+            crate::proof_std::aver_generated::kernel::term::Ty__view::TyBool => true,
+            crate::proof_std::aver_generated::kernel::term::Ty__view::TyStr => true,
+            crate::proof_std::aver_generated::kernel::term::Ty__view::TyFloat => true,
+            crate::proof_std::aver_generated::kernel::term::Ty__view::TyUnit => true,
+            crate::proof_std::aver_generated::kernel::term::Ty__view::TyList(__a_fields) => {
+                let a = __a_fields.0.clone();
+                true
+            }
+            crate::proof_std::aver_generated::kernel::term::Ty__view::TyOption(__a_fields) => {
+                let a = __a_fields.0.clone();
+                true
+            }
+            crate::proof_std::aver_generated::kernel::term::Ty__view::TyMap(__k_fields) => {
+                let k = __k_fields.0.clone();
+                let v = __k_fields.1.clone();
+                true
+            }
+            crate::proof_std::aver_generated::kernel::term::Ty__view::TyVector(__a_fields) => {
+                let a = __a_fields.0.clone();
+                true
+            }
+            crate::proof_std::aver_generated::kernel::term::Ty__view::TyResult(__a_fields) => {
+                let a = &__a_fields.0;
+                let b = &__a_fields.1;
+                (crate::proof_std::aver_generated::kernel::types::inhabitedBy(a, known)
+                    || crate::proof_std::aver_generated::kernel::types::inhabitedBy(b, known))
+            }
+            crate::proof_std::aver_generated::kernel::term::Ty__view::TyTuple(__ts_fields) => {
+                let ts = &__ts_fields.0;
+                crate::proof_std::aver_generated::kernel::types::allInhabitedBy(ts, known)
+            }
+            crate::proof_std::aver_generated::kernel::term::Ty__view::TyNamed(__n_fields) => {
+                let n = __n_fields.0.clone();
+                known.contains(&n)
+            }
+            _ => false,
+        }
+    }
+}
+
+/// Whether every type visibly has a value.
+#[inline(always)]
+pub fn allInhabitedBy(
+    ts @ _: &aver_rt::AverList<crate::proof_std::aver_generated::kernel::term::Ty>,
+    known @ _: &aver_rt::AverList<AverStr>,
+) -> bool {
+    crate::proof_std::cancel_checkpoint();
+    {
+        let __list_subject = ts;
+        match aver_rt::list_uncons(__list_subject) {
+            Some((t, rest)) => {
+                (crate::proof_std::aver_generated::kernel::types::inhabitedBy(t, known)
+                    && crate::proof_std::aver_generated::kernel::types::allInhabitedBy(
+                        &rest, known,
+                    ))
+            }
+            None => true,
+        }
+    }
+}
+
+/// Whether some constructor can be applied.
+#[inline(always)]
+pub fn someVariantInhabited(
+    vs @ _: &aver_rt::AverList<crate::proof_std::aver_generated::kernel::proof::Variant>,
+    known @ _: &aver_rt::AverList<AverStr>,
+) -> bool {
+    crate::proof_std::cancel_checkpoint();
+    {
+        let __list_subject = vs;
+        match aver_rt::list_uncons(__list_subject) {
+            Some((v, rest)) => {
+                (crate::proof_std::aver_generated::kernel::types::allInhabitedBy(&v.fields, known)
+                    || crate::proof_std::aver_generated::kernel::types::someVariantInhabited(
+                        &rest, known,
+                    ))
+            }
+            None => false,
+        }
+    }
+}
+
+/// The known names with every sum that has an applicable constructor.
+#[inline(always)]
+pub fn inhabitedSums(
+    ss @ _: &aver_rt::AverList<crate::proof_std::aver_generated::kernel::proof::Sum>,
+    mut known @ _: aver_rt::AverList<AverStr>,
+) -> aver_rt::AverList<AverStr> {
+    let mut __hold0: aver_rt::AverList<crate::proof_std::aver_generated::kernel::proof::Sum> =
+        <aver_rt::AverList<crate::proof_std::aver_generated::kernel::proof::Sum>>::empty();
+    let mut ss @ _: &aver_rt::AverList<crate::proof_std::aver_generated::kernel::proof::Sum> = ss;
+    loop {
+        crate::proof_std::cancel_checkpoint();
+        {
+            let __list_subject = ss;
+            match aver_rt::list_uncons_lent_head(__list_subject) {
+                Some((s, rest)) => {
+                    if ((!known.contains(&s.name))
+                        && crate::proof_std::aver_generated::kernel::types::someVariantInhabited(
+                            &s.variants,
+                            &known,
+                        ))
+                    {
+                        {
+                            let __tco0 = rest;
+                            let __tco1 = aver_rt::AverList::prepend_owned(s.name.clone(), known);
+                            match __tco0 {
+                                aver_rt::ListRest::Lent(__rest) => {
+                                    ss = __rest;
+                                }
+                                aver_rt::ListRest::Owned(__rest) => {
+                                    __hold0 = __rest;
+                                    ss = &__hold0;
+                                }
+                                aver_rt::ListRest::Next => {
+                                    if ::core::ptr::eq(ss, &__hold0) {
+                                        aver_rt::list_step_rest(&mut __hold0);
+                                    } else {
+                                        __hold0 = aver_rt::list_rest(ss);
+                                    }
+                                    ss = &__hold0;
+                                }
+                            }
+                            known = __tco1;
+                            continue;
+                        }
+                    } else {
+                        {
+                            let __tco0 = rest;
+                            match __tco0 {
+                                aver_rt::ListRest::Lent(__rest) => {
+                                    ss = __rest;
+                                }
+                                aver_rt::ListRest::Owned(__rest) => {
+                                    __hold0 = __rest;
+                                    ss = &__hold0;
+                                }
+                                aver_rt::ListRest::Next => {
+                                    if ::core::ptr::eq(ss, &__hold0) {
+                                        aver_rt::list_step_rest(&mut __hold0);
+                                    } else {
+                                        __hold0 = aver_rt::list_rest(ss);
+                                    }
+                                    ss = &__hold0;
+                                }
+                            }
+                            continue;
+                        }
+                    }
+                }
+                None => {
+                    return known;
+                }
+            }
+        }
+    }
+}
+
+/// The known names with every record whose fields can all be given.
+#[inline(always)]
+pub fn inhabitedRecords(
+    rs @ _: &aver_rt::AverList<crate::proof_std::aver_generated::kernel::proof::Rec>,
+    mut known @ _: aver_rt::AverList<AverStr>,
+) -> aver_rt::AverList<AverStr> {
+    let mut __hold0: aver_rt::AverList<crate::proof_std::aver_generated::kernel::proof::Rec> =
+        <aver_rt::AverList<crate::proof_std::aver_generated::kernel::proof::Rec>>::empty();
+    let mut rs @ _: &aver_rt::AverList<crate::proof_std::aver_generated::kernel::proof::Rec> = rs;
+    loop {
+        crate::proof_std::cancel_checkpoint();
+        {
+            let __list_subject = rs;
+            match aver_rt::list_uncons_lent_head(__list_subject) {
+                Some((r, rest)) => {
+                    if ((!known.contains(&r.name)) && {
+                        let __arg4 @ _ =
+                            crate::proof_std::aver_generated::kernel::types::typesOfVars(&r.fields);
+                        crate::proof_std::aver_generated::kernel::types::allInhabitedBy(
+                            &__arg4, &known,
+                        )
+                    }) {
+                        {
+                            let __tco0 = rest;
+                            let __tco1 = aver_rt::AverList::prepend_owned(r.name.clone(), known);
+                            match __tco0 {
+                                aver_rt::ListRest::Lent(__rest) => {
+                                    rs = __rest;
+                                }
+                                aver_rt::ListRest::Owned(__rest) => {
+                                    __hold0 = __rest;
+                                    rs = &__hold0;
+                                }
+                                aver_rt::ListRest::Next => {
+                                    if ::core::ptr::eq(rs, &__hold0) {
+                                        aver_rt::list_step_rest(&mut __hold0);
+                                    } else {
+                                        __hold0 = aver_rt::list_rest(rs);
+                                    }
+                                    rs = &__hold0;
+                                }
+                            }
+                            known = __tco1;
+                            continue;
+                        }
+                    } else {
+                        {
+                            let __tco0 = rest;
+                            match __tco0 {
+                                aver_rt::ListRest::Lent(__rest) => {
+                                    rs = __rest;
+                                }
+                                aver_rt::ListRest::Owned(__rest) => {
+                                    __hold0 = __rest;
+                                    rs = &__hold0;
+                                }
+                                aver_rt::ListRest::Next => {
+                                    if ::core::ptr::eq(rs, &__hold0) {
+                                        aver_rt::list_step_rest(&mut __hold0);
+                                    } else {
+                                        __hold0 = aver_rt::list_rest(rs);
+                                    }
+                                    rs = &__hold0;
+                                }
+                            }
+                            continue;
+                        }
+                    }
+                }
+                None => {
+                    return known;
+                }
+            }
+        }
+    }
+}
+
+/// The least set of declared names closed under building a value: a name enters only once a value can be built from names already in, so a type that needs itself never does. Each pass adds a declaration or is the last.
+#[inline(always)]
+pub fn inhabitedNames(
+    e @ _: &TyEnv,
+    mut known @ _: aver_rt::AverList<AverStr>,
+) -> aver_rt::AverList<AverStr> {
+    loop {
+        crate::proof_std::cancel_checkpoint();
+        let more @ _ = {
+            let __arg3 @ _ = crate::proof_std::aver_generated::kernel::types::inhabitedSums(
+                &e.sums,
+                known.clone(),
+            );
+            crate::proof_std::aver_generated::kernel::types::inhabitedRecords(&e.recs, __arg3)
+        };
+        if (((more).len() as i64) == ((known).len() as i64)) {
+            return known;
+        } else {
+            {
+                let __tco1 = more;
+                known = __tco1;
+                continue;
+            }
+        }
+    }
+}
+
+/// The type of a match, which as a term stands for a value even when no arm applies: either the arms visibly cover the subject, or the type has a value for it to stand for.
+#[inline]
+pub fn matchValue(
+    subject @ _: &crate::proof_std::aver_generated::kernel::term::Ty,
+    arms @ _: &aver_rt::AverList<crate::proof_std::aver_generated::kernel::term::Arm>,
+    mut result @ _: crate::proof_std::aver_generated::kernel::term::Ty,
+    e @ _: &TyEnv,
+) -> Result<crate::proof_std::aver_generated::kernel::term::Ty, AverStr> {
+    crate::proof_std::cancel_checkpoint();
+    if ({
+        let __arg4 @ _ = <aver_rt::AverList<AverStr>>::empty();
+        crate::proof_std::aver_generated::kernel::types::inhabitedBy(&result, &__arg4)
+    } || crate::proof_std::aver_generated::kernel::types::covers(subject, arms, e))
+    {
+        Ok(result)
+    } else {
+        if {
+            let __arg6 @ _ = {
+                let __arg5 @ _ = <aver_rt::AverList<AverStr>>::empty();
+                crate::proof_std::aver_generated::kernel::types::inhabitedNames(e, __arg5)
+            };
+            crate::proof_std::aver_generated::kernel::types::inhabitedBy(&result, &__arg6)
+        } {
+            Ok(result)
+        } else {
+            Err(aver_rt::AverStr::from({
+                let mut __b = {
+                    let mut __b = {
+                        let mut __b = aver_rt::Buffer::with_capacity(104usize);
+                        __b.push_str(&::aver_rt::str_lit!(
+                            "a match that may have no arm for its subject has type "
+                        ));
+                        __b
+                    };
+                    __b.push_display(
+                        &(crate::proof_std::aver_generated::kernel::types::show(&result)),
+                    );
+                    __b
+                };
+                __b.push_str(&::aver_rt::str_lit!(", which is not evidently inhabited"));
+                __b
+            }))
+        }
+    }
+}
+
+/// An arm that takes any value, both truth values, or an arm for every constructor; a constructor pattern takes all of its constructor's fields. Any other way to cover a subject is not seen, which only refuses more.
+#[inline(always)]
+pub fn covers(
+    subject @ _: &crate::proof_std::aver_generated::kernel::term::Ty,
+    arms @ _: &aver_rt::AverList<crate::proof_std::aver_generated::kernel::term::Arm>,
+    e @ _: &TyEnv,
+) -> bool {
+    crate::proof_std::cancel_checkpoint();
+    let tags @ _ = crate::proof_std::aver_generated::kernel::types::armTags(arms);
+    if tags.contains(&::aver_rt::str_lit!("_")) {
+        true
+    } else {
+        {
+            let __t = subject;
+            match __t.view() {
+                crate::proof_std::aver_generated::kernel::term::Ty__view::TyBool => {
+                    let __arg4 @ _ = aver_rt::AverList::from_array([
+                        ::aver_rt::str_lit!("true"),
+                        ::aver_rt::str_lit!("false"),
+                    ]);
+                    crate::proof_std::aver_generated::kernel::types::allIn(&__arg4, &tags)
+                }
+                _ => {
+                    let __arg5 @ _ =
+                        crate::proof_std::aver_generated::kernel::types::ctorsOf(subject, e);
+                    crate::proof_std::aver_generated::kernel::types::coversCtors(&__arg5, &tags)
+                }
+            }
+        }
+    }
+}
+
+/// Every constructor has its arm; a type that shows no constructors is not covered.
+pub fn coversCtors(
+    cs @ _: &aver_rt::AverList<AverStr>,
+    tags @ _: &aver_rt::AverList<AverStr>,
+) -> bool {
+    crate::proof_std::cancel_checkpoint();
+    {
+        let __list_subject = cs;
+        if __list_subject.is_empty() {
+            false
+        } else {
+            crate::proof_std::aver_generated::kernel::types::allIn(cs, tags)
+        }
+    }
+}
+
+/// What each arm takes, by patTag.
+#[inline(always)]
+pub fn armTags(
+    arms @ _: &aver_rt::AverList<crate::proof_std::aver_generated::kernel::term::Arm>,
+) -> aver_rt::AverList<AverStr> {
+    crate::proof_std::cancel_checkpoint();
+    {
+        let __list_subject = arms;
+        match aver_rt::list_uncons(__list_subject) {
+            Some((a, rest)) => aver_rt::AverList::prepend_owned(
+                crate::proof_std::aver_generated::kernel::types::patTag(&a.pattern),
+                crate::proof_std::aver_generated::kernel::types::armTags(&rest),
+            ),
+            None => aver_rt::AverList::empty(),
+        }
+    }
+}
+
+/// What a pattern takes whole: _ for any value, a truth value, a constructor as ctorsOf names it; nothing for a pattern that takes only part of one.
+pub fn patTag(p @ _: &crate::proof_std::aver_generated::kernel::term::Pat) -> AverStr {
+    crate::proof_std::cancel_checkpoint();
+    match p {
+        crate::proof_std::aver_generated::kernel::term::Pat::PWild => {
+            ::aver_rt::str_lit!("_")
+        }
+        crate::proof_std::aver_generated::kernel::term::Pat::PVar(n) => {
+            let n = n.clone();
+            ::aver_rt::str_lit!("_")
+        }
+        crate::proof_std::aver_generated::kernel::term::Pat::PLit(__pat0) => {
+            let __t = __pat0;
+            match __t.view() {
+                crate::proof_std::aver_generated::kernel::term::Term__view::TBool(
+                    ____pat1_fields,
+                ) => {
+                    let __pat1 = ____pat1_fields.0.clone();
+                    if __pat1 {
+                        ::aver_rt::str_lit!("true")
+                    } else {
+                        ::aver_rt::str_lit!("false")
+                    }
+                }
+                _ => {
+                    ::aver_rt::str_lit!("")
+                }
+            }
+        }
+        crate::proof_std::aver_generated::kernel::term::Pat::PNil => {
+            ::aver_rt::str_lit!("nil")
+        }
+        crate::proof_std::aver_generated::kernel::term::Pat::PCons(h, t) => {
+            let h = h.clone();
+            let t = t.clone();
+            ::aver_rt::str_lit!("cons")
+        }
+        crate::proof_std::aver_generated::kernel::term::Pat::PCtor(c, ns) => {
+            let c = c.clone();
+            let ns = ns.clone();
+            c
+        }
+        crate::proof_std::aver_generated::kernel::term::Pat::PTuple(ps) => {
+            crate::proof_std::aver_generated::kernel::types::tupleTag(ps)
+        }
+    }
+}
+
+/// A tuple pattern takes any value when each of its parts does.
+#[inline(always)]
+pub fn tupleTag(
+    ps @ _: &aver_rt::AverList<crate::proof_std::aver_generated::kernel::term::Pat>,
+) -> AverStr {
+    let mut __hold0: aver_rt::AverList<crate::proof_std::aver_generated::kernel::term::Pat> =
+        <aver_rt::AverList<crate::proof_std::aver_generated::kernel::term::Pat>>::empty();
+    let mut ps @ _: &aver_rt::AverList<crate::proof_std::aver_generated::kernel::term::Pat> = ps;
+    loop {
+        crate::proof_std::cancel_checkpoint();
+        {
+            let __list_subject = ps;
+            match aver_rt::list_uncons_lent_head(__list_subject) {
+                Some((p, rest)) => {
+                    if (&*crate::proof_std::aver_generated::kernel::types::patTag(p) == "_") {
+                        {
+                            let __tco0 = rest;
+                            match __tco0 {
+                                aver_rt::ListRest::Lent(__rest) => {
+                                    ps = __rest;
+                                }
+                                aver_rt::ListRest::Owned(__rest) => {
+                                    __hold0 = __rest;
+                                    ps = &__hold0;
+                                }
+                                aver_rt::ListRest::Next => {
+                                    if ::core::ptr::eq(ps, &__hold0) {
+                                        aver_rt::list_step_rest(&mut __hold0);
+                                    } else {
+                                        __hold0 = aver_rt::list_rest(ps);
+                                    }
+                                    ps = &__hold0;
+                                }
+                            }
+                            continue;
+                        }
+                    } else {
+                        return ::aver_rt::str_lit!("");
+                    }
+                }
+                None => {
+                    return ::aver_rt::str_lit!("_");
+                }
+            }
+        }
+    }
+}
+
+/// Whether every wanted name is there.
+#[inline(always)]
+pub fn allIn(
+    wanted @ _: &aver_rt::AverList<AverStr>,
+    have @ _: &aver_rt::AverList<AverStr>,
+) -> bool {
+    crate::proof_std::cancel_checkpoint();
+    {
+        let __list_subject = wanted;
+        match aver_rt::list_uncons_cloned(__list_subject) {
+            Some((w, rest)) => {
+                (have.contains(&w)
+                    && crate::proof_std::aver_generated::kernel::types::allIn(&rest, have))
+            }
+            None => true,
         }
     }
 }

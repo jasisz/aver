@@ -455,6 +455,28 @@ pub struct PlanSumDecl {
     pub ctors: Vec<(u32, Vec<PlanTy>)>,
 }
 
+/// Schema-11 byte-proved `Map.get` dependency closure for one `Map<Int,V>`.
+/// Every index is declared by the producer and confirmed from module bytes by
+/// the wall. The descriptor carries structure, never a correctness claim.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PlanMapBody {
+    pub map_ty: u32,
+    pub diff_ty: u32,
+    pub keys_ty: u32,
+    pub values_ty: u32,
+    pub hashes_ty: u32,
+    pub key_box: u32,
+    pub option_ty: u32,
+    pub carrier: u32,
+    pub magnitude: u32,
+    pub get: u32,
+    pub reroot: u32,
+    pub key_hash: u32,
+    pub int_hash: u32,
+    pub key_eq: u32,
+    pub int_eq: u32,
+}
+
 /// `Schema.TypeTable`: declared layout, confirmed by the wall against the
 /// type and data sections.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -472,6 +494,9 @@ pub struct PlanTypeTable {
     /// Readable maps: key type, value type, map heap type, and boxed-Option
     /// lookup helper function.
     pub maps: Vec<(PlanTy, PlanTy, u32, u32)>,
+    /// Restricted body-proof descriptors, keyed by value type. Milestone A
+    /// admits only `Map<Int,V>` and only the direct lookup plan shape.
+    pub map_bodies: Vec<(PlanTy, PlanMapBody)>,
     pub opaques: Vec<(u32, u32)>,
     pub str_segs: Vec<(Vec<u8>, u32)>,
     /// The cons helper of each `List<T>` a non-empty literal builds
@@ -1024,6 +1049,26 @@ impl PlanTypeTable {
             .map(|(k, v, ty, get)| format!("({}, {}, {ty}, {get})", k.lean(), v.lean()))
             .collect::<Vec<_>>();
         let maps = field("maps", "Ty × Ty × Nat × Nat", &maps);
+        let map_bodies = self
+            .map_bodies
+            .iter()
+            .map(|(v, m)| {
+                format!(
+                    "({}, ⟨{}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}⟩)",
+                    v.lean(), m.map_ty, m.diff_ty, m.keys_ty, m.values_ty, m.hashes_ty,
+                    m.key_box, m.option_ty, m.carrier, m.magnitude, m.get, m.reroot,
+                    m.key_hash, m.int_hash, m.key_eq, m.int_eq
+                )
+            })
+            .collect::<Vec<_>>();
+        let map_bodies = if map_bodies.is_empty() {
+            String::new()
+        } else {
+            format!(
+                ",\n    mapBodies := {}",
+                field("mapBodies", "Ty × MapBodyDecl", &map_bodies)
+            )
+        };
         let opaques = field("opaques", "Nat × Nat", &opaques);
         let segs = field("strSegs", "List Nat × Nat", &segs);
         // Written only when present: the wall's default is the empty list,
@@ -1084,7 +1129,7 @@ impl PlanTypeTable {
             .filter_map(|rest| rest.split_once(" :").map(|(n, _)| n.to_string()))
             .collect();
         let text = format!(
-            "{decls}def {name} : TypeTable :=\n  {{ carrier := {}, mag := {}, str := {}, strVec := {},\n    records := {records},\n    sums := {sums},\n    options := {options}, results := {results},\n    vecs := {vecs}, lists := {lists}, maps := {maps}, opaques := {opaques},\n    strSegs := {segs}{cons}{helpers}{sat}{bytes} }}\n\n",
+            "{decls}def {name} : TypeTable :=\n  {{ carrier := {}, mag := {}, str := {}, strVec := {},\n    records := {records},\n    sums := {sums},\n    options := {options}, results := {results},\n    vecs := {vecs}, lists := {lists}, maps := {maps}, opaques := {opaques},\n    strSegs := {segs}{map_bodies}{cons}{helpers}{sat}{bytes} }}\n\n",
             lean_opt_nat(self.carrier),
             lean_opt_nat(self.mag),
             lean_opt_nat(self.str_),

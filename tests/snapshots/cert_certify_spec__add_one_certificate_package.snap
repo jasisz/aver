@@ -4,8 +4,8 @@ expression: golden
 ---
 == cert-manifest.json ==
 {
-  "schema_version": 10,
-  "format": {"version": 1, "wall_id": "sha256:095b6ade3e69b1b8b4bbfc8fd174113fe623cae29978b05ab9a72c4166fd218e"},
+  "schema_version": 11,
+  "format": {"version": 1, "wall_id": "sha256:da5039bf7a768e15c5da4351e5091901650c40d334ad14a8b7aec169eaefb6b7"},
   "wasm": "add_one.wasm",
   "wasm_sha256": "78a39081fd539ed8221dff337e0d01dcc446fbdd07a226d1cf9e1d42ff7bda5f",
   "target": "wasm-gc",

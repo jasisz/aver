@@ -1,4 +1,6 @@
-//! Logical values require evidently inhabited result types, including opaque calls.
+//! A call and a match are logical values even when the function never returns or no arm
+//! applies, so the kernel accepts them only at types that visibly have a value. Without that,
+//! a type with no values gets one, and two laws about it give `true = false`.
 use aver::proof_kernel::verdict;
 
 fn script(ret: &str, sums: &str, recs: &str, defined: bool) -> String {
@@ -121,42 +123,10 @@ fn source_leaves_the_empty_result_call_open_with_its_name_and_type() {
     );
     assert!(!report.contains("bad.same: closed"), "{report}");
     assert!(report.contains("wrapped.none: closed"), "{report}");
-    assert!(report.contains("yes.isTrue: closed"), "{report}");
-    assert!(report.contains("yes.isFalse: closed"), "{report}");
-    assert!(!report.contains("queried.lie: closed"), "{report}");
-    assert!(!report.contains("queried.lie2: closed"), "{report}");
 }
 
 #[test]
-fn the_three_supplied_empty_type_scripts_refuse_the_contradiction() {
-    // Both statements quantify over an empty domain. The third script must
-    // not manufacture an element of that domain through an opaque call.
-    let vacuous = |v: &str| {
-        format!("(steps 21
-      (obligation yes.is{v} (plain) ((t (named Never))) (none) (call yes (v t)) (b {v}))
-      (defs (def yes ((t (named Never))) bool () (match (v t) (arm (pc Never.Again inner) (call yes (v inner))))))
-      (consts) (sums (sum Never eq (Never.Again (named Never)))) (recs) (sigs) (shrinks) (laws)
-      (proof (induct yes ((v t)) (call yes (v t)) (b {v}) (case (inner) (ih1) () (trans ((call yes (ctor Never.Again (v inner))) (call yes (v inner)) (b {v})) (unfold yes 1 ((ctor Never.Again (v inner))) ((v inner)) (refl (ctor Never.Again (v inner)))) (hyp ih1))))))")
-    };
-    assert_eq!(verdict(&vacuous("true")), Ok("yes.istrue".into()));
-    assert_eq!(verdict(&vacuous("false")), Ok("yes.isfalse".into()));
-    let contradiction = "(steps 21
-      (obligation yes.boom (plain) () (none) (b true) (b false))
-      (defs) (consts) (sums (sum Never eq (Never.Again (named Never)))) (recs)
-      (sigs (yes ((named Never)) bool) (bad (int) (named Never))) (shrinks)
-      (laws (law yes.istrue (plain) ((t (named Never))) (none) (call yes (v t)) (b true)) (law yes.isfalse (plain) ((t (named Never))) (none) (call yes (v t)) (b false)))
-      (proof (trans ((b true) (call yes (call bad (i 0))) (b false)) (symm (law yes.istrue ((t (call bad (i 0)))))) (law yes.isfalse ((t (call bad (i 0))))))))";
-    assert_eq!(
-        verdict(contradiction),
-        Err(
-            "step proof: function bad has result type Never, which is not evidently inhabited"
-                .into()
-        )
-    );
-}
-
-#[test]
-fn module_constants_require_the_same_finite_construction() {
+fn a_module_constant_cannot_be_its_own_value() {
     let base = script(
         "int",
         "(sum Never eq (Never.Again (named Never)))",
@@ -169,25 +139,60 @@ fn module_constants_require_the_same_finite_construction() {
         "(consts (const c (named Never) (ctor Never.Again (v c))))",
     );
     let why = verdict(&empty).expect_err("a module constant cannot supply Never");
-    // The existing declaration-cycle gate rejects this even before the
-    // inhabitance pass. An opaque supplier must also fail the new check.
-    assert_eq!(
-        why,
-        "step proof: cyclic declaration through module-level binding c"
-    );
-    let supplied = base
-        .replace("(sigs )", "(sigs (supply () (named Never)))")
-        .replace("(consts)", "(consts (const c (named Never) (call supply)))");
-    assert_eq!(
-        verdict(&supplied),
-        Err(
-            "step proof: function supply has result type Never, which is not evidently inhabited"
-                .into()
-        )
-    );
+    assert!(why.contains("cyclic declaration"), "{why}");
     let wrapped = base.replace(
         "(consts)",
         "(consts (const c (option (named Never)) (ctor Option.None)))",
     );
     assert_eq!(verdict(&wrapped), Ok("check".into()));
+}
+
+/// Both laws hold of every value of `Never`, which has none. Cited at `term` they give
+/// `true = false`, so no term may have that type.
+fn contradiction(term: &str, sigs: &str) -> String {
+    format!(
+        "(steps 21 (obligation yes.boom (plain) () (none) (b true) (b false))
+        (defs) (consts) (sums (sum Never eq (Never.Again (named Never)))) (recs)
+        (sigs (yes ((named Never)) bool) {sigs})
+        (shrinks) (laws (law yes.isTrue (plain) ((t (named Never))) (none) (call yes (v t)) (b true))
+              (law yes.isFalse (plain) ((t (named Never))) (none) (call yes (v t)) (b false)))
+        (proof (trans ((b true) (call yes {term}) (b false))
+            (symm (law yes.isTrue ((t {term})))) (law yes.isFalse ((t {term}))))))"
+    )
+}
+
+#[test]
+fn no_term_supplies_a_value_to_an_empty_type() {
+    const HEAD: &str = "(match (list) (arm (pcons h t) (v h)))";
+    for (term, sigs) in [
+        ("(call bad (i 0))".to_string(), "(bad (int) (named Never))"),
+        (HEAD.to_string(), ""),
+        (
+            "(match (ctor Option.None) (arm (pc Option.Some x) (v x)))".to_string(),
+            "",
+        ),
+        (
+            "(match (call box (i 0)) (arm (pc Option.Some x) (v x)))".to_string(),
+            "(box (int) (option (named Never)))",
+        ),
+        (
+            "(match (tuple (ctor Option.None) (i 0)) (arm (pt (pc Option.Some x) (pw)) (v x)))"
+                .to_string(),
+            "",
+        ),
+        (format!("(match (i 0) (arm (pl (i 1)) {HEAD}))"), ""),
+        (
+            format!(
+                "(match (ctor Option.None) (arm (pc Option.Some x) (v x)) (arm (pc Option.None) {HEAD}))"
+            ),
+            "",
+        ),
+        ("(match (i 0))".to_string(), ""),
+    ] {
+        let why = verdict(&contradiction(&term, sigs)).expect_err(&term);
+        assert!(
+            why.contains("not evidently inhabited") || why.contains("no arms"),
+            "{term}: {why}"
+        );
+    }
 }

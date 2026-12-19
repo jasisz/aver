@@ -162,7 +162,7 @@ impl Wasip2ComponentEnvelopeDeclaration {
 /// obligation by index. A certified function need not be exported; an export
 /// is accounted for by the function index it points at, and its name is not
 /// read. The subject no longer carries a list of certified export names.
-pub const CERT_SCHEMA_VERSION: u32 = 10;
+pub const CERT_SCHEMA_VERSION: u32 = 11;
 
 /// The one report class of a certified function (schema 9 onward).
 pub const PLAN_CLASS: &str = "source-plan-v1";
@@ -185,7 +185,7 @@ pub const FN_CLAIM_DISCHARGE_THEOREM: &str = "AcceptanceSoundness.fn_claim_disch
 
 /// Identity of the exact checker-owned Lean wall shipped by this release.
 pub const CURRENT_WALL_ID: &str =
-    "sha256:095b6ade3e69b1b8b4bbfc8fd174113fe623cae29978b05ab9a72c4166fd218e";
+    "sha256:da5039bf7a768e15c5da4351e5091901650c40d334ad14a8b7aec169eaefb6b7";
 
 /// Complete host-import surface admitted by the wasm-gc certificate format.
 ///
@@ -536,7 +536,7 @@ mod tests {
         );
         assert_eq!(WASIP2_COMPONENT_ENVELOPE_SUFFIX_LEN_FIELD, "suffix_len");
         assert_eq!(WASIP2_COMPONENT_ENVELOPE_KIND, "prefix-core-suffix/v1");
-        assert_eq!(CERT_SCHEMA_VERSION, 10);
+        assert_eq!(CERT_SCHEMA_VERSION, 11);
     }
 
     #[test]
