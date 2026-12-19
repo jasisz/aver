@@ -1,0 +1,111 @@
+module NestedGuardedMap
+    intent = "Conditional size induction must reach unary children and elements of nested vectors."
+
+type Tree
+    Leaf(Int)
+    One(Tree)
+    Many(Vector<Tree>)
+
+fn change(tree: Tree, low: Int) -> Tree
+    match tree
+        Tree.Leaf(value) -> Tree.Leaf(Int.max(value, low))
+        Tree.One(child) -> Tree.One(change(child, low))
+        Tree.Many(children) -> Tree.Many(Vector.fromList(changeAll(List.fromVector(children), low)))
+
+fn changeAll(trees: List<Tree>, low: Int) -> List<Tree>
+    changes(trees, low)
+
+fn changes(trees: List<Tree>, low: Int) -> List<Tree>
+    match trees
+        [] -> []
+        [first, ..rest] -> List.prepend(change(first, low), changes(rest, low))
+
+fn agrees(tree: Tree, one: Int, two: Int) -> Bool
+    match tree
+        Tree.Leaf(value) -> Int.max(value, one) == Int.max(value, two)
+        Tree.One(child) -> agrees(child, one, two)
+        Tree.Many(children) -> allAgree(List.fromVector(children), one, two)
+
+fn allAgree(trees: List<Tree>, one: Int, two: Int) -> Bool
+    match trees
+        [] -> true
+        [first, ..rest] -> match agrees(first, one, two)
+            true -> allAgree(rest, one, two)
+            false -> false
+
+verify allAgree law parts
+    given first: Tree = [Tree.Leaf(2)]
+    given rest: List<Tree> = [[]]
+    given one: Int = [0]
+    given two: Int = [1]
+    using []
+    allAgree(List.prepend(first, rest), one, two) => Bool.and(agrees(first, one, two), allAgree(rest, one, two))
+
+verify change law equalUnderGuard
+    given tree: Tree = [Tree.Leaf(2), Tree.One(Tree.Leaf(3)), Tree.Many(Vector.fromList([Tree.Leaf(4)]))]
+    given one: Int = [0, 1]
+    given two: Int = [0, 1]
+    when agrees(tree, one, two)
+    induction tree
+    using [allAgree.parts]
+    change(tree, one) => change(tree, two)
+
+verify change law missingGuard
+    given tree: Tree = [Tree.Leaf(0)]
+    given one: Int = [0]
+    given two: Int = [1]
+    induction tree
+    using []
+    change(tree, one) => change(tree, two)
+
+verify agrees law mappedEqual
+    given tree: Tree = [Tree.Many(Vector.fromList([Tree.Leaf(2)]))]
+    given one: Int = [0, 1]
+    given two: Int = [0, 1]
+    when agrees(tree, one, two)
+    induction tree
+    using [allAgree.parts]
+    change(tree, one) => change(tree, two)
+
+verify change law fixedPremise
+    given tree: Tree = [Tree.One(Tree.Leaf(2)), Tree.Many(Vector.fromList([Tree.Leaf(4)]))]
+    given one: Int = [0, 1]
+    given two: Int = [0, 1]
+    when Bool.and(one >= 0, agrees(tree, one, two))
+    induction tree
+    using [allAgree.parts]
+    change(tree, one) => change(tree, two)
+
+fn nonnegative(tree: Tree) -> Bool
+    match tree
+        Tree.Leaf(value) -> value >= 0
+        Tree.One(child) -> nonnegative(child)
+        Tree.Many(children) -> allNonnegative(List.fromVector(children))
+
+fn allNonnegative(trees: List<Tree>) -> Bool
+    match trees
+        [] -> true
+        [first, ..rest] -> match nonnegative(first)
+            true -> allNonnegative(rest)
+            false -> false
+
+verify allNonnegative law parts
+    given first: Tree = [Tree.Leaf(2)]
+    given rest: List<Tree> = [[]]
+    using []
+    allNonnegative(List.prepend(first, rest)) => Bool.and(nonnegative(first), allNonnegative(rest))
+
+verify change law preserves
+    given tree: Tree = [Tree.Leaf(2), Tree.One(Tree.Leaf(3)), Tree.Many(Vector.fromList([Tree.Leaf(4)]))]
+    given low: Int = [-1, 0, 1]
+    when nonnegative(tree)
+    induction tree
+    using [allNonnegative.parts]
+    nonnegative(change(tree, low)) holds
+
+verify change law missingPredicate
+    given tree: Tree = [Tree.Leaf(-2)]
+    given low: Int = [-1]
+    induction tree
+    using []
+    nonnegative(change(tree, low)) holds

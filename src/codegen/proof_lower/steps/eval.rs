@@ -1276,6 +1276,42 @@ impl Env<'_> {
         ))))
     }
 
+    /// An empty list and a cell have different lengths. Decide their
+    /// Boolean equality by the existing equality reflection, length and
+    /// contradiction steps, before evaluating an unrelated branch.
+    fn disjoint_lists(&mut self, cur: &Term) -> Option<Step> {
+        let ResolvedExpr::BinOp(BinOp::Eq, a, b) = &cur.node else {
+            return None;
+        };
+        let nil = |t: &Term| matches!(&t.node, ResolvedExpr::List(xs) if xs.is_empty());
+        let cons = |t: &Term| {
+            matches!(&t.node, ResolvedExpr::List(xs) if !xs.is_empty())
+                || matches!(&t.node, ResolvedExpr::Call(ResolvedCallee::Builtin(f), xs)
+                if f == "List.prepend" && xs.len() == 2)
+        };
+        if !((nil(a) && cons(b)) || (cons(a) && nil(b)))
+            || !(self.beq_is_equality(a) || self.beq_is_equality(b))
+            || self.hyp_for(cur).is_some()
+        {
+            return None;
+        }
+        let on = canon(cur);
+        let hyp = self.fresh_hyp();
+        self.hyps
+            .push((hyp.clone(), Eqn::new(on.clone(), term::boolean(true))));
+        let impossible = self.refute_case(&on, &term::boolean(false));
+        self.hyps.pop();
+        Some(Step::Progress(Box::new((
+            Proof::Cases {
+                on,
+                hyp: hyp.clone(),
+                if_true: Box::new(impossible?),
+                if_false: Box::new(Proof::Hyp(hyp)),
+            },
+            term::boolean(false),
+        ))))
+    }
+
     /// The first call in `t` of a definition without parameters, not a
     /// `match` and not recursive, whose body computes to a value: its
     /// position, `f() = value`, and the value.
@@ -1644,7 +1680,10 @@ impl Env<'_> {
         let ResolvedExpr::BinOp(op, a, b) = &cur.node else {
             return None;
         };
-        if !is_int(a) && !(is_text(a) && matches!(op, BinOp::Eq | BinOp::Neq)) {
+        if !is_int(a)
+            && !(matches!(op, BinOp::Eq | BinOp::Neq)
+                && (self.beq_is_equality(a) || self.beq_is_equality(b)))
+        {
             return None;
         }
         for (p, v, q, w) in COMPLEMENTS {
@@ -1817,6 +1856,25 @@ impl Env<'_> {
             && let Some(step) = self.known(cur)?
         {
             return Ok(step);
+        }
+        if let Some(step) = self.disjoint_lists(cur) {
+            return Ok(step);
+        }
+        // The existing inequality schema is polymorphic over lawful
+        // equality types. Preserve the established Int arithmetic form;
+        // other decidable equalities use the same checked negation step.
+        if let ResolvedExpr::BinOp(BinOp::Neq, a, b) = &cur.node
+            && !is_int(a)
+            && (self.beq_is_equality(a) || self.beq_is_equality(b))
+        {
+            return Ok(Step::Progress(Box::new((
+                Proof::Rule {
+                    rule: WallRule::NeDef,
+                    subst: vec![("a".into(), canon(a)), ("b".into(), canon(b))],
+                    premises: Vec::new(),
+                },
+                canon(&term::bool_not(term::binop(BinOp::Eq, canon(a), canon(b)))),
+            ))));
         }
         // An update of an update is one update.
         if let Some(flat) = crate::ir::proof_steps::claim::flat_update(cur) {
@@ -4359,6 +4417,22 @@ impl Env<'_> {
         if term::canon_eq(nl.cur(), nr.cur()) {
             return Ok(Ok(meet(nl, nr)));
         }
+        // A view reduction or cited wrapper equation can expose the
+        // recursive call only below a constructor. Revisit induction at
+        // that new goal; the earlier attempt saw only the wrapper.
+        if self
+            .length_ih
+            .as_ref()
+            .is_some_and(|ih| ih.structural && !ih.busy)
+            && (nl.cur() != l.chain.cur() || nr.cur() != r.chain.cur())
+        {
+            let fuel = self.fuel;
+            if let Ok(proof) = self.prove_by_evaluation(nl.cur(), nr.cur(), depth) {
+                nl.push(proof, nr.cur().clone());
+                return Ok(Ok(meet(nl, nr)));
+            }
+            self.fuel = fuel;
+        }
         // A call on one side that a call on the other is once their Int
         // arguments are read as polynomials (`f(0 + n)` and `f(n)`): the
         // left one is written as the right one, by a ring step at each
@@ -5164,9 +5238,10 @@ impl Env<'_> {
                 Err(_) => {
                     self.normal_fuel = self.normal_fuel.saturating_sub(spent);
                     let cap = self.normal_fuel.min(HYPOTHESIS_FUEL);
+                    self.normal_fuel -= cap;
                     self.fuel = cap;
                     let opened = self.open_call_only(&fact);
-                    self.normal_fuel -= cap - self.fuel;
+                    self.normal_fuel += self.fuel.min(cap);
                     self.fuel = fuel;
                     opened
                 }
@@ -5282,9 +5357,12 @@ impl Env<'_> {
         let (opened, barren) = (self.opened.clone(), self.barren.clone());
         let fuel = self.fuel;
         let budget = self.normal_fuel.min(NORMAL_FACT_FUEL);
+        // A normalization may normalize another hypothesis. Reserve this
+        // call's allowance first, so nested calls cannot spend it again.
+        self.normal_fuel -= budget;
         self.fuel = budget;
         let out = self.normalize(&fact, 8);
-        self.normal_fuel -= budget - self.fuel;
+        self.normal_fuel += self.fuel.min(budget);
         self.fuel = fuel;
         self.hyps = saved;
         let (laws, defs, consts) = (

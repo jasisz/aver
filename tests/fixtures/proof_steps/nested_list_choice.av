@@ -1,0 +1,50 @@
+module NestedListChoice
+    intent = "Explicit list matches can split typed locals from an outer Option or singleton pattern."
+
+fn choose(code: List<Int>, rows: List<List<Int>>, fallback: Int) -> Int
+    match code
+        [] -> fallback
+        _ -> match rows
+            [row] -> List.len(code) + List.len(row)
+            _ -> fallback
+
+fn fromOption(code: Option<List<Int>>, rows: List<List<Int>>, fallback: Int) -> Int
+    match code
+        Option.None -> fallback
+        Option.Some(items) -> match items
+            [] -> fallback
+            _ -> match rows
+                [row] -> List.len(items) + List.len(row)
+                _ -> fallback
+
+verify fromOption law defaultRow
+    given code: Option<List<Int>> = [Option.None, Option.Some([]), Option.Some([1])]
+    given rows: List<List<Int>> = [[], [[]], [[1], [2]]]
+    given fallback: Int = [0, 5]
+    using []
+    fromOption(code, rows, fallback) => choose(Option.withDefault(code, []), rows, fallback)
+
+verify choose law definition
+    given code: List<Int> = [[], [1]]
+    given rows: List<List<Int>> = [[], [[]], [[1], [2]]]
+    given fallback: Int = [0, 5]
+    using []
+    choose(code, rows, fallback) => match code
+        [] -> fallback
+        _ -> match rows
+            [only] -> List.len(code) + List.len(only)
+            _ -> fallback
+
+verify fromOption law ignoresRow
+    given code: Option<List<Int>> = [Option.Some([1])]
+    given rows: List<List<Int>> = [[[]]]
+    given fallback: Int = [0]
+    using []
+    fromOption(code, rows, fallback) => fallback
+
+verify choose law ignoresFallback
+    given code: List<Int> = [[]]
+    given rows: List<List<Int>> = [[]]
+    given fallback: Int = [5]
+    using []
+    choose(code, rows, fallback) => 0

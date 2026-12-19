@@ -206,7 +206,7 @@ impl Env<'_> {
         let before = self.hints.len();
         let mut tried = Vec::new();
         for g in self.others_to_follow(f, named, ob) {
-            match self.induction_along(g, named, ob, depth) {
+            match self.prove_by_induction_of(g, named, ob, depth) {
                 Ok(proof) => {
                     self.hints.truncate(before);
                     self.open_premises = open_premises;
@@ -253,11 +253,30 @@ impl Env<'_> {
         ids.into_iter()
             .filter(|g| *g != f)
             .filter(|g| match named {
-                Some(n) => self.recurses_on(*g, n, ob),
-                None => ob.givens.iter().any(|n| self.recurses_on(*g, n, ob)),
+                Some(n) => self.recurses_on(*g, n, ob) || self.structurally_recurses_on(*g, n, ob),
+                None => ob.givens.iter().any(|n| {
+                    self.recurses_on(*g, n, ob) || self.structurally_recurses_on(*g, n, ob)
+                }),
             })
             .take(MAX_OTHER_FUNCTIONS)
             .collect()
+    }
+
+    /// A named induction may follow a nested structural component that
+    /// occurs in the goal, using the same measured parameter and checked
+    /// size induction as when that component owns the law.
+    fn structurally_recurses_on(&mut self, f: FnId, v: &str, ob: &Obligation) -> bool {
+        if !self.inputs.recursive_fns.contains(&f) {
+            return false;
+        }
+        let ds = self.reachable_defs(f);
+        let Some(def) = self.def(f) else { return false };
+        let Some(place) = crate::ir::proof_steps::structural::measured_place(&def, &ds) else {
+            return false;
+        };
+        calls_in_obligation(ob, f).iter().any(|args| {
+            matches!(args.get(place).map(|t| &t.node), Some(ResolvedExpr::Ident(n)) if n == v)
+        })
     }
 
     /// The given an induction along `g` at `args` follows.
@@ -1430,13 +1449,37 @@ impl Env<'_> {
         });
         // The list as `[]` and as a cell first, where the function reads it;
         // the claim as it stands otherwise.
-        let body = match (!structural && depth > 0)
+        let retry = (
+            self.hyps.clone(),
+            self.length_ih.clone(),
+            self.fuel,
+            self.opened.clone(),
+            self.barren.clone(),
+            self.normal_fuel,
+        );
+        let mut body = match (!structural && depth > 0)
             .then(|| self.split_list_var(&list, &ob.lhs, &ob.rhs, depth, false))
             .flatten()
         {
             Some(proof) => Ok(proof),
             None => self.prove_by_evaluation(&ob.lhs, &ob.rhs, depth),
         };
+        // A carried conjunction can answer its own predicate before that
+        // predicate exposes the child premise. Retry the same induction
+        // body with definition reading enabled, under the same bound and
+        // IH. Every resulting cut still carries its ordinary unfold proof.
+        if body.is_err() && structural && !self.read_bodies {
+            self.hyps = retry.0;
+            self.length_ih = retry.1;
+            self.fuel = retry.2;
+            self.opened = retry.3;
+            self.barren.clear();
+            self.normal_fuel = retry.5;
+            self.read_bodies = true;
+            body = self.prove_by_evaluation(&ob.lhs, &ob.rhs, depth);
+            self.read_bodies = false;
+            self.barren = retry.4;
+        }
         self.length_ih = outer;
         self.hyps = saved;
         Ok(Proof::InductLength {

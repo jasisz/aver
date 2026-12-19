@@ -454,11 +454,12 @@ impl Env<'_> {
             on.set_ty(ty.clone());
         }
         // Only a subject of a sum or list type: a comparison is split on by
-        // the Bool splits, and a list variable by the list-variable split.
+        // the Bool splits. An explicit nested match may read a list bound
+        // by the outer match, including the tail of a singleton pattern.
         // The type must be known: the Lean export reads the split by it.
         match on.ty() {
             Some(Type::Named { .. } | Type::Tuple(_) | Type::Option(_) | Type::Result(_, _)) => {}
-            Some(Type::List(_)) if !matches!(on.node, ResolvedExpr::Ident(_)) => {}
+            Some(Type::List(_)) => {}
             _ => return None,
         }
         let ctors = self.split_ctors(arms, on.ty())?;
@@ -469,7 +470,7 @@ impl Env<'_> {
             return None;
         }
         if (mentions_any(&on, &self.split_binders)
-            && !matches!(on.ty(), Some(Type::Tuple(_)))
+            && !matches!(on.ty(), Some(Type::Tuple(_) | Type::List(_)))
             && !self.structural_indexed_read(&on))
             || self.hyp_for(&on).is_some()
         {

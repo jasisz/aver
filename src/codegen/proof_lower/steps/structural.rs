@@ -189,6 +189,62 @@ impl Env<'_> {
         depth: usize,
     ) -> Option<Proof> {
         let ih = self.length_ih.as_ref()?;
+        if !ih.structural || ih.busy || ih.nested_lists.len() >= 2 {
+            return None;
+        }
+        // State the list claim after ordinary view reductions, so its
+        // tail hypothesis has the same form as the recursive goal.
+        let left = self.normalize(lhs, 8).ok()?;
+        let right = self.normalize(rhs, 8).ok()?;
+        if left.cur() != lhs || right.cur() != rhs {
+            let proof = self.nested_list_induction(on, left.cur(), right.cur(), depth)?;
+            let target = right.cur().clone();
+            let mut left = left;
+            left.push(proof, target);
+            return Some(super::chain::meet(left, right));
+        }
+        if lhs == rhs {
+            return Some(Proof::Refl(lhs.clone()));
+        }
+        // Induct on the differing arguments, then lift by congruence.
+        // Keeping an outer constructor in the list claim would give an
+        // unusable IH such as Box(map(tail, a)) = Box(map(tail, b)).
+        if !matches!(lhs.node, ResolvedExpr::Match { .. })
+            && !matches!(rhs.node, ResolvedExpr::Match { .. })
+        {
+            let ls = term::children(lhs);
+            let rs = term::children(rhs);
+            if !ls.is_empty() && ls.len() == rs.len() {
+                let mut shell = lhs.clone();
+                for (i, child) in rs.iter().enumerate() {
+                    shell = term::with_child(&shell, i, (*child).clone());
+                }
+                if shell == *rhs
+                    && ls
+                        .iter()
+                        .zip(&rs)
+                        .all(|(a, b)| a == b || (contains(a, on) && contains(b, on)))
+                {
+                    let mut terms = vec![lhs.clone()];
+                    let mut steps = Vec::new();
+                    let mut current = lhs.clone();
+                    for (i, (a, b)) in ls.iter().zip(rs).enumerate() {
+                        if *a == b {
+                            continue;
+                        }
+                        let proof = self.nested_list_induction(on, a, b, depth)?;
+                        steps.push(Proof::Congr {
+                            ctx: term::with_child(&current, i, term::hole()),
+                            inner: Box::new(proof),
+                        });
+                        current = term::with_child(&current, i, b.clone());
+                        terms.push(current.clone());
+                    }
+                    return Some(Proof::Trans { terms, steps });
+                }
+            }
+        }
+        let ih = self.length_ih.as_ref()?;
         if !ih.structural || ih.nested_lists.len() >= 2 {
             return None;
         }
@@ -296,7 +352,7 @@ impl Env<'_> {
             else {
                 return None;
             };
-            Some(Proof::Have {
+            let body = Proof::Have {
                 name,
                 fact,
                 proof: Box::new(from),
@@ -313,9 +369,17 @@ impl Env<'_> {
                     ihs,
                     cons,
                 }),
-            })
+            };
+            Some(body)
         })
     }
+}
+
+fn contains(t: &Term, part: &Term) -> bool {
+    t == part
+        || term::children(t)
+            .into_iter()
+            .any(|child| contains(child, part))
 }
 
 fn fresh(base: &str, taken: &[String]) -> String {
