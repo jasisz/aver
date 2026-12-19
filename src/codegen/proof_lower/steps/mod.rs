@@ -2501,14 +2501,15 @@ fn walk_laws(inputs: &ProofLowerInputs, ir: &mut ProofIR) {
         }
         order.push(i);
     }
+    // Termination laws first, each after the laws it cites: they open the
+    // functions the others are about. The rest keep the order of the
+    // theorems, so a law finds every earlier one already closed.
     let mut order = Vec::new();
     let mut seen = vec![false; ir.law_theorems.len()];
-    for i in (0..ir.law_theorems.len())
-        .filter(|&i| ir.law_theorems[i].termination.is_some())
-        .chain((0..ir.law_theorems.len()).filter(|&i| ir.law_theorems[i].termination.is_none()))
-    {
+    for i in (0..ir.law_theorems.len()).filter(|&i| ir.law_theorems[i].termination.is_some()) {
         visit(inputs, ir, i, &mut seen, &mut order);
     }
+    order.extend((0..ir.law_theorems.len()).filter(|&i| !seen[i]));
     let mut jointly_handled = std::collections::HashSet::new();
     for i in order {
         if jointly_handled.contains(&i) {
