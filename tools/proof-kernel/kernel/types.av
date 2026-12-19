@@ -625,7 +625,7 @@ fn sigType(f: String, args: List<Ty>, sigs: List<FnSig>, e: TyEnv) -> Result<Ty,
                 Result.Err(why) -> Result.Err(why)
 
 verify sigType
-    sigType("f", [Ty.TyInt], [FnSig(name = "f", params = [Ty.TyInt], ret = Ty.TyBool)], empty()) => Result.Ok(Ty.TyBool)
+    sigType("f", [Ty.TyInt], [FnSig(name = "f", params = [Ty.TyInt], ret = Ty.TyBool, loop = [])], empty()) => Result.Ok(Ty.TyBool)
 
 fn builtinType(n: String, args: List<Ty>) -> Result<Ty, String>
     ? "A builtin's result at these argument types, its type variables bound by them."
@@ -789,7 +789,7 @@ verify patVars
     patVars(Pat.PNil, Ty.TyInt, empty()) => Result.Err("the pattern does not fit Int")
     patVars(Pat.PCtor("Option.Some", ["_"]), Ty.TyOption(Ty.TyInt), empty()) => Result.Ok([])
     patVars(Pat.PLit(Term.TInt(1)), Ty.TyInt, empty()) => Result.Ok([])
-    patVars(Pat.PLit(Term.TCall("f", [])), Ty.TyInt, TyEnv(vars = [], defs = [], consts = [], sums = [], recs = [], sigs = [FnSig(name = "f", params = [], ret = Ty.TyInt)])) => Result.Err("a literal pattern is not a literal")
+    patVars(Pat.PLit(Term.TCall("f", [])), Ty.TyInt, TyEnv(vars = [], defs = [], consts = [], sums = [], recs = [], sigs = [FnSig(name = "f", params = [], ret = Ty.TyInt, loop = [])])) => Result.Err("a literal pattern is not a literal")
 
 fn ctorPatVars(c: String, ns: List<String>, subject: Ty, e: TyEnv) -> Result<List<TypedVar>, String>
     ? "A constructor pattern binds exactly one name, including _, for each constructor field."

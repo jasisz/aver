@@ -1,4 +1,4 @@
-(steps 21
+(steps 22
  (obligation k (plain) ((a str) (b str)) (none) (op + (v a) (v b)) (op + (v b) (v a)))
  (defs)
  (consts)

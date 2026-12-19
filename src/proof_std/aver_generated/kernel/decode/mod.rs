@@ -3360,7 +3360,7 @@ pub fn recs(
     }
 }
 
-/// (NAME (TYPE…) TYPE)…: the signature of every function the script calls without opening it.
+/// (NAME (TYPE…) TYPE (NAME…))…: the signature of every function the script calls without opening it, and the other functions of its recursive loop in the source.
 #[inline(always)]
 pub fn sigs(
     ss @ _: &aver_rt::AverList<crate::proof_std::aver_generated::kernel::sexp::Sexp>,
@@ -3384,12 +3384,20 @@ pub fn sigs(
                                             match aver_rt::list_uncons(&__list_subject) {
                                                 Some((r, __pat5)) => {
                                                     let __list_subject = __pat5;
-                                                    if __list_subject.is_empty() {
-                                                        Ok(aver_rt::AverList::prepend_owned(crate::proof_std::aver_generated::kernel::proof::FnSig { name: n, params: { let __arg11 @ _ = crate::proof_std::aver_generated::kernel::decode::items(ps)?; crate::proof_std::aver_generated::kernel::decode::tys(&__arg11, false) }?, ret: crate::proof_std::aver_generated::kernel::decode::typ(r, false)? }, crate::proof_std::aver_generated::kernel::decode::sigs(&rest)?))
-                                                    } else {
-                                                        Err(::aver_rt::str_lit!(
+                                                    match aver_rt::list_uncons(&__list_subject) {
+                                                        Some((gs, __pat6)) => {
+                                                            let __list_subject = __pat6;
+                                                            if __list_subject.is_empty() {
+                                                                Ok(aver_rt::AverList::prepend_owned(crate::proof_std::aver_generated::kernel::proof::FnSig { name: n, params: { let __arg13 @ _ = crate::proof_std::aver_generated::kernel::decode::items(ps)?; crate::proof_std::aver_generated::kernel::decode::tys(&__arg13, false) }?, ret: crate::proof_std::aver_generated::kernel::decode::typ(r, false)?, r#loop: { let __arg14 @ _ = crate::proof_std::aver_generated::kernel::decode::items(gs)?; crate::proof_std::aver_generated::kernel::decode::atoms(&__arg14) }? }, crate::proof_std::aver_generated::kernel::decode::sigs(&rest)?))
+                                                            } else {
+                                                                Err(::aver_rt::str_lit!(
+                                                                    "malformed signature"
+                                                                ))
+                                                            }
+                                                        }
+                                                        None => Err(::aver_rt::str_lit!(
                                                             "malformed signature"
-                                                        ))
+                                                        )),
                                                     }
                                                 }
                                                 None => {
@@ -3466,7 +3474,7 @@ pub fn shrinks(
     }
 }
 
-/// A version 21 proof script, including independently checked indexed-child structural descent.
+/// A version 22 proof script, including independently checked indexed-child structural descent.
 pub fn script(
     s @ _: &crate::proof_std::aver_generated::kernel::sexp::Sexp,
 ) -> Result<crate::proof_std::aver_generated::kernel::proof::Script, AverStr> {
@@ -3484,7 +3492,7 @@ pub fn script(
         crate::proof_std::aver_generated::kernel::sexp::Sexp::Atom(v) => {
             let v = v.clone();
             match &*v {
-        "21" => {
+        "22" => {
             { let __list_subject = rest; match aver_rt::list_uncons(&__list_subject) { Some((o, __pat5)) => { { let __list_subject = __pat5; match aver_rt::list_uncons(&__list_subject) { Some((__pat6, __pat7)) => { match __pat6 {
         crate::proof_std::aver_generated::kernel::sexp::Sexp::Node(__pat8) => {
             { let __list_subject = __pat8; match aver_rt::list_uncons(__list_subject) { Some((__pat9, ds)) => { match __pat9 {

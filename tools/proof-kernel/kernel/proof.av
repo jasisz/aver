@@ -96,6 +96,7 @@ record FnSig
     name: String
     params: List<Ty>
     ret: Ty
+    loop: List<String>
 
 record Law
     key: String

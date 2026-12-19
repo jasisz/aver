@@ -41,7 +41,7 @@ pub use term::Term;
 use crate::ir::identity::FnId;
 
 /// Version of the step data. Bump on any change a replayer could observe.
-pub const FORMAT_VERSION: u32 = 21;
+pub const FORMAT_VERSION: u32 = 22;
 
 /// The types a script declares for the kernel's type checks: every sum
 /// (each constructor with its field types) and every record (each field
@@ -735,6 +735,18 @@ pub struct ShrinkSpec {
     pub entries: Vec<Term>,
 }
 
+/// A function a term calls without the script opening it, as the source
+/// declares it: its types, and the other functions of its recursive loop.
+/// The kernel refuses a script that defines one member of a loop and gives
+/// another by its signature alone.
+#[derive(Debug, Clone, PartialEq)]
+pub struct FnSig {
+    pub fn_id: FnId,
+    pub params: Vec<crate::ast::Type>,
+    pub ret: crate::ast::Type,
+    pub in_loop: Vec<FnId>,
+}
+
 /// Everything a checker needs: the obligation, the proof, and the
 /// definitions and laws the proof refers to.
 #[derive(Debug, Clone, PartialEq)]
@@ -749,7 +761,7 @@ pub struct Script {
     pub decls: Decls,
     /// The signature of every function a term calls without the script
     /// opening it: what the kernel types such a call by.
-    pub sigs: Vec<(FnId, Vec<crate::ast::Type>, crate::ast::Type)>,
+    pub sigs: Vec<FnSig>,
     pub proof: Proof,
     /// The project proof plan that wrote `proof`, when a law named one with
     /// `by`: recorded in the script for audit, never read by a checker.

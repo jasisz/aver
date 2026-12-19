@@ -1,4 +1,4 @@
-(steps 21
+(steps 22
   (obligation foreignConstructorProvesZeroIsOne (plain) ((x (named C))) (none)
     (i 0)
     (i 1))

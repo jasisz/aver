@@ -85,6 +85,7 @@ fn declarationsTyped(env: Env, path: String) -> Result<Unit, String>
     Kernel.Types.unique(constNames(scope.consts), [], "step {path}: duplicate module-level binding")?
     Kernel.Types.unique(List.concat(constNames(scope.consts), Kernel.Proof.givenNames(env.vars)), [], "step {path}: module-level binding and variable share name")?
     declarationsAcyclic(scope.consts, scope.defs, scope.consts, path)?
+    loopsShown(scope.sigs, defNames(scope.defs), path)?
     Kernel.Types.unique(typeNames(scope.sums, scope.recs), [], "step {path}: duplicate type declaration")?
     Kernel.Types.sumVariantsTyped(scope.sums, tyEnv(scope), path)?
     Kernel.Types.recordFieldsUnique(scope.recs, path)?
@@ -107,6 +108,30 @@ fn defNames(ds: List<Def>) -> List<String>
 verify defNames
     defNames([Def(name = "f", params = [], ret = Ty.TyInt, lets = [], body = Term.TInt(0))]) => ["f"]
 
+fn loopsShown(ss: List<FnSig>, defined: List<String>, path: String) -> Result<Unit, String>
+    ? "No function given by its signature alone belongs to the recursive loop of a defined one. Opened one at a time, each with the other hidden, the members of a loop that never ends would each look like plain definitions, and together prove anything."
+    match ss
+        [] -> Result.Ok(Unit)
+        [s, ..rest] -> match firstOf(s.loop, defined)
+            Option.Some(d) -> Result.Err("step {path}: function {s.name} calls back into {d}, so the script must define it")
+            Option.None -> loopsShown(rest, defined, path)
+
+verify loopsShown
+    loopsShown([FnSig(name = "h", params = [], ret = Ty.TyInt, loop = ["f"])], ["g"], "p") => Result.Ok(Unit)
+    loopsShown([FnSig(name = "h", params = [], ret = Ty.TyInt, loop = ["f"])], ["g", "f"], "p") => Result.Err("step p: function h calls back into f, so the script must define it")
+
+fn firstOf(names: List<String>, among: List<String>) -> Option<String>
+    ? "The first of names found among the others."
+    match names
+        [] -> Option.None
+        [n, ..rest] -> match List.contains(among, n)
+            true -> Option.Some(n)
+            false -> firstOf(rest, among)
+
+verify firstOf
+    firstOf(["a", "b"], ["b"]) => Option.Some("b")
+    firstOf([], ["b"]) => Option.None
+
 fn sigNames(ss: List<FnSig>) -> List<String>
     ? "The names the script's external signatures declare, in order."
     match ss
@@ -114,7 +139,7 @@ fn sigNames(ss: List<FnSig>) -> List<String>
         [s, ..rest] -> List.prepend(s.name, sigNames(rest))
 
 verify sigNames
-    sigNames([FnSig(name = "f", params = [], ret = Ty.TyInt)]) => ["f"]
+    sigNames([FnSig(name = "f", params = [], ret = Ty.TyInt, loop = [])]) => ["f"]
 
 fn constNames(cs: List<Const>) -> List<String>
     ? "The names the script's module-level bindings declare, in order."

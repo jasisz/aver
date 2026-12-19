@@ -1,4 +1,4 @@
-(steps 21
+(steps 22
  (obligation castMakesStringsCommute (plain) () (none)
   (op + (s "a") (s "b"))
   (op + (s "b") (s "a")))

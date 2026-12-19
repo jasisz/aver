@@ -1,4 +1,4 @@
-(steps 21
+(steps 22
  (obligation definitionConstantCapturedByGiven (plain) ((a int)) (none)
   (call f)
   (v a))

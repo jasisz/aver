@@ -1,4 +1,4 @@
-(steps 21
+(steps 22
  (obligation eagerLocalRecursionIsOpened (plain) () (none)
   (call f (i 0))
   (i 0))

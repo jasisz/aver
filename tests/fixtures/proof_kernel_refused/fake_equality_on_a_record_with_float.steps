@@ -1,4 +1,4 @@
-(steps 21
+(steps 22
   (obligation fakeEq (plain) ((r (named R))) (none)
     (op == (v r) (v r))
     (b true))

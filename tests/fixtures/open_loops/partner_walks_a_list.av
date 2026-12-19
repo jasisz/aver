@@ -1,0 +1,48 @@
+module Mix
+    intent = "h walks a list and calls f on each item; f hands h a list with its own number."
+    exposes [f, h]
+    effects []
+
+fn h(xs: List<Int>) -> Int
+    ? "Sums f over the list."
+    match xs
+        [] -> 0
+        [x, ..rest] -> f(x) + h(rest)
+
+fn f(n: Int) -> Int
+    ? "Goes round through the list."
+    match n <= 0
+        true -> 0
+        false -> 1 + h([n])
+
+verify h law nil
+    given n: Int = [0]
+    h([]) + n => n
+
+verify h law cons
+    given x: Int = [0]
+    given rest: List<Int> = [[]]
+    h(List.prepend(x, rest)) => f(x) + h(rest)
+
+verify f law ends
+    given n: Int = [0]
+    when 0 <= n
+    shrinks n
+
+verify h law consAfter
+    given x: Int = [0]
+    given rest: List<Int> = [[]]
+    using [f.ends]
+    h(List.prepend(x, rest)) => f(x) + h(rest)
+
+verify f law step
+    given n: Int = [0]
+    when n > 0
+    using [f.ends]
+    f(n) => 1 + h([n])
+
+verify f law lie
+    given n: Int = [0]
+    when n > 0
+    using [f.step, h.consAfter, h.nil]
+    f(n) => f(n) + 1

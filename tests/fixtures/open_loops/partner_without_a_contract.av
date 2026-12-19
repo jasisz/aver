@@ -1,0 +1,35 @@
+module HiddenTwo
+    intent = "Two functions that call each other for ever, opened one at a time."
+    exposes [f, h]
+    effects []
+
+fn h(n: Int) -> Int
+    ? "Calls f back above."
+    1 + f(n + 1)
+
+fn f(n: Int) -> Int
+    ? "Calls h below."
+    match n <= 0
+        true -> 0
+        false -> 1 + h(n - 1)
+
+verify h law step
+    given n: Int = [-1]
+    when 0 <= n
+    h(n) => 1 + f(n + 1)
+
+verify f law ends
+    given n: Int = [0]
+    when 0 <= n
+    shrinks n
+
+verify f law step
+    given n: Int = [0]
+    when n > 0
+    f(n) => 1 + h(n - 1)
+
+verify f law lie
+    given n: Int = [0]
+    when n > 0
+    using [f.step, h.step]
+    f(n) => f(n) + 2

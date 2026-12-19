@@ -1,4 +1,4 @@
-(steps 21
+(steps 22
  (obligation stringDiffers (plain) () (none)
   (op != (s "a") (s "b"))
   (bi Bool.not (op == (s "a") (s "b"))))

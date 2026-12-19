@@ -1,4 +1,4 @@
-(steps 21
+(steps 22
  (obligation signatureCollidesWithDefinition (plain) () (none)
   (i 0)
   (i 0))
@@ -8,7 +8,7 @@
  (sums)
  (recs)
  (sigs
-  (f () bool))
+  (f () bool ()))
  (shrinks)
  (laws)
  (proof
