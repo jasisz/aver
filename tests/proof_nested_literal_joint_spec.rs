@@ -15,13 +15,22 @@ fn check(source: &str, closed: bool) {
         .unwrap();
     let stdout = String::from_utf8_lossy(&result.stdout);
     let summary: serde_json::Value = serde_json::from_str(
-        stdout.lines().rev().find(|line| line.starts_with('{'))
+        stdout
+            .lines()
+            .rev()
+            .find(|line| line.starts_with('{'))
             .unwrap_or_else(|| panic!("{stdout}\n{}", String::from_utf8_lossy(&result.stderr))),
-    ).unwrap();
+    )
+    .unwrap();
     for law in ["consume.bounded", "consume.ends"] {
-        assert_eq!(summary["closed_by"][law], if closed { "steps" } else { "open" }, "{summary}");
+        assert_eq!(
+            summary["closed_by"][law],
+            if closed { "steps" } else { "open" },
+            "{summary}"
+        );
         if closed {
-            let proof = fs::read_to_string(output.join(format!("proof_steps/{law}.steps"))).unwrap();
+            let proof =
+                fs::read_to_string(output.join(format!("proof_steps/{law}.steps"))).unwrap();
             assert_eq!(aver::proof_kernel::verdict(&proof), Ok(law.into()));
         }
     }
@@ -29,11 +38,20 @@ fn check(source: &str, closed: bool) {
 
 #[test]
 fn literal_fields_keep_default_results_and_strict_access() {
-    let source = fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("tests/fixtures/proof_steps/nested_literal_joint.av")).unwrap();
+    let source = fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/proof_steps/nested_literal_joint.av"),
+    )
+    .unwrap();
     check(&source, true);
     // At [9], the default adds an element and violates the result bound.
-    check(&source.replace("_ -> []", "_ -> List.prepend(9, xs)"), false);
+    check(
+        &source.replace("_ -> []", "_ -> List.prepend(9, xs)"),
+        false,
+    );
     // The first recursive call would use the original input.
-    check(&source.replace("consume(consume(rest))", "consume(consume(xs))"), false);
+    check(
+        &source.replace("consume(consume(rest))", "consume(consume(xs))"),
+        false,
+    );
 }

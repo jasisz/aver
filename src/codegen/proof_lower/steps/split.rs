@@ -39,6 +39,59 @@ fn mentions_any(t: &Term, names: &[String]) -> bool {
     fv.iter().any(|n| names.contains(n))
 }
 
+/// Substitute a given everywhere, with one ordinary congruence step per
+/// occurrence. Match binders shadow the given; capture is refused by subst.
+fn replace_given_with_proof(
+    t: &Term,
+    var: &str,
+    value: &Term,
+    hyp: &str,
+) -> Result<(Term, Proof), String> {
+    fn first_hole(t: &Term, var: &str) -> Option<Term> {
+        if matches!(&t.node, ResolvedExpr::Ident(n) if n == var) {
+            return Some(term::hole());
+        }
+        let mut found = false;
+        let mut index = 0;
+        let context = term::map_children(t, &mut |child| {
+            let shadowed = match &t.node {
+                ResolvedExpr::Match { arms, .. } if index > 0 => {
+                    term::pattern_binders(&arms[index - 1].pattern)
+                        .iter()
+                        .any(|n| n == var)
+                }
+                _ => false,
+            };
+            index += 1;
+            if !found
+                && !shadowed
+                && let Some(ctx) = first_hole(child, var)
+            {
+                found = true;
+                return Ok(ctx);
+            }
+            Ok(child.clone())
+        })
+        .ok()?;
+        found.then_some(context)
+    }
+    // Validate capture before constructing any step, including occurrences in
+    // arms that the normal evaluator has not selected yet.
+    term::subst(t, &[(var.to_string(), value.clone())])?;
+    let mut chain = super::chain::Chain::new(t);
+    while let Some(ctx) = first_hole(chain.cur(), var) {
+        let next = term::plug(&ctx, value);
+        chain.push(
+            Proof::Congr {
+                ctx,
+                inner: Box::new(Proof::Hyp(hyp.into())),
+            },
+            next,
+        );
+    }
+    Ok(chain.finish())
+}
+
 /// Whether two constructors are the same one of the program.
 fn same_ctor(a: &ResolvedCtor, b: &ResolvedCtor) -> bool {
     match (a, b) {
@@ -195,6 +248,38 @@ pub(crate) fn variants_of(
 }
 
 impl Env<'_> {
+    /// Open a tuple given before evaluating a joint continuation. Its one
+    /// constructor supplies the equality to every later occurrence, including
+    /// projections outside the match that originally reads the tuple.
+    pub(super) fn split_tuple_given(
+        &mut self,
+        typed: &[(String, Type)],
+        lhs: &Term,
+        rhs: &Term,
+        depth: usize,
+    ) -> Option<Result<Proof, String>> {
+        let (name, ty, fields) = typed.iter().find_map(|(name, ty)| {
+            let Type::Tuple(fields) = ty else { return None };
+            Some((name, ty, fields))
+        })?;
+        let on = term::var(name);
+        on.set_ty(ty.clone());
+        Some(self.split_once(
+            Stuck {
+                fn_id: None,
+                on,
+                ctors: vec![(SplitCtor::Tuple, fields.iter().enumerate()
+                .map(|(i, ty)| (format!("{name}Part{i}"), Some(ty.clone())))
+                .collect())],
+                opened: None,
+            },
+            lhs,
+            rhs,
+            depth,
+            true,
+        ))
+    }
+
     /// The cases a `match` with these arms splits its subject into: `[]`
     /// and `[h, ..t]` for a list pattern, every variant of the sum type of
     /// a constructor pattern, and one per arm for Int, text or Bool
@@ -547,10 +632,10 @@ impl Env<'_> {
         depth: usize,
     ) -> Result<Proof, String> {
         let Some(opened) = st.opened.take() else {
-            return self.split_once(st, lhs, rhs, depth);
+            return self.split_once(st, lhs, rhs, depth, false);
         };
         let marks = (self.laws.len(), self.used.len(), self.used_consts.len());
-        self.split_once(st, lhs, rhs, depth).or_else(|_| {
+        self.split_once(st, lhs, rhs, depth, false).or_else(|_| {
             self.laws.truncate(marks.0);
             self.used.truncate(marks.1);
             self.used_consts.truncate(marks.2);
@@ -564,6 +649,7 @@ impl Env<'_> {
         lhs: &Term,
         rhs: &Term,
         depth: usize,
+        replace_given: bool,
     ) -> Result<Proof, String> {
         let hyp = self.fresh_hyp();
         let mut taken = self.givens.clone();
@@ -668,20 +754,46 @@ impl Env<'_> {
                 })
                 .collect();
             let attempt = self.mark();
+            let transported = if replace_given {
+                let ResolvedExpr::Ident(var) = &st.on.node else {
+                    return Err("a tuple given split needs a variable".into());
+                };
+                let value = case.value().ok_or("a tuple split needs its constructor")?;
+                if let ResolvedExpr::Tuple(vars) = &value.node {
+                    for (v, (_, ty)) in vars.iter().zip(&fields) {
+                        if let Some(ty) = ty {
+                            v.set_ty(ty.clone());
+                        }
+                    }
+                }
+                if let Some(ty) = st.on.ty() {
+                    value.set_ty(ty.clone());
+                }
+                Some((
+                    replace_given_with_proof(lhs, var, &value, &hyp)?,
+                    replace_given_with_proof(rhs, var, &value, &hyp)?,
+                ))
+            } else {
+                None
+            };
+            let (goal_lhs, goal_rhs) = transported
+                .as_ref()
+                .map(|((l, _), (r, _))| (l, r))
+                .unwrap_or((lhs, rhs));
             let proof = match self.refute_a_hypothesis() {
                 Ok(Some(contradiction)) => Ok(Proof::Absurd {
                     contradiction: Box::new(contradiction),
-                    lhs: canon(lhs),
-                    rhs: canon(rhs),
+                    lhs: canon(goal_lhs),
+                    rhs: canon(goal_rhs),
                 }),
                 Ok(None) => match case
                     .value()
                     .is_none()
-                    .then(|| self.covered_by_literals(&st.on, &lits, lhs, rhs))
+                    .then(|| self.covered_by_literals(&st.on, &lits, goal_lhs, goal_rhs))
                     .flatten()
                 {
                     Some(absurd) => Ok(absurd),
-                    None => self.prove_by_evaluation(lhs, rhs, depth - 1),
+                    None => self.prove_by_evaluation(goal_lhs, goal_rhs, depth - 1),
                 },
                 Err(e) => Err(e),
             }
@@ -693,7 +805,14 @@ impl Env<'_> {
                 // existing enum step covers them just as it covers parameters.
                 // Keep the ordinary proof first and the same finite-case cap.
                 self.rewind(attempt);
-                self.prove_by_cases(&finite, lhs, rhs, depth - 1)
+                self.prove_by_cases(&finite, goal_lhs, goal_rhs, depth - 1)
+            })
+            .map(|body| match transported {
+                Some(((l, lp), (r, rp))) => Proof::Trans {
+                    terms: vec![canon(lhs), l, r, canon(rhs)],
+                    steps: vec![lp, body, Proof::Symm(Box::new(rp))],
+                },
+                None => body,
             })
             .map(|body| {
                 cuts.into_iter()
