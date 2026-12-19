@@ -7,10 +7,10 @@ fn script(ret: &str, sums: &str, recs: &str, defined: bool) -> String {
     let (defs, sigs) = if defined {
         (format!("(def f ((x {ret})) {ret} () (v x))"), String::new())
     } else {
-        (String::new(), format!("(f () {ret})"))
+        (String::new(), format!("(f () {ret} ())"))
     };
     format!(
-        "(steps 21 (obligation check (plain) () (none) (i 0) (i 0))
+        "(steps 22 (obligation check (plain) () (none) (i 0) (i 0))
         (defs {defs}) (consts) (sums {sums}) (recs {recs}) (sigs {sigs})
         (shrinks) (laws) (proof (refl (i 0))))"
     )
@@ -151,9 +151,9 @@ fn a_module_constant_cannot_be_its_own_value() {
 /// `true = false`, so no term may have that type.
 fn contradiction(term: &str, sigs: &str) -> String {
     format!(
-        "(steps 21 (obligation yes.boom (plain) () (none) (b true) (b false))
+        "(steps 22 (obligation yes.boom (plain) () (none) (b true) (b false))
         (defs) (consts) (sums (sum Never eq (Never.Again (named Never)))) (recs)
-        (sigs (yes ((named Never)) bool) {sigs})
+        (sigs (yes ((named Never)) bool ()) {sigs})
         (shrinks) (laws (law yes.isTrue (plain) ((t (named Never))) (none) (call yes (v t)) (b true))
               (law yes.isFalse (plain) ((t (named Never))) (none) (call yes (v t)) (b false)))
         (proof (trans ((b true) (call yes {term}) (b false))
@@ -165,7 +165,10 @@ fn contradiction(term: &str, sigs: &str) -> String {
 fn no_term_supplies_a_value_to_an_empty_type() {
     const HEAD: &str = "(match (list) (arm (pcons h t) (v h)))";
     for (term, sigs) in [
-        ("(call bad (i 0))".to_string(), "(bad (int) (named Never))"),
+        (
+            "(call bad (i 0))".to_string(),
+            "(bad (int) (named Never) ())",
+        ),
         (HEAD.to_string(), ""),
         (
             "(match (ctor Option.None) (arm (pc Option.Some x) (v x)))".to_string(),
@@ -173,7 +176,7 @@ fn no_term_supplies_a_value_to_an_empty_type() {
         ),
         (
             "(match (call box (i 0)) (arm (pc Option.Some x) (v x)))".to_string(),
-            "(box (int) (option (named Never)))",
+            "(box (int) (option (named Never)) ())",
         ),
         (
             "(match (tuple (ctor Option.None) (i 0)) (arm (pt (pc Option.Some x) (pw)) (v x)))"

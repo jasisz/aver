@@ -410,10 +410,10 @@ verify recs
     recs([]) => ""
 
 fn sigs(gs: List<FnSig>) -> String
-    ? "(NAME (TYPE…) TYPE)…, each with a space in front."
+    ? "(NAME (TYPE…) TYPE (NAME…))…, each with a space in front."
     match gs
         [] -> ""
-        [g, ..rest] -> " ({g.name} " + wrap(tys(g.params)) + " {ty(g.ret)})" + sigs(rest)
+        [g, ..rest] -> " ({g.name} " + wrap(tys(g.params)) + " {ty(g.ret)} " + wrap(names(g.loop)) + ")" + sigs(rest)
 
 verify sigs
     sigs([]) => ""
@@ -430,7 +430,7 @@ verify shrinks
 
 fn script(s: Script) -> String
     ? "The whole script, on one line."
-    "(steps 21 " + lawText("obligation", s.obligation) + ") (defs" + defs(s.defs) + ") (consts" + consts(s.consts) + ") (sums" + sums(s.sums) + ") (recs" + recs(s.recs) + ") (sigs" + sigs(s.sigs) + ") (shrinks" + shrinks(s.shrinks) + ") (laws" + laws(s.laws) + facts(s.facts) + ") (proof {proof(s.proof)}))"
+    "(steps 22 " + lawText("obligation", s.obligation) + ") (defs" + defs(s.defs) + ") (consts" + consts(s.consts) + ") (sums" + sums(s.sums) + ") (recs" + recs(s.recs) + ") (sigs" + sigs(s.sigs) + ") (shrinks" + shrinks(s.shrinks) + ") (laws" + laws(s.laws) + facts(s.facts) + ") (proof {proof(s.proof)}))"
 
 verify script
-    script(Script(obligation = Law(key = "k", ends = "", givens = [], premise = [], lhs = Term.TInt(1), rhs = Term.TInt(1)), defs = [], consts = [], sums = [], recs = [], sigs = [], laws = [], shrinks = [], facts = [], proof = Proof.PRefl(Term.TInt(1)))) => "(steps 21 (obligation k (plain) () (none) (i 1) (i 1)) (defs) (consts) (sums) (recs) (sigs) (shrinks) (laws) (proof (refl (i 1))))"
+    script(Script(obligation = Law(key = "k", ends = "", givens = [], premise = [], lhs = Term.TInt(1), rhs = Term.TInt(1)), defs = [], consts = [], sums = [], recs = [], sigs = [], laws = [], shrinks = [], facts = [], proof = Proof.PRefl(Term.TInt(1)))) => "(steps 22 (obligation k (plain) () (none) (i 1) (i 1)) (defs) (consts) (sums) (recs) (sigs) (shrinks) (laws) (proof (refl (i 1))))"

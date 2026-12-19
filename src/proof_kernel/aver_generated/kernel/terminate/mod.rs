@@ -462,6 +462,16 @@ pub fn markedWith(
         &d.name, &explicit, &explicit,
     );
     crate::proof_kernel::aver_generated::kernel::terminate::groupContracts(&group, h, hs)?;
+    {
+        let __arg11 @ _ =
+            crate::proof_kernel::aver_generated::kernel::induct::component(&d.name, ds, ds);
+        crate::proof_kernel::aver_generated::kernel::terminate::loopEnds(
+            __arg11,
+            d.name.clone(),
+            hs,
+            ds,
+        )
+    }?;
     crate::proof_kernel::aver_generated::kernel::terminate::helpers(h, &group, ds)?;
     let expected @ _ =
         crate::proof_kernel::aver_generated::kernel::terminate::condition(d.clone(), h, hs)?;
@@ -493,6 +503,28 @@ pub fn markedWith(
             __b.push_display(&(d.name));
             __b
         }))
+    }
+}
+
+/// Every function of f's recursive loop has a contract of its own, or opens without one when its recursion is read through all the others. A function that only looks finished because the way back through f is ignored would leave f running for ever under a closed shrinks law.
+#[inline(always)]
+pub fn loopEnds(
+    mut members @ _: aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Def>,
+    mut f @ _: AverStr,
+    hs @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Shrink>,
+    ds @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Def>,
+) -> Result<(), AverStr> {
+    loop {
+        crate::proof_kernel::cancel_checkpoint();
+        aver_list_match!(members, [] => { return Ok(()); }, [g, rest] => { match crate::proof_kernel::aver_generated::kernel::terminate::findShrink(&g.name, hs) { Some(_) => { {
+            let __tco0 = rest;
+            members = __tco0;
+            continue;
+        } }, None => { match crate::proof_kernel::aver_generated::kernel::induct::openGate(&g, ds) { Ok(_) => { {
+            let __tco0 = rest;
+            members = __tco0;
+            continue;
+        } }, Err(why @ _) => { return Err({ let __s = f; let mut __b = aver_rt::Buffer::with_capacity(111usize); __b.push_str(&::aver_rt::str_lit!(" also recurses through ")); __b.push_display(&(g.name)); __b.push_str(&::aver_rt::str_lit!(", which needs a shrinks law of its own: ")); __b.push_display(&(why)); __s.append_buffer(__b) }); } } } } })
     }
 }
 

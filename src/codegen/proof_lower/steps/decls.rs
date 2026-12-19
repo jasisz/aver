@@ -9,7 +9,7 @@ use crate::codegen::proof_lower::ProofLowerInputs;
 use crate::ir::hir::ResolvedCtor;
 use crate::ir::identity::TypeId;
 use crate::ir::proof_steps::term::{self, Term};
-use crate::ir::proof_steps::{Decls, RecDecl, Script, SumDecl};
+use crate::ir::proof_steps::{Decls, FnSig, RecDecl, Script, SumDecl};
 
 /// Every term `script` writes: its statement, its definitions and
 /// constants, the laws it cites, and each step of its proof.
@@ -38,8 +38,51 @@ fn each_term(script: &Script, f: &mut dyn FnMut(&Term)) {
 /// every function it calls without opening, and every sum and record its
 /// types mention.
 pub(crate) fn declare_types(inputs: &ProofLowerInputs, script: &mut Script) {
+    show_loops(inputs, script);
     script.sigs = signatures(inputs, script);
     script.decls = collect(inputs, script);
+}
+
+/// The other functions of the recursive loop `id` belongs to, read from the
+/// source call graph and from nothing a producer decided.
+fn loop_of(
+    inputs: &ProofLowerInputs,
+    id: crate::ir::identity::FnId,
+) -> Vec<crate::ir::identity::FnId> {
+    if !inputs.recursive_fns.contains(&id) {
+        return Vec::new();
+    }
+    let key = &inputs.symbol_table.fn_entry(id).key;
+    let scope = key.scope_str();
+    let fns = inputs.pure_fns_in_scope(scope);
+    crate::call_graph::ordered_fn_components(&fns, inputs.module_prefixes)
+        .into_iter()
+        .find(|group| group.iter().any(|fd| fd.name == key.name))
+        .into_iter()
+        .flatten()
+        .filter(|fd| fd.name != key.name)
+        .filter_map(|fd| {
+            inputs.symbol_table.fn_id_of(&match scope {
+                Some(prefix) => crate::ir::FnKey::in_module(prefix.to_string(), &fd.name),
+                None => crate::ir::FnKey::entry(&fd.name),
+            })
+        })
+        .collect()
+}
+
+/// Define the whole recursive loop of every function the script defines.
+/// The kernel refuses a loop shown in part.
+fn show_loops(inputs: &ProofLowerInputs, script: &mut Script) {
+    let defined: Vec<_> = script.defs.iter().map(|d| d.fn_id).collect();
+    for id in defined {
+        for other in loop_of(inputs, id) {
+            if !script.defs.iter().any(|d| d.fn_id == other)
+                && let Some(def) = super::raw_def(inputs, other)
+            {
+                script.defs.push(def);
+            }
+        }
+    }
 }
 
 /// The declarations `script` needs.
@@ -56,9 +99,9 @@ fn collect(inputs: &ProofLowerInputs, script: &Script) -> Decls {
         types.push(d.ret.clone());
     }
     types.extend(script.consts.iter().map(|c| c.ty.clone()));
-    for (_, params, ret) in &script.sigs {
-        types.extend(params.iter().cloned());
-        types.push(ret.clone());
+    for sig in &script.sigs {
+        types.extend(sig.params.iter().cloned());
+        types.push(sig.ret.clone());
     }
     split_types(&script.proof, &mut types);
     each_term(script, &mut |t| term_types(t, &mut types));
@@ -72,10 +115,7 @@ fn collect(inputs: &ProofLowerInputs, script: &Script) -> Decls {
 
 /// The signature of every function a term of `script` calls without the
 /// script opening it: the kernel types such a call by it.
-fn signatures(
-    inputs: &ProofLowerInputs,
-    script: &Script,
-) -> Vec<(crate::ir::identity::FnId, Vec<Type>, Type)> {
+fn signatures(inputs: &ProofLowerInputs, script: &Script) -> Vec<FnSig> {
     let mut ids: Vec<crate::ir::identity::FnId> = Vec::new();
     each_term(script, &mut |t| callees(t, &mut ids));
     ids.retain(|id| !script.defs.iter().any(|d| d.fn_id == *id));
@@ -99,11 +139,12 @@ fn signatures(
             };
             let ty =
                 |t: &str| super::finite::qualify(inputs, &crate::types::parse_type_str(t), scope);
-            Some((
-                id,
-                fd.params.iter().map(|(_, t)| ty(t)).collect(),
-                ty(&fd.return_type),
-            ))
+            Some(FnSig {
+                fn_id: id,
+                params: fd.params.iter().map(|(_, t)| ty(t)).collect(),
+                ret: ty(&fd.return_type),
+                in_loop: loop_of(inputs, id),
+            })
         })
         .collect()
 }

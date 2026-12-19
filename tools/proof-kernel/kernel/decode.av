@@ -883,15 +883,16 @@ verify recs
     recs([Sexp.Node([Sexp.Atom("rec"), Sexp.Atom("R"), Sexp.Node([Sexp.Atom("a"), Sexp.Atom("int")])])]) => Result.Ok([Rec(name = "R", eq = false, fields = [Kernel.Term.typed("a", Ty.TyInt)])])
 
 fn sigs(ss: List<Sexp>) -> Result<List<FnSig>, String>
-    ? "(NAME (TYPE…) TYPE)…: the signature of every function the script calls without opening it."
+    ? "(NAME (TYPE…) TYPE (NAME…))…: the signature of every function the script calls without opening it, and the other functions of its recursive loop in the source."
     match ss
         [] -> Result.Ok([])
-        [Sexp.Node([Sexp.Atom(n), ps, r]), ..rest] -> Result.Ok(List.prepend(FnSig(name = n, params = tys(items(ps)?, false)?, ret = typ(r, false)?), sigs(rest)?))
+        [Sexp.Node([Sexp.Atom(n), ps, r, gs]), ..rest] -> Result.Ok(List.prepend(FnSig(name = n, params = tys(items(ps)?, false)?, ret = typ(r, false)?, loop = atoms(items(gs)?)?), sigs(rest)?))
         _ -> Result.Err("malformed signature")
 
 verify sigs
     sigs([Sexp.Atom("x")]) => Result.Err("malformed signature")
-    sigs([Sexp.Node([Sexp.Atom("f"), Sexp.Node([Sexp.Atom("int")]), Sexp.Atom("bool")])]) => Result.Ok([FnSig(name = "f", params = [Ty.TyInt], ret = Ty.TyBool)])
+    sigs([Sexp.Node([Sexp.Atom("f"), Sexp.Node([Sexp.Atom("int")]), Sexp.Atom("bool"), Sexp.Node([Sexp.Atom("g")])])]) => Result.Ok([FnSig(name = "f", params = [Ty.TyInt], ret = Ty.TyBool, loop = ["g"])])
+    sigs([Sexp.Node([Sexp.Atom("f"), Sexp.Node([Sexp.Atom("int")]), Sexp.Atom("bool")])]) => Result.Err("malformed signature")
 
 fn shrink(s: Sexp) -> Result<Shrink, String>
     ? "(shrink FUNCTION (PARAM…) GUARD (ENTRY…))."
@@ -905,9 +906,9 @@ fn shrinks(ss: List<Sexp>) -> Result<List<Shrink>, String>
         [s, ..rest] -> Result.Ok(List.prepend(shrink(s)?, shrinks(rest)?))
 
 fn script(s: Sexp) -> Result<Script, String>
-    ? "A version 21 proof script, including independently checked indexed-child structural descent."
+    ? "A version 22 proof script, including independently checked indexed-child structural descent."
     match s
-        Sexp.Node([Sexp.Atom("steps"), Sexp.Atom("21"), o, Sexp.Node([Sexp.Atom("defs"), ..ds]), Sexp.Node([Sexp.Atom("consts"), ..cs]), Sexp.Node([Sexp.Atom("sums"), ..ss]), Sexp.Node([Sexp.Atom("recs"), ..rs]), Sexp.Node([Sexp.Atom("sigs"), ..gs]), Sexp.Node([Sexp.Atom("shrinks"), ..hs]), Sexp.Node([Sexp.Atom("laws"), ..ls]), Sexp.Node([Sexp.Atom("proof"), p])]) -> scriptOf(law(o, "obligation")?, defs(ds)?, consts(cs)?, sums(ss)?, recs(rs)?, sigs(gs)?, shrinks(hs)?, laws(ls)?, proof(p)?)
+        Sexp.Node([Sexp.Atom("steps"), Sexp.Atom("22"), o, Sexp.Node([Sexp.Atom("defs"), ..ds]), Sexp.Node([Sexp.Atom("consts"), ..cs]), Sexp.Node([Sexp.Atom("sums"), ..ss]), Sexp.Node([Sexp.Atom("recs"), ..rs]), Sexp.Node([Sexp.Atom("sigs"), ..gs]), Sexp.Node([Sexp.Atom("shrinks"), ..hs]), Sexp.Node([Sexp.Atom("laws"), ..ls]), Sexp.Node([Sexp.Atom("proof"), p])]) -> scriptOf(law(o, "obligation")?, defs(ds)?, consts(cs)?, sums(ss)?, recs(rs)?, sigs(gs)?, shrinks(hs)?, laws(ls)?, proof(p)?)
         Sexp.Node([Sexp.Atom("steps"), Sexp.Atom(v), ..rest]) -> Result.Err("unsupported step format version {v}")
         _ -> Result.Err("not a step script")
 

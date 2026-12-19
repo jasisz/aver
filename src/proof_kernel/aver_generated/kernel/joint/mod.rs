@@ -1692,6 +1692,7 @@ pub fn signatures(
                         &d.params,
                     ),
                     ret: d.ret.clone(),
+                    r#loop: aver_rt::AverList::empty(),
                 },
                 crate::proof_kernel::aver_generated::kernel::joint::signatures(&rest),
             ),
@@ -1763,7 +1764,7 @@ pub fn sameSig(
                 Some((y, rest)) => {
                     if (x.name == y.name) {
                         {
-                            let __arg4 @ _ = (x == y);
+                            let __arg4 @ _ = ((x.params == y.params) && (x.ret == y.ret));
                             {
                                 let __arg5 @ _ = aver_rt::AverStr::from({
                                     let mut __b = {

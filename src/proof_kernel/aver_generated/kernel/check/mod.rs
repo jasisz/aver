@@ -1414,11 +1414,11 @@ pub fn declarationsTyped(env @ _: &Env, path @ _: AverStr) -> Result<(), AverStr
         },
     );
     {
-        let __arg16 @ _ = crate::proof_kernel::aver_generated::kernel::check::defNames(&scope.defs);
+        let __arg17 @ _ = crate::proof_kernel::aver_generated::kernel::check::defNames(&scope.defs);
         {
-            let __arg17 @ _ = <aver_rt::AverList<AverStr>>::empty();
+            let __arg18 @ _ = <aver_rt::AverList<AverStr>>::empty();
             {
-                let __arg18 @ _ = aver_rt::AverStr::from({
+                let __arg19 @ _ = aver_rt::AverStr::from({
                     let mut __b = {
                         let mut __b = {
                             let mut __b = aver_rt::Buffer::with_capacity(43usize);
@@ -1432,17 +1432,17 @@ pub fn declarationsTyped(env @ _: &Env, path @ _: AverStr) -> Result<(), AverStr
                     __b
                 });
                 crate::proof_kernel::aver_generated::kernel::types::unique(
-                    &__arg16, __arg17, __arg18,
+                    &__arg17, __arg18, __arg19,
                 )
             }
         }
     }?;
     {
-        let __arg19 @ _ = crate::proof_kernel::aver_generated::kernel::check::sigNames(&scope.sigs);
+        let __arg20 @ _ = crate::proof_kernel::aver_generated::kernel::check::sigNames(&scope.sigs);
         {
-            let __arg20 @ _ = <aver_rt::AverList<AverStr>>::empty();
+            let __arg21 @ _ = <aver_rt::AverList<AverStr>>::empty();
             {
-                let __arg21 @ _ = aver_rt::AverStr::from({
+                let __arg22 @ _ = aver_rt::AverStr::from({
                     let mut __b = {
                         let mut __b = {
                             let mut __b = aver_rt::Buffer::with_capacity(42usize);
@@ -1456,20 +1456,20 @@ pub fn declarationsTyped(env @ _: &Env, path @ _: AverStr) -> Result<(), AverStr
                     __b
                 });
                 crate::proof_kernel::aver_generated::kernel::types::unique(
-                    &__arg19, __arg20, __arg21,
+                    &__arg20, __arg21, __arg22,
                 )
             }
         }
     }?;
     {
-        let __arg22 @ _ = aver_rt::AverList::concat(
+        let __arg23 @ _ = aver_rt::AverList::concat(
             &crate::proof_kernel::aver_generated::kernel::check::defNames(&scope.defs),
             &crate::proof_kernel::aver_generated::kernel::check::sigNames(&scope.sigs),
         );
         {
-            let __arg23 @ _ = <aver_rt::AverList<AverStr>>::empty();
+            let __arg24 @ _ = <aver_rt::AverList<AverStr>>::empty();
             {
-                let __arg24 @ _ = aver_rt::AverStr::from({
+                let __arg25 @ _ = aver_rt::AverStr::from({
                     let mut __b = {
                         let mut __b = {
                             let mut __b = aver_rt::Buffer::with_capacity(58usize);
@@ -1485,18 +1485,18 @@ pub fn declarationsTyped(env @ _: &Env, path @ _: AverStr) -> Result<(), AverStr
                     __b
                 });
                 crate::proof_kernel::aver_generated::kernel::types::unique(
-                    &__arg22, __arg23, __arg24,
+                    &__arg23, __arg24, __arg25,
                 )
             }
         }
     }?;
     {
-        let __arg25 @ _ =
+        let __arg26 @ _ =
             crate::proof_kernel::aver_generated::kernel::check::constNames(&scope.consts);
         {
-            let __arg26 @ _ = <aver_rt::AverList<AverStr>>::empty();
+            let __arg27 @ _ = <aver_rt::AverList<AverStr>>::empty();
             {
-                let __arg27 @ _ = aver_rt::AverStr::from({
+                let __arg28 @ _ = aver_rt::AverStr::from({
                     let mut __b = {
                         let mut __b = {
                             let mut __b = aver_rt::Buffer::with_capacity(53usize);
@@ -1510,20 +1510,20 @@ pub fn declarationsTyped(env @ _: &Env, path @ _: AverStr) -> Result<(), AverStr
                     __b
                 });
                 crate::proof_kernel::aver_generated::kernel::types::unique(
-                    &__arg25, __arg26, __arg27,
+                    &__arg26, __arg27, __arg28,
                 )
             }
         }
     }?;
     {
-        let __arg28 @ _ = aver_rt::AverList::concat(
+        let __arg29 @ _ = aver_rt::AverList::concat(
             &crate::proof_kernel::aver_generated::kernel::check::constNames(&scope.consts),
             &crate::proof_kernel::aver_generated::kernel::proof::givenNames(&env.vars),
         );
         {
-            let __arg29 @ _ = <aver_rt::AverList<AverStr>>::empty();
+            let __arg30 @ _ = <aver_rt::AverList<AverStr>>::empty();
             {
-                let __arg30 @ _ = aver_rt::AverStr::from({
+                let __arg31 @ _ = aver_rt::AverStr::from({
                     let mut __b = {
                         let mut __b = {
                             let mut __b = aver_rt::Buffer::with_capacity(67usize);
@@ -1539,7 +1539,7 @@ pub fn declarationsTyped(env @ _: &Env, path @ _: AverStr) -> Result<(), AverStr
                     __b
                 });
                 crate::proof_kernel::aver_generated::kernel::types::unique(
-                    &__arg28, __arg29, __arg30,
+                    &__arg29, __arg30, __arg31,
                 )
             }
         }
@@ -1551,12 +1551,20 @@ pub fn declarationsTyped(env @ _: &Env, path @ _: AverStr) -> Result<(), AverStr
         path.clone(),
     )?;
     {
-        let __arg31 @ _ =
+        let __arg32 @ _ = crate::proof_kernel::aver_generated::kernel::check::defNames(&scope.defs);
+        crate::proof_kernel::aver_generated::kernel::check::loopsShown(
+            &scope.sigs,
+            &__arg32,
+            path.clone(),
+        )
+    }?;
+    {
+        let __arg33 @ _ =
             crate::proof_kernel::aver_generated::kernel::check::typeNames(&scope.sums, &scope.recs);
         {
-            let __arg32 @ _ = <aver_rt::AverList<AverStr>>::empty();
+            let __arg34 @ _ = <aver_rt::AverList<AverStr>>::empty();
             {
-                let __arg33 @ _ = aver_rt::AverStr::from({
+                let __arg35 @ _ = aver_rt::AverStr::from({
                     let mut __b = {
                         let mut __b = {
                             let mut __b = aver_rt::Buffer::with_capacity(49usize);
@@ -1570,16 +1578,16 @@ pub fn declarationsTyped(env @ _: &Env, path @ _: AverStr) -> Result<(), AverStr
                     __b
                 });
                 crate::proof_kernel::aver_generated::kernel::types::unique(
-                    &__arg31, __arg32, __arg33,
+                    &__arg33, __arg34, __arg35,
                 )
             }
         }
     }?;
     {
-        let __arg34 @ _ = crate::proof_kernel::aver_generated::kernel::check::tyEnv(&scope);
+        let __arg36 @ _ = crate::proof_kernel::aver_generated::kernel::check::tyEnv(&scope);
         crate::proof_kernel::aver_generated::kernel::types::sumVariantsTyped(
             &scope.sums,
-            &__arg34,
+            &__arg36,
             path.clone(),
         )
     }?;
@@ -1599,8 +1607,8 @@ pub fn declarationsTyped(env @ _: &Env, path @ _: AverStr) -> Result<(), AverStr
     )?;
     {
         let __subject = {
-            let __arg35 @ _ = crate::proof_kernel::aver_generated::kernel::check::tyEnv(&scope);
-            crate::proof_kernel::aver_generated::kernel::inhabited::check(&__arg35)
+            let __arg37 @ _ = crate::proof_kernel::aver_generated::kernel::check::tyEnv(&scope);
+            crate::proof_kernel::aver_generated::kernel::inhabited::check(&__arg37)
         };
         match __subject {
             Ok(u @ _) => Ok(()),
@@ -1639,6 +1647,142 @@ pub fn defNames(
                 crate::proof_kernel::aver_generated::kernel::check::defNames(&rest),
             ),
             None => aver_rt::AverList::empty(),
+        }
+    }
+}
+
+/// No function given by its signature alone belongs to the recursive loop of a defined one. Opened one at a time, each with the other hidden, the members of a loop that never ends would each look like plain definitions, and together prove anything.
+#[inline(always)]
+pub fn loopsShown(
+    ss @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::FnSig>,
+    defined @ _: &aver_rt::AverList<AverStr>,
+    mut path @ _: AverStr,
+) -> Result<(), AverStr> {
+    let mut __hold0: aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::FnSig> =
+        <aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::FnSig>>::empty();
+    let mut ss @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::FnSig> =
+        ss;
+    loop {
+        crate::proof_kernel::cancel_checkpoint();
+        {
+            let __list_subject = ss;
+            match aver_rt::list_uncons_lent_head(__list_subject) {
+                Some((s, rest)) => {
+                    match crate::proof_kernel::aver_generated::kernel::check::firstOf(
+                        &s.r#loop,
+                        defined.clone(),
+                    ) {
+                        Some(d @ _) => {
+                            return Err(aver_rt::AverStr::from({
+                                let mut __b = {
+                                    let mut __b = {
+                                        let mut __b = {
+                                            let mut __b = {
+                                                let mut __b = {
+                                                    let mut __b = {
+                                                        let mut __b =
+                                                            aver_rt::Buffer::with_capacity(
+                                                                111usize,
+                                                            );
+                                                        __b.push_str(&::aver_rt::str_lit!("step "));
+                                                        __b
+                                                    };
+                                                    __b.push_display(&(path));
+                                                    __b
+                                                };
+                                                __b.push_str(&::aver_rt::str_lit!(": function "));
+                                                __b
+                                            };
+                                            __b.push_display(&(s.name));
+                                            __b
+                                        };
+                                        __b.push_str(&::aver_rt::str_lit!(" calls back into "));
+                                        __b
+                                    };
+                                    __b.push_display(&(d));
+                                    __b
+                                };
+                                __b.push_str(&::aver_rt::str_lit!(
+                                    ", so the script must define it"
+                                ));
+                                __b
+                            }));
+                        }
+                        None => {
+                            let __tco0 = rest;
+                            match __tco0 {
+                                aver_rt::ListRest::Lent(__rest) => {
+                                    ss = __rest;
+                                }
+                                aver_rt::ListRest::Owned(__rest) => {
+                                    __hold0 = __rest;
+                                    ss = &__hold0;
+                                }
+                                aver_rt::ListRest::Next => {
+                                    if ::core::ptr::eq(ss, &__hold0) {
+                                        aver_rt::list_step_rest(&mut __hold0);
+                                    } else {
+                                        __hold0 = aver_rt::list_rest(ss);
+                                    }
+                                    ss = &__hold0;
+                                }
+                            }
+                            continue;
+                        }
+                    }
+                }
+                None => {
+                    return Ok(());
+                }
+            }
+        }
+    }
+}
+
+/// The first of names found among the others.
+#[inline(always)]
+pub fn firstOf(
+    names @ _: &aver_rt::AverList<AverStr>,
+    mut among @ _: aver_rt::AverList<AverStr>,
+) -> Option<AverStr> {
+    let mut __hold0: aver_rt::AverList<AverStr> = <aver_rt::AverList<AverStr>>::empty();
+    let mut names @ _: &aver_rt::AverList<AverStr> = names;
+    loop {
+        crate::proof_kernel::cancel_checkpoint();
+        {
+            let __list_subject = names;
+            match aver_rt::list_uncons_lent(__list_subject) {
+                Some((n, rest)) => {
+                    if among.contains(&n) {
+                        return Some(n);
+                    } else {
+                        {
+                            let __tco0 = rest;
+                            match __tco0 {
+                                aver_rt::ListRest::Lent(__rest) => {
+                                    names = __rest;
+                                }
+                                aver_rt::ListRest::Owned(__rest) => {
+                                    __hold0 = __rest;
+                                    names = &__hold0;
+                                }
+                                aver_rt::ListRest::Next => {
+                                    if ::core::ptr::eq(names, &__hold0) {
+                                        aver_rt::list_step_rest(&mut __hold0);
+                                    } else {
+                                        __hold0 = aver_rt::list_rest(names);
+                                    }
+                                    names = &__hold0;
+                                }
+                            }
+                            continue;
+                        }
+                    }
+                }
+                None => {
+                    return None;
+                }
+            }
         }
     }
 }

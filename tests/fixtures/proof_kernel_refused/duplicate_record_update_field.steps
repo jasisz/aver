@@ -1,4 +1,4 @@
-(steps 21
+(steps 22
  (obligation duplicateRecordUpdateField (plain) () (none)
   (get (upd R (rec R (a (i 0))) (a (i 1)) (a (i 2))) a)
   (i 1))

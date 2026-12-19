@@ -2725,6 +2725,7 @@ pub struct FnSig {
     pub name: AverStr,
     pub params: aver_rt::AverList<crate::proof_std::aver_generated::kernel::term::Ty>,
     pub ret: crate::proof_std::aver_generated::kernel::term::Ty,
+    pub r#loop: aver_rt::AverList<AverStr>,
 }
 
 impl PartialOrd for FnSig {
@@ -2736,6 +2737,7 @@ impl PartialOrd for FnSig {
 impl Ord for FnSig {
     fn cmp(&self, other: &Self) -> std::cmp::Ordering {
         std::cmp::Ordering::Equal
+            .then_with(|| self.r#loop.cmp(&other.r#loop))
             .then_with(|| self.name.cmp(&other.name))
             .then_with(|| self.params.cmp(&other.params))
             .then_with(|| self.ret.cmp(&other.ret))
@@ -2749,7 +2751,8 @@ impl aver_rt::AverDisplay for FnSig {
             vec![
                 format!("name: {}", self.name.aver_display_inner()),
                 format!("params: {}", self.params.aver_display_inner()),
-                format!("ret: {}", self.ret.aver_display_inner())
+                format!("ret: {}", self.ret.aver_display_inner()),
+                format!("loop: {}", self.r#loop.aver_display_inner())
             ]
             .join(", ")
         )

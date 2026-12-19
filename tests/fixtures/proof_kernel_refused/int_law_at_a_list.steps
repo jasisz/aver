@@ -1,4 +1,4 @@
-(steps 21
+(steps 22
  (obligation k (plain) ((xs (list int))) (none) (call plusZero (v xs)) (v xs))
  (defs
   (def plusZero ((x int)) int () (op + (v x) (i 0))))

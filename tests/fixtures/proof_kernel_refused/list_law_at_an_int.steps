@@ -1,4 +1,4 @@
-(steps 21
+(steps 22
  (obligation k (plain) ((n int)) (none) (call keep (v n)) (v n))
  (defs
   (def keep ((xs (list int))) (list int) () (bi List.concat (v xs) (list))))

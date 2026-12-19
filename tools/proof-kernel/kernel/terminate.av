@@ -74,11 +74,22 @@ fn markedWith(l: Law, d: Def, h: Shrink, hs: List<Shrink>, ds: List<Def>) -> Res
     explicit = shrinkDefs(ds, hs)
     group = Kernel.Induct.component(d.name, explicit, explicit)
     groupContracts(group, h, hs)?
+    loopEnds(Kernel.Induct.component(d.name, ds, ds), d.name, hs, ds)?
     helpers(h, group, ds)?
     expected = condition(d, h, hs)?
     match Bool.and(Bool.and(Bool.and(h.params == Kernel.Proof.givenNames(d.params), l.givens == d.params), l.premise == h.guard), Bool.and(l.lhs == expected, l.rhs == Term.TBool(true)))
         true -> Result.Ok(Unit)
         false -> Result.Err("shrinks law {l.key} is not the obligation derived from {d.name}")
+
+fn loopEnds(members: List<Def>, f: String, hs: List<Shrink>, ds: List<Def>) -> Result<Unit, String>
+    ? "Every function of f's recursive loop has a contract of its own, or opens without one when its recursion is read through all the others. A function that only looks finished because the way back through f is ignored would leave f running for ever under a closed shrinks law."
+    match members
+        [] -> Result.Ok(Unit)
+        [g, ..rest] -> match findShrink(g.name, hs)
+            Option.Some(_) -> loopEnds(rest, f, hs, ds)
+            Option.None -> match Kernel.Induct.openGate(g, ds)
+                Result.Ok(_) -> loopEnds(rest, f, hs, ds)
+                Result.Err(why) -> Result.Err("{f} also recurses through {g.name}, which needs a shrinks law of its own: {why}")
 
 fn shrinkDefs(ds: List<Def>, hs: List<Shrink>) -> List<Def>
     match ds

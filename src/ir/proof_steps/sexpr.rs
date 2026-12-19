@@ -11,7 +11,7 @@
 //!                    (consts (const NAME TYPE TERM)…)
 //!                    (sums (sum NAME [eq] (CTOR TYPE…)…)…)
 //!                    (recs (rec NAME [eq] (FIELD TYPE)…)…)
-//!                    (sigs (FN (TYPE…) TYPE)…)
+//!                    (sigs (FN (TYPE…) TYPE (FN…))…)
 //!                    (laws (law KEY (GIVEN…) PREMISE TERM TERM)…
 //!                          (fact KEY (GIVEN…) PREMISE TERM TERM PROOF)…)
 //!   a fact comes after the facts its proof cites, and may cite only them
@@ -25,7 +25,8 @@
 //!          | _                         ; a type the data cannot state: one unknown type, fits only itself
 //!   `sums` and `recs` declare every type a TYPE names, with the types of
 //!   its fields; `eq` marks one whose `==` is equality. `sigs` gives the
-//!   signature of each function a term calls and `defs` does not open.
+//!   signature of each function a term calls and `defs` does not open, then the other
+//!   functions of its recursive loop in the source.
 //!   The kernel types every term from these: a proof states no type.
 //! PREMISE := (none) | TERM
 //! TERM    := (i INT) | (b true|false) | (s "TEXT") | (unit) | (v NAME) | (hole)
@@ -838,16 +839,21 @@ pub fn script(s: &Script, names: &dyn Names) -> Result<String, String> {
         out.push(')');
     }
     out.push_str(")\n (sigs");
-    for (id, params, ret) in &s.sigs {
+    for sig in &s.sigs {
         out.push_str(&format!(
-            "\n  ({} ({}) {})",
-            names.fn_name(*id),
-            params
+            "\n  ({} ({}) {} ({}))",
+            names.fn_name(sig.fn_id),
+            sig.params
                 .iter()
                 .map(|t| ty_text(t, names))
                 .collect::<Vec<_>>()
                 .join(" "),
-            ty_text(ret, names)
+            ty_text(&sig.ret, names),
+            sig.in_loop
+                .iter()
+                .map(|id| names.fn_name(*id).to_string())
+                .collect::<Vec<_>>()
+                .join(" ")
         ));
     }
     out.push_str(")\n (shrinks");

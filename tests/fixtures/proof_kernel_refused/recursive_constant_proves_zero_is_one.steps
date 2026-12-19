@@ -1,4 +1,4 @@
-(steps 21
+(steps 22
  (obligation recursiveConstantProvesZeroIsOne (plain) () (none)
   (i 0)
   (i 1))

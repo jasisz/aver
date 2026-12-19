@@ -264,7 +264,7 @@ fn constValues(cs: List<Const>) -> List<Term>
 fn signatures(ds: List<Def>) -> List<FnSig>
     match ds
         [] -> []
-        [d, ..rest] -> List.prepend(FnSig(name = d.name, params = Kernel.Types.typesOfVars(d.params), ret = d.ret), signatures(rest))
+        [d, ..rest] -> List.prepend(FnSig(name = d.name, params = Kernel.Types.typesOfVars(d.params), ret = d.ret, loop = []), signatures(rest))
 
 fn sameSigs(xs: List<FnSig>, ys: List<FnSig>) -> Result<Unit, String>
     match xs
@@ -276,7 +276,7 @@ fn sameSig(x: FnSig, ys: List<FnSig>) -> Result<Unit, String>
     match ys
         [] -> Result.Ok(Unit)
         [y, ..rest] -> match x.name == y.name
-            true -> require(x == y, "joint citation signature differs for {x.name}")
+            true -> require(Bool.and(x.params == y.params, x.ret == y.ret), "joint citation signature differs for {x.name}")
             false -> sameSig(x, rest)
 
 fn agree(base: Script, evidence: List<Script>) -> Result<Unit, String>
