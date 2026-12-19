@@ -375,26 +375,6 @@ pub(super) fn judge(
                         && std::fs::create_dir_all(dir).is_ok()
                     {
                         let _ = std::fs::write(dir.join(format!("{key}.steps")), &text);
-                        if let Some(script) = &theorem.steps
-                            && matches!(script.proof, aver::ir::proof_steps::Proof::Joint { .. })
-                            && judged.as_ref().is_ok_and(|proved| proved == &key)
-                        {
-                            match aver::codegen::lean::joint_export::export(script) {
-                                Ok(lean) => {
-                                    let _ = std::fs::remove_file(
-                                        dir.join(format!("{key}.lean.refused")),
-                                    );
-                                    let _ = std::fs::write(dir.join(format!("{key}.lean")), lean);
-                                }
-                                Err(why) => {
-                                    let _ = std::fs::remove_file(dir.join(format!("{key}.lean")));
-                                    let _ = std::fs::write(
-                                        dir.join(format!("{key}.lean.refused")),
-                                        why,
-                                    );
-                                }
-                            }
-                        }
                     }
                     match judged {
                         Ok(proved) if proved == key => {

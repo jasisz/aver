@@ -1,9 +1,8 @@
-//! Independent, guarded WellFounded.fix model of a checked joint group.
+//! Guarded WellFounded.fix models for the ordinary Lean backend.
 //!
-//! This export is deliberately separate from the ordinary Lean function emitter.
-//! Every access and result obligation is re-proved by Lean; an unsupported term
-//! fails the export. Outside recursive helpers are universally quantified fields,
-//! with no equations. No Aver verdict is imported as a Lean axiom.
+//! Every access and result obligation is re-proved by Lean. The wrappers have
+//! the ordinary source names; helpers are the already emitted ordinary helpers.
+//! No Aver verdict is imported as a Lean assumption.
 use crate::ast::{BinOp, Literal, Type};
 use crate::ir::proof_steps::{
     Def, LawRef, Proof, Script, ShrinkSpec,
@@ -78,11 +77,15 @@ struct Export<'a> {
     s: &'a Script,
     results: &'a [LawRef],
     group: Vec<&'a Def>,
-    opaque: BTreeSet<FnId>,
+    ctx: &'a crate::codegen::CodegenContext,
     helpers: Vec<String>,
     fresh: usize,
 }
 impl Export<'_> {
+    fn function(&self, id: FnId) -> String {
+        super::joint::function_name(self.ctx, id)
+    }
+
     fn def(&self, id: FnId) -> Result<&Def, String> {
         self.s
             .defs
@@ -117,12 +120,7 @@ impl Export<'_> {
             ResolvedExpr::Literal(Literal::Bool(b)) => b.to_string(),
             ResolvedExpr::Literal(Literal::Str(s)) => serde_json::to_string(s).unwrap(),
             ResolvedExpr::Call(ResolvedCallee::Fn(id), args) => {
-                let d = self.def(*id)?;
-                let head = if self.opaque.contains(id) {
-                    format!("ctx.{}", name(&d.name))
-                } else {
-                    format!("{} ctx", name(&d.name))
-                };
+                let head = self.function(*id);
                 format!("({head} {})", xs(args)?.join(" "))
             }
             ResolvedExpr::Call(ResolvedCallee::Builtin(b), args) => {
@@ -269,11 +267,7 @@ impl Export<'_> {
         let mut env = e.clone();
         env.insert("__joint_answer".into(), r.into());
         let mut props = Vec::new();
-        for law in self
-            .results
-            .iter()
-            .filter(|l| l.key.starts_with(&format!("{}.", d.name)))
-        {
+        for law in self.results.iter().filter(|l| owns(&l.key, &d.name)) {
             let t = term::replace(&law.lhs, &call, &term::var("__joint_answer"))?;
             let q = self.prop(&t, &env)?;
             props.push(match &law.premise {
@@ -439,7 +433,7 @@ impl Export<'_> {
                 }
                 let value = match mode {
                     Mode::Step => format!("{r}_value"),
-                    Mode::Law => format!("({} ctx {args})", name(&d.name)),
+                    Mode::Law => format!("({} {args})", self.function(d.fn_id)),
                 };
                 let predicate = self.post(&d, &at, &value)?;
                 match mode {
@@ -450,7 +444,7 @@ impl Export<'_> {
                     }
                     Mode::Law => {
                         out.push_str(&format!(
-                            "{pad}have {r}_post : {predicate} := {} ctx {args} {h}\n",
+                            "{pad}have {r}_post : {predicate} := {} {args} {h}\n",
                             name(&format!("{}.post", d.name))
                         ));
                     }
@@ -458,7 +452,7 @@ impl Export<'_> {
                 let selected: Vec<_> = self
                     .results
                     .iter()
-                    .filter(|l| l.key.starts_with(&format!("{}.", d.name)))
+                    .filter(|l| owns(&l.key, &d.name))
                     .collect();
                 for (i, law) in selected.iter().enumerate() {
                     let projection = if selected.len() == 1 {
@@ -526,9 +520,8 @@ enum Mode {
     Law,
 }
 
-/// A standalone Lean file for one original publication and all of its group.
-/// Its `original` theorem has exactly that publication's Bool statement.
-pub fn export(s: &Script) -> Result<String, String> {
+/// One ordinary model per function and raw lemmas for every group publication.
+pub(super) fn export(s: &Script, ctx: &crate::codegen::CodegenContext) -> Result<String, String> {
     let Proof::Joint { results, .. } = &s.proof else {
         return Err("not a joint proof".into());
     };
@@ -545,7 +538,7 @@ pub fn export(s: &Script) -> Result<String, String> {
     for law in results {
         let d = group
             .iter()
-            .find(|d| law.key.starts_with(&format!("{}.", d.name)))
+            .find(|d| owns(&law.key, &d.name))
             .ok_or("result has no group member")?;
         let guard = &s
             .shrinks
@@ -564,69 +557,30 @@ pub fn export(s: &Script) -> Result<String, String> {
         return Err("empty joint group".into());
     }
     if !s.consts.is_empty() || !s.decls.sums.is_empty() || !s.decls.recs.is_empty() {
-        return Err(
-            "joint standalone Lean export does not yet render declared types or constants".into(),
-        );
+        return Err("joint Lean export does not yet render declared types or constants".into());
     }
-    let opaque = s
-        .defs
-        .iter()
-        .filter(|d| !group.iter().any(|g| g.fn_id == d.fn_id) && recursive(d.fn_id, &s.defs))
-        .map(|d| d.fn_id)
-        .collect();
     let mut x = Export {
         s,
         results,
         group,
-        opaque,
+        ctx,
         helpers: Vec::new(),
         fresh: 0,
     };
-    let mut out="import Lean\nset_option linter.unusedVariables false\nset_option linter.unusedSimpArgs false\nset_option maxRecDepth 8192\nset_option maxHeartbeats 2000000\nnamespace AverJoint\n\nstructure Context where\n".to_string();
-    if x.opaque.is_empty() {
-        out.push_str("  unit : Unit := ()\n");
-    }
-    for d in s.defs.iter().filter(|d| x.opaque.contains(&d.fn_id)) {
-        let mut ts = d
-            .param_types
-            .iter()
-            .map(ty)
-            .collect::<Result<Vec<_>, _>>()?;
-        ts.push(ty(&d.ret)?);
-        out.push_str(&format!("  {} : {}\n", name(&d.name), ts.join(" → ")));
-    }
-    let mut todo: Vec<_> = s
-        .defs
-        .iter()
-        .filter(|d| !x.group.iter().any(|g| g.fn_id == d.fn_id) && !x.opaque.contains(&d.fn_id))
-        .collect();
-    let mut emitted = x.opaque.clone();
-    while !todo.is_empty() {
-        let i = todo
-            .iter()
-            .position(|d| calls(d).iter().all(|id| emitted.contains(id)))
-            .ok_or("outside helper depends on the joint group")?;
-        let d = todo.remove(i);
-        let mut env = Env::new();
-        out.push_str(&format!(
-            "\ndef {} (ctx : Context) {} : {} :=\n",
-            name(&d.name),
-            x.params(d)?,
-            ty(&d.ret)?
-        ));
-        for (n, v) in &d.lets {
-            out.push_str(&format!("  let {} := {}\n", name(n), x.expr(v, &env)?));
-            env.insert(n.clone(), name(n));
+    for d in &s.defs {
+        if !x.group.iter().any(|g| g.fn_id == d.fn_id) && !recursive(d.fn_id, &s.defs) {
+            x.helpers.push(x.function(d.fn_id));
         }
-        out.push_str(&format!("  {}\n", x.expr(&d.body, &env)?));
-        x.helpers.push(name(&d.name));
-        emitted.insert(d.fn_id);
     }
+    let namespace = super::joint::namespace(s);
+    let mut out = format!(
+        "namespace {namespace}\nset_option linter.unusedVariables false\nset_option linter.unusedSimpArgs false\nset_option maxRecDepth 8192\nset_option maxHeartbeats 2000000\n"
+    );
     out.push_str("\ninductive Input where\n");
     for d in &x.group {
         out.push_str(&format!("  | {} {}\n", name(&d.name), x.params(d)?));
     }
-    out.push_str("\nabbrev Domain (ctx : Context) : Input → Prop\n");
+    out.push_str("\nabbrev Domain : Input → Prop\n");
     for d in &x.group {
         out.push_str(&format!(
             "  | .{} {} => {}\n",
@@ -644,9 +598,7 @@ pub fn export(s: &Script) -> Result<String, String> {
             ty(&d.ret)?
         ));
     }
-    out.push_str(
-        "\nabbrev Post (ctx : Context) (i : Input) : Output i → Prop :=\n  match i with\n",
-    );
+    out.push_str("\nabbrev Post (i : Input) : Output i → Prop :=\n  match i with\n");
     for d in &x.group {
         out.push_str(&format!(
             "  | .{} {} => fun (answer : {}) => {}\n",
@@ -667,7 +619,7 @@ pub fn export(s: &Script) -> Result<String, String> {
     for _ in 1..arity {
         rel = format!("Prod.lex Nat.lt_wfRel ({rel})");
     }
-    out.push_str(&format!("\ndef rank (ctx : Context) : Input → {rankty}\n"));
+    out.push_str(&format!("\ndef rank : Input → {rankty}\n"));
     for d in &x.group {
         let es = x
             .spec(d.fn_id)
@@ -684,14 +636,14 @@ pub fn export(s: &Script) -> Result<String, String> {
     }
     out.push_str(&format!(
         r#"
-abbrev State (ctx : Context) := {{i : Input // Domain ctx i}}
-abbrev Answer (ctx : Context) (s : State ctx) := {{r : Output s.val // Post ctx s.val r}}
-def Rel (ctx : Context) (a b : State ctx) : Prop := ({relation}) (rank ctx a.val) (rank ctx b.val)
-theorem wf (ctx : Context) : WellFounded (Rel ctx) :=
-  (invImage (fun s : State ctx => rank ctx s.val) ({rel})).wf
+abbrev State := {{i : Input // Domain i}}
+abbrev Answer (s : State) := {{r : Output s.val // Post s.val r}}
+def Rel (a b : State) : Prop := ({relation}) (rank a.val) (rank b.val)
+theorem wf : WellFounded (Rel) :=
+  (invImage (fun s : State => rank s.val) ({rel})).wf
 
-def step (ctx : Context) (s : State ctx)
-    (rec : (t : State ctx) → Rel ctx t s → Answer ctx t) : Answer ctx s := by
+def step (s : State)
+    (rec : (t : State) → Rel t s → Answer t) : Answer s := by
   rcases s with ⟨s, h⟩
   cases s with
 "#
@@ -714,24 +666,24 @@ def step (ctx : Context) (s : State ctx)
             })?,
         );
     }
-    out.push_str("\ndef checked (ctx : Context) : (s : State ctx) → Answer ctx s := WellFounded.fix (wf ctx) (step ctx)\ntheorem checked_eq (ctx : Context) (s : State ctx) : checked ctx s = step ctx s (fun t _ => checked ctx t) := WellFounded.fix_eq (wf ctx) (step ctx) s\n");
+    out.push_str("\ndef checked : (s : State) → Answer s := WellFounded.fix (wf) (step)\ntheorem checked_eq (s : State) : checked s = step s (fun t _ => checked t) := WellFounded.fix_eq (wf) (step) s\n");
     for d in &x.group {
-        let (f, ps, args, c) = (name(&d.name), x.params(d)?, x.args(d), x.ctor(d));
+        let (f, ps, args, c) = (x.function(d.fn_id), x.params(d)?, x.args(d), x.ctor(d));
         out.push_str(&format!(
             r#"
-def {f} (ctx : Context) {ps} : {ret} :=
-  if h : Domain ctx ({c} {args}) then (checked ctx ⟨{c} {args}, h⟩).val else default
+def {f} {ps} : {ret} :=
+  if h : Domain ({c} {args}) then (checked ⟨{c} {args}, h⟩).val else default
 
-theorem {at} (ctx : Context) {ps} (h : Domain ctx ({c} {args})) :
-    {f} ctx {args} = (checked ctx ⟨{c} {args}, h⟩).val := by unfold {f}; exact dite_eq_left h
+theorem {at} {ps} (h : Domain ({c} {args})) :
+    {f} {args} = (checked ⟨{c} {args}, h⟩).val := by unfold {f}; exact dite_eq_left h
 
-theorem {value} (ctx : Context) {ps} (h : Domain ctx ({c} {args})) :
-    (checked ctx ⟨{c} {args}, h⟩).val = {f} ctx {args} := ({at} ctx {args} h).symm
+theorem {value} {ps} (h : Domain ({c} {args})) :
+    (checked ⟨{c} {args}, h⟩).val = {f} {args} := ({at} {args} h).symm
 
-theorem {post} (ctx : Context) {ps} (h : Domain ctx ({c} {args})) :
-    Post ctx ({c} {args}) ({f} ctx {args}) := by
-  rw [{at} ctx {args} h]
-  exact (checked ctx ⟨{c} {args}, h⟩).property
+theorem {post} {ps} (h : Domain ({c} {args})) :
+    Post ({c} {args}) ({f} {args}) := by
+  rw [{at} {args} h]
+  exact (checked ⟨{c} {args}, h⟩).property
 "#,
             ret = ty(&d.ret)?,
             at = name(&format!("{}.at", d.name)),
@@ -744,8 +696,8 @@ theorem {post} (ctx : Context) {ps} (h : Domain ctx ({c} {args})) :
         let actual: Vec<_> = d.params.iter().map(|n| term::var(n)).collect();
         let body = term::subst(&d.body, &d.outer(&actual)?)?;
         let source = x.expr(&body, &Env::new())?;
-        let (f, ps, args, c) = (name(&d.name), x.params(d)?, x.args(d), x.ctor(d));
-        out.push_str(&format!("\ntheorem {eq} (ctx : Context) {ps} (h : Domain ctx ({c} {args})) :\n    {f} ctx {args} = {source} := by\n  rw [{at} ctx {args} h, checked_eq]\n  dsimp only [step]\n", eq=name(&format!("{}.equation", d.name)), at=name(&format!("{}.at",d.name))));
+        let (f, ps, args, c) = (x.function(d.fn_id), x.params(d)?, x.args(d), x.ctor(d));
+        out.push_str(&format!("\ntheorem {eq} {ps} (h : Domain ({c} {args})) :\n    {f} {args} = {source} := by\n  rw [{at} {args} h, checked_eq]\n  dsimp only [step]\n", eq=name(&format!("{}.equation", d.name)), at=name(&format!("{}.at",d.name))));
         out.push_str(&x.body(d, &Env::new(), "  ", Mode::Law, &|this, _, pad| {
             let mut simp = vec!["step".into(), "Domain".into(), "Post".into(), "id".into()];
             simp.extend(this.helpers.clone());
@@ -761,42 +713,69 @@ theorem {post} (ctx : Context) {ps} (h : Domain ctx ({c} {args})) :
         ));
     }
 
-    let ob = &s.obligation;
-    let ps = ob
-        .types
-        .iter()
-        .map(|(n, t)| Ok(format!("({} : {})", name(n), ty(t)?)))
-        .collect::<Result<Vec<_>, String>>()?
-        .join(" ");
-    let premise = ob
-        .premise
-        .as_ref()
-        .map(|p| {
-            x.expr(p, &Env::new())
-                .map(|p| format!("(h : ({p} : Bool) = true)"))
-        })
-        .transpose()?
-        .unwrap_or_default();
-    out.push_str(&format!("\n-- Original publication: {}\ntheorem original (ctx : Context) {ps} {premise} :\n    ({} : Bool) = ({} : Bool) := by\n",ob.key,x.expr(&ob.lhs,&Env::new())?,x.expr(&ob.rhs,&Env::new())?));
-    if let Some(id) = ob.ends {
-        let d = x.def(id)?.clone();
-        out.push_str(&x.body(&d, &Env::new(), "  ", Mode::Law, &|this, _, pad| {
-            Ok(format!("{pad}{}\n", this.tactic()))
-        })?);
-    } else {
-        let d = x
-            .group
-            .iter()
-            .find(|d| ob.key.starts_with(&format!("{}.", d.name)))
-            .ok_or("publication has no member")?;
-        out.push_str(&format!(
-            "  have hp := {} ctx {} (by {})\n  {}\n",
-            name(&format!("{}.post", d.name)),
-            x.args(d),
-            x.tactic(),
-            x.tactic()
-        ));
+    for theorem in &ctx.proof_ir.law_theorems {
+        if let Some(script) = &theorem.steps
+            && matches!(&script.proof, Proof::Joint { .. })
+            && script.shrinks == s.shrinks
+        {
+            out.push_str(&x.publication(script)?);
+        }
     }
-    out.push_str("\n#print axioms original\nend AverJoint\n");
+    out.push_str(&format!("\nend {namespace}\n"));
     Ok(out)
+}
+
+fn owns(key: &str, function: &str) -> bool {
+    key.rsplit_once('.')
+        .is_some_and(|(owner, _)| owner == function)
+}
+
+impl Export<'_> {
+    fn publication(&mut self, s: &Script) -> Result<String, String> {
+        let x = self;
+        let ob = &s.obligation;
+        let ps = ob
+            .types
+            .iter()
+            .map(|(n, t)| Ok(format!("({} : {})", name(n), ty(t)?)))
+            .collect::<Result<Vec<_>, String>>()?
+            .join(" ");
+        let premise = ob
+            .premise
+            .as_ref()
+            .map(|p| {
+                x.expr(p, &Env::new())
+                    .map(|p| format!("(h : ({p} : Bool) = true)"))
+            })
+            .transpose()?
+            .unwrap_or_default();
+        let publication = name(&ob.key);
+        let mut out = format!(
+            "\n-- Original publication: {}\ntheorem {publication} {ps} {premise} :\n    ({} : Bool) = ({} : Bool) := by\n",
+            ob.key,
+            x.expr(&ob.lhs, &Env::new())?,
+            x.expr(&ob.rhs, &Env::new())?
+        );
+        if let Some(id) = ob.ends {
+            let d = x.def(id)?.clone();
+            out.push_str(&x.body(&d, &Env::new(), "  ", Mode::Law, &|this, _, pad| {
+                Ok(format!("{pad}{}\n", this.tactic()))
+            })?);
+        } else {
+            let d = x
+                .group
+                .iter()
+                .find(|d| owns(&ob.key, &d.name))
+                .ok_or("publication has no member")?;
+            out.push_str(&format!(
+                "  have hp := {} {} (by {})\n  {}\n",
+                name(&format!("{}.post", d.name)),
+                x.args(d),
+                x.tactic(),
+                x.tactic()
+            ));
+        }
+        out.push_str(&format!("\n#print axioms {publication}\n"));
+        Ok(out)
+    }
 }

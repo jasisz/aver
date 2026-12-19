@@ -1,0 +1,31 @@
+module Lib
+    intent = "One guarded joint model, shared with callers in another module."
+    exposes [down, wrap]
+    effects []
+
+fn identity(n: Int) -> Int
+    n
+
+fn down(n: Int) -> Int
+    match n <= 0
+        true -> identity(0)
+        false -> down(down(n - 1))
+
+fn wrap(n: Int) -> Int
+    down(n)
+
+verify down law ends
+    when 0 <= n
+    using [down.small]
+    shrinks n
+
+verify down law small
+    given n: Int = [0, 1]
+    when 0 <= n
+    Bool.and(0 <= down(n), down(n) <= n) holds
+
+verify down law atZero
+    given n: Int = [0]
+    when n == 0
+    using [down.ends, down.small]
+    down(n) => identity(0)

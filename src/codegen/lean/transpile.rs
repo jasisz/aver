@@ -600,6 +600,11 @@ fn emit_pure_component_code(
 ) -> Vec<String> {
     ctx.with_module_scope(scope, || {
         let mut out = Vec::new();
+        if matches!(emit_mode, LeanEmitMode::Proof)
+            && let Some(code) = super::joint::emit_component(comp, ctx)
+        {
+            return code;
+        }
         if comp.len() > 1 {
             let code = match emit_mode {
                 LeanEmitMode::Proof => {

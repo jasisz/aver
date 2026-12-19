@@ -1526,6 +1526,14 @@ impl Renderer<'_> {
     }
 
     fn concl(&self, p: &Proof, hyps: &Hyps) -> Result<Eqn, String> {
+        // Joint is a whole-script proof, not an ordinary equation step. Its
+        // separately elaborated publication must have precisely this type.
+        if matches!(p, Proof::Joint { .. }) && p == &self.script.proof {
+            return Ok(Eqn::new(
+                self.script.obligation.lhs.clone(),
+                self.script.obligation.rhs.clone(),
+            ));
+        }
         claim_with(p, self.script, hyps, &self.local_laws)
     }
 
@@ -1564,7 +1572,19 @@ impl Renderer<'_> {
             };
         let body = match p {
             Proof::Joint { .. } => {
-                return Err("joint definitions need a well-founded export".into());
+                let ob = &self.script.obligation;
+                let mut application = super::joint::publication_name(self.ctx, self.script);
+                for n in &ob.givens {
+                    application.push_str(&format!(" {}", aver_name_to_lean(n)));
+                }
+                if let Some(p) = &ob.premise {
+                    application.push_str(if is_prop_comparison(p) {
+                        " (decide_eq_true (Eq.mp h_when trivial))"
+                    } else {
+                        " h_when"
+                    });
+                }
+                format!("(by simpa only [beq_iff_eq] using ({application}))")
             }
             // A module-level binding is a Lean `def` with no parameters;
             // its value is its definitional unfolding.
@@ -1680,6 +1700,11 @@ impl Renderer<'_> {
                         .ok_or("unfold: no hypothesis rules out an earlier arm")?;
                     s.push(' ');
                     s.push_str(&self.hyp_name(h));
+                }
+                if super::joint::member_script(self.ctx, *fn_id).is_some() {
+                    s.push_str(
+                        " (by simp_all only [Bool.and_eq_true, decide_eq_true_eq] <;> omega)",
+                    );
                 }
                 s
             }
@@ -2680,6 +2705,34 @@ impl Renderer<'_> {
                 other => other.to_string(),
             };
         }
+        let joint_equation = super::joint::equation_name(ctx, fn_id);
+        let unfold = if let Some(equation) = joint_equation {
+            let script = super::joint::member_script(ctx, fn_id).expect("joint member");
+            let spec = script
+                .shrinks
+                .iter()
+                .find(|h| h.fn_id == fn_id)
+                .expect("contract");
+            let substitutions: Vec<_> = spec
+                .params
+                .iter()
+                .cloned()
+                .zip(xs.iter().cloned())
+                .collect();
+            let guard = match &spec.guard {
+                Some(g) => format!("{} = true", self.expr(&term::subst(g, &substitutions)?)),
+                None => "True".into(),
+            };
+            binders.push_str(&format!(" (h_joint : {guard})"));
+            names.push("h_joint".into());
+            let args = (0..xs.len())
+                .map(|i| format!("x{i}"))
+                .collect::<Vec<_>>()
+                .join(" ");
+            format!("rw [{equation} {args} h_joint]")
+        } else {
+            format!("unfold {f_name}")
+        };
         let intro = if names.is_empty() {
             String::new()
         } else {
@@ -2702,7 +2755,7 @@ impl Renderer<'_> {
         // recursive function calls the function again. `conv` may close the
         // goal itself, hence `all_goals`.
         self.support.push(format!(
-            "have {name} : {quantified} := (by {intro}(conv => lhs; unfold {f_name}); all_goals ({tactic}))"
+            "have {name} : {quantified} := (by {intro}(conv => lhs; {unfold}); all_goals ({tactic}))"
         ));
         self.unfolds.insert((fn_id, arm, value_key), name.clone());
         Ok((name, extra, unequal))
@@ -3550,6 +3603,10 @@ pub(crate) fn termination_support(
     script: &Script,
     ctx: &CodegenContext,
 ) -> Result<(String, String), String> {
+    if matches!(script.proof, Proof::Joint { .. }) {
+        return super::joint_export::export(script, ctx)
+            .map(|code| (code, super::joint::publication_name(ctx, script)));
+    }
     let mut scripts = crate::proof_kernel::citation_scripts(script, &ctx.proof_ir.law_theorems);
     scripts.push(script);
     let prefix = format!(
@@ -3616,4 +3673,16 @@ pub(crate) fn termination_support(
         ));
     }
     Ok((out.join("\n\n"), names[&script.obligation.key].clone()))
+}
+
+/// The real derived termination condition, rendered like an ordinary law.
+pub(super) fn joint_statement(script: &Script, ctx: &CodegenContext) -> String {
+    let ob = &script.obligation;
+    let lhs = emit_expr(&ob.lhs, ctx);
+    let rhs = emit_expr(&ob.rhs, ctx);
+    let equation = format!("({lhs}) = ({rhs})");
+    match &ob.premise {
+        Some(p) => format!("({}) = true → {equation}", emit_expr(p, ctx)),
+        None => equation,
+    }
 }

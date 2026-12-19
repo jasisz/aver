@@ -38,6 +38,10 @@ fn proof_to(path: PathBuf, output: Option<&std::path::Path>) -> Output {
     if let Some(output) = output {
         command.arg("-o").arg(output);
     }
+    run(command, &path, 60)
+}
+
+fn run(mut command: Command, path: &std::path::Path, seconds: u64) -> Output {
     let mut child = command
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -57,12 +61,12 @@ fn proof_to(path: PathBuf, output: Option<&std::path::Path>) -> Output {
         if let Some(status) = child.try_wait().expect("poll Aver proof") {
             break status;
         }
-        if started.elapsed() > Duration::from_secs(60) {
+        if started.elapsed() > Duration::from_secs(seconds) {
             let _ = child.kill();
             let _ = child.wait();
             let _ = stdout.join();
             let _ = stderr.join();
-            panic!("{} exceeded its 60-second proof limit", path.display());
+            panic!("{} exceeded its proof time limit", path.display());
         }
         std::thread::sleep(Duration::from_millis(10));
     };
@@ -142,21 +146,7 @@ fn joint_refusals_report_the_intended_reason() {
 fn joint_acceptance_laws_close_together() {
     let root = aver_cmd::repo_root().join("tests/fixtures/joint_shrinks_accept");
     let mut failures = Vec::new();
-    for (file, laws) in [
-        ("down", vec!["down.ends", "down.small"]),
-        ("capture", vec!["down.ends", "down.small"]),
-        (
-            "mutual",
-            vec!["first.ends", "second.ends", "first.small", "second.small"],
-        ),
-        ("reader", vec!["read.ends", "read.small"]),
-        ("lexicographic", vec!["f.ends", "f.small"]),
-        ("two_laws", vec!["f.ends", "f.lower", "f.upper"]),
-        ("match_subject", vec!["f.ends", "f.small"]),
-        ("bindings", vec!["f.ends", "f.small"]),
-        ("unused_argument", vec!["f.ends", "f.small"]),
-        ("nonterminating_helper", vec!["f.ends", "f.nonnegative"]),
-    ] {
+    for &(file, laws) in ACCEPTANCES {
         let directory = tempfile::tempdir().unwrap();
         let output = proof_to(root.join(format!("{file}.av")), Some(directory.path()));
         let report = aver_cmd::format_output(&output);
@@ -177,7 +167,6 @@ fn joint_acceptance_laws_close_together() {
                 )
                 .unwrap();
                 certificate_changes_are_refused(&text, law);
-                check_local_lean(directory.path(), law);
             }
             eprintln!("PASS {file}");
         } else {
@@ -342,62 +331,21 @@ fn ordinary_shrinks_retains_its_existing_helper_policy() {
     );
 }
 
-// Opt in with an absolute toolchain executable. This never invokes elan or
-// downloads a toolchain; the outer test command also carries a time limit.
-fn check_local_lean(directory: &std::path::Path, law: &str) {
-    let Some(executable) = std::env::var_os("AVER_LOCAL_LEAN") else {
-        return;
-    };
-    let executable = PathBuf::from(executable);
-    assert!(executable.is_absolute() && executable.is_file());
-    assert!(
-        !std::fs::symlink_metadata(&executable)
-            .unwrap()
-            .file_type()
-            .is_symlink()
-    );
-    let file = directory.join(format!("proof_steps/{law}.lean"));
-    let source = std::fs::read_to_string(&file).expect("joint Lean export exists");
-    assert!(source.contains("WellFounded.fix"));
-    for forbidden in ["sorry", "native_decide", "\naxiom "] {
-        assert!(
-            !source.contains(forbidden),
-            "{law}: forbidden Lean token {forbidden}"
-        );
-    }
-    let mut child = Command::new(executable)
-        .arg(&file)
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
-    let drain = |mut pipe: Box<dyn Read + Send>| {
-        std::thread::spawn(move || {
-            let mut bytes = Vec::new();
-            pipe.read_to_end(&mut bytes).unwrap();
-            bytes
-        })
-    };
-    let stdout = drain(Box::new(child.stdout.take().unwrap()));
-    let stderr = drain(Box::new(child.stderr.take().unwrap()));
-    let started = Instant::now();
-    while child.try_wait().unwrap().is_none() {
-        if started.elapsed() > Duration::from_secs(60) {
-            let _ = child.kill();
-            let _ = child.wait();
-            panic!("{law}: local Lean exceeded 60 seconds");
-        }
-        std::thread::sleep(Duration::from_millis(10));
-    }
-    let output = Output {
-        status: child.wait().unwrap(),
-        stdout: stdout.join().unwrap(),
-        stderr: stderr.join().unwrap(),
-    };
-    let report = aver_cmd::format_output(&output);
-    assert!(
-        output.status.success() && !report.contains("sorryAx"),
-        "{law}: {report}"
-    );
-    eprintln!("LEAN {law}: checked equation and original publication");
-}
+const ACCEPTANCES: &[(&str, &[&str])] = &[
+    ("down", &["down.ends", "down.small"]),
+    ("capture", &["down.ends", "down.small"]),
+    (
+        "mutual",
+        &["first.ends", "second.ends", "first.small", "second.small"],
+    ),
+    ("reader", &["read.ends", "read.small"]),
+    ("lexicographic", &["f.ends", "f.small"]),
+    ("two_laws", &["f.ends", "f.lower", "f.upper"]),
+    ("match_subject", &["f.ends", "f.small"]),
+    ("bindings", &["f.ends", "f.small"]),
+    ("unused_argument", &["f.ends", "f.small"]),
+    ("nonterminating_helper", &["f.ends", "f.nonnegative"]),
+];
+
+#[path = "support/joint_lean.rs"]
+mod joint_lean;
