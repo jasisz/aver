@@ -5,7 +5,7 @@
  (defs
   (def f ((x (named _))) (named _) () (v x)))
  (consts)
- (sums)
+ (sums (sum _ eq (_.Only)))
  (recs)
  (sigs)
  (laws)

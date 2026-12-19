@@ -106,12 +106,12 @@ const REFUSED: [(&str, &str, bool); 55] = [
     // over it does not come back as a term of every type.
     (
         "int_rule_at_texts_through_an_untyped_function",
-        "f: x := String is not ?",
+        "function f has result type ?, which is not evidently inhabited",
         false,
     ),
     (
         "reflexive_equality_of_a_float_through_an_untyped_function",
-        "f: y := Float is not ?",
+        "function f has result type ?, which is not evidently inhabited",
         false,
     ),
     // No name a script can write stands for the kernel's own notions: a
