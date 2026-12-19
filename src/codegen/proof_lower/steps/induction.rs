@@ -1154,7 +1154,11 @@ impl Env<'_> {
                         }
                         self.cited_all.push(law.clone());
                         self.local_laws.push(ih.clone());
-                        if let Some(subst) = &case.at_start[k] {
+                        // The second search goes without: one fact more in
+                        // scope can also turn a proof by the law away.
+                        if !self.open_nested
+                            && let Some(subst) = &case.at_start[k]
+                        {
                             at_start.extend(self.local_law_at(&law, &facts, subst, depth));
                         }
                         continue;
