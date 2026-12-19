@@ -495,8 +495,16 @@ impl Env<'_> {
             return None;
         }
         let ctors = self.split_ctors(arms, on.ty())?;
+        // A primitive field bound by an outer constructor match can itself
+        // select a literal arm. This is a finite case split, not descent
+        // into another recursive field; the catch-all keeps every inequality.
+        let literal_field = matches!(&on.node, ResolvedExpr::Ident(_))
+            && ctors
+                .iter()
+                .all(|(ctor, _)| matches!(ctor, SplitCtor::Lit(_) | SplitCtor::Other));
         if (mentions_any(&on, &self.split_binders)
             && !matches!(on.ty(), Some(Type::Tuple(_) | Type::List(_)))
+            && !literal_field
             && !self.structural_indexed_read(&on))
             || self.hyp_for(&on).is_some()
         {
