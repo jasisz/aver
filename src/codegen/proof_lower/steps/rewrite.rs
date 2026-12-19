@@ -333,8 +333,10 @@ impl Env<'_> {
         // A cited ordinary law may establish the Bool premise itself.
         // Keep this to one backchaining level; its premises are checked
         // by the existing discharge paths, never assumed or rewritten in
-        // a loop. The arithmetic premise search shares the same guard.
-        if !self.proving_cited_when {
+        // a loop. The arithmetic premise search shares the same guard. A
+        // premise found this way can send a proof that closes without it
+        // down a longer way, so only the second search asks.
+        if self.open_nested && !self.proving_cited_when {
             self.proving_cited_when = true;
             let proof = self.cited_bool_premise(&t);
             self.proving_cited_when = false;

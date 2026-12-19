@@ -130,6 +130,7 @@ pub(crate) struct Env<'a> {
     pub read_bodies: bool,
     /// Open components admitted by the nested structural rule. Search
     /// first preserves the older normal forms, then enables this rule.
+    /// The same second search proves premises by cited laws.
     pub open_nested: bool,
     /// Whether an attempt met such a hypothesis.
     pub met_answered: std::cell::Cell<bool>,

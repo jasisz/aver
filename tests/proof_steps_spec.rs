@@ -6656,7 +6656,7 @@ const CONTAINS_FINDS_ITSELF: &str = "(steps 18
   (obligation containsFloat.alwaysFindsSelf ((x float)) (none)
     (bi List.contains (bi List.prepend (v x) (list)) (v x))
     (b true))
-  (defs) (consts) (sums) (recs) (sigs) (laws)
+  (defs) (consts) (sums) (recs) (sigs) (shrinks) (laws)
   (proof
     (trans
       ((bi List.contains (bi List.prepend (v x) (list)) (v x))
