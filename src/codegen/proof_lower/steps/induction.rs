@@ -103,6 +103,37 @@ fn fresh(base: &str, taken: &[String]) -> String {
 }
 
 impl Env<'_> {
+    /// The induction hypothesis `law`, stated for every value of the varied
+    /// givens, as a fact at the values `subst` its recursive call passes:
+    /// taken where each of `facts`, its premises, is proved there. A fact is
+    /// taken apart (a conjunct, what a call in it opens to); a law only
+    /// rewrites its own left side.
+    fn local_law_at(
+        &mut self,
+        law: &crate::ir::proof_steps::LawRef,
+        facts: &[Term],
+        subst: &[(String, Term)],
+        depth: usize,
+    ) -> Option<(String, Term, Proof)> {
+        if term::bool_value(&law.rhs) != Some(true) {
+            return None;
+        }
+        let yes = term::boolean(true);
+        let mut premises = Vec::new();
+        for fact in facts {
+            let at = term::subst(fact, subst).ok()?;
+            let proof = self.prove_by_evaluation(&at, &yes, depth).ok()?;
+            premises.push((at, proof));
+        }
+        let fact = canon(&term::subst(&law.lhs, subst).ok()?);
+        let proof = Proof::Law {
+            law: law.key.clone(),
+            subst: subst.to_vec(),
+            premise: super::conjunction_from(&premises).map(Box::new),
+        };
+        Some((self.fresh_hyp(), fact, proof))
+    }
+
     /// Facts from explicitly cited conditional laws whose premise is an
     /// induction hypothesis in the current case. A recursive call may pass
     /// an updated value for a generalised accumulator; the hypothesis is at
@@ -1092,6 +1123,7 @@ impl Env<'_> {
                 let mut ihs = Vec::new();
                 let mut carry = Vec::new();
                 let mut taken_ihs = Vec::new();
+                let mut at_start = Vec::new();
                 self.rewrite_laws.truncate(laws_before.0);
                 self.cited_all.truncate(laws_before.1);
                 self.local_laws.truncate(laws_before.2);
@@ -1120,8 +1152,11 @@ impl Env<'_> {
                         if super::rewrite::loops(&law).is_none() {
                             self.rewrite_laws.push(law.clone());
                         }
-                        self.cited_all.push(law);
+                        self.cited_all.push(law.clone());
                         self.local_laws.push(ih.clone());
+                        if let Some(subst) = &case.at_start[k] {
+                            at_start.extend(self.local_law_at(&law, &facts, subst, depth));
+                        }
                         continue;
                     }
                     let mut proofs = Vec::new();
@@ -1142,11 +1177,17 @@ impl Env<'_> {
                     }
                 }
                 self.hyps.extend(taken_ihs);
-                let cited_cuts = self.cited_from_induction_hypotheses();
-                for (name, fact, _) in &cited_cuts {
+                for (name, fact, _) in &at_start {
                     self.hyps
                         .push((name.clone(), Eqn::new(fact.clone(), term::boolean(true))));
                 }
+                let mut cited_cuts = at_start;
+                let from_cited = self.cited_from_induction_hypotheses();
+                for (name, fact, _) in &from_cited {
+                    self.hyps
+                        .push((name.clone(), Eqn::new(fact.clone(), term::boolean(true))));
+                }
+                cited_cuts.extend(from_cited);
                 let scope = self.hyps.clone();
                 // Where the case stops at a call of `f` on the part a
                 // recursive call recurses on, with other values of the

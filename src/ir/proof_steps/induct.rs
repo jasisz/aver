@@ -932,6 +932,7 @@ pub fn case(
     let mut out = Vec::new();
     let mut at = Vec::new();
     let mut over = Vec::new();
+    let mut at_start = Vec::new();
     for ((call, inner), ih) in calls.iter().zip(ihs) {
         // Only the argument at the recursive place and those at the varied
         // places enter the hypothesis; a name an inner match binds may sit
@@ -959,6 +960,22 @@ pub fn case(
                 ih.clone(),
                 Eqn::new(term::subst(lhs, &tau)?, term::subst(rhs, &tau)?),
             ));
+            // Where the varied arguments read no name of an inner arm, the
+            // law has an instance that can be stated before the branch.
+            at_start.push(if fv.iter().any(|n| inner.contains(n)) {
+                None
+            } else {
+                let c: Vec<Term> = call
+                    .iter()
+                    .map(|a| term::subst(a, &map))
+                    .collect::<Result<_, _>>()?;
+                Some(
+                    general
+                        .iter()
+                        .map(|(k, g)| (g.clone(), at_place(&c, *k, g)))
+                        .collect(),
+                )
+            });
             at.push(tau);
             over.push(true);
             continue;
@@ -979,6 +996,7 @@ pub fn case(
         ));
         at.push(tau);
         over.push(false);
+        at_start.push(None);
     }
     Ok(Case {
         value,
@@ -987,6 +1005,7 @@ pub fn case(
         ihs: out,
         at,
         over,
+        at_start,
     })
 }
 
@@ -1072,6 +1091,10 @@ pub struct Case {
     /// with the varied givens left as they are, and its entry of `at` puts
     /// the given inducted on alone.
     pub over: Vec<bool>,
+    /// For a hypothesis that is a law, the values of the varied givens at its
+    /// call, when they can be read before any inner match: its instance there
+    /// may be stated as an ordinary fact of the case.
+    pub at_start: Vec<Option<Vec<(String, Term)>>>,
 }
 
 /// For each recursive call in `arm`, in the order of [`case`]'s
