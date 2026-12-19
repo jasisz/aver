@@ -333,15 +333,26 @@ impl Env<'_> {
     /// subject's own calls before the subject). A recursive definition only
     /// when `recursive`: in a goal, induction is the step for those.
     pub(crate) fn stuck_subject(&mut self, t: &Term, recursive: bool) -> Option<Stuck> {
+        self.stuck_subject_for(t, recursive, false)
+    }
+
+    /// In structural induction a list candidate needs a checked size bound.
+    /// Skip unrelated list parameters while walking arguments, so they do
+    /// not hide a later container of children of the inductive value.
+    pub(crate) fn structural_subject(&mut self, t: &Term) -> Option<Stuck> {
+        self.stuck_subject_for(t, true, true)
+    }
+
+    fn stuck_subject_for(&mut self, t: &Term, recursive: bool, bounded: bool) -> Option<Stuck> {
         if let ResolvedExpr::Match { subject, arms } = &t.node {
-            return self.stuck_match(subject, arms, recursive);
+            return self.stuck_match(subject, arms, recursive, bounded);
         }
         let idle = super::eval::idle_count(t);
         for (i, c) in term::children(t).into_iter().enumerate() {
             if idle && i > 0 {
                 break;
             }
-            if let Some(found) = self.stuck_subject(c, recursive) {
+            if let Some(found) = self.stuck_subject_for(c, recursive, bounded) {
                 return Some(found);
             }
         }
@@ -364,8 +375,14 @@ impl Env<'_> {
         {
             on.set_ty(ty.clone());
         }
-        if let Some(inner) = self.stuck_subject(&on, recursive) {
+        if let Some(inner) = self.stuck_subject_for(&on, recursive, bounded) {
             return Some(inner);
+        }
+        if bounded
+            && matches!(on.ty(), Some(Type::List(_)))
+            && self.structural_list_bound(&on).is_none()
+        {
+            return None;
         }
         // A subject that is a call of a recursive definition whose own
         // `match` stops at its subject: where the cases of the call's value
@@ -443,8 +460,9 @@ impl Env<'_> {
         subject: &Term,
         arms: &[crate::ir::hir::ResolvedMatchArm],
         recursive: bool,
+        bounded: bool,
     ) -> Option<Stuck> {
-        if let Some(inner) = self.stuck_subject(subject, recursive) {
+        if let Some(inner) = self.stuck_subject_for(subject, recursive, bounded) {
             return Some(inner);
         }
         let on = canon(subject);
@@ -453,14 +471,23 @@ impl Env<'_> {
         {
             on.set_ty(ty.clone());
         }
-        // Only a subject of a sum or list type: a comparison is split on by
-        // the Bool splits. An explicit nested match may read a list bound
-        // by the outer match, including the tail of a singleton pattern.
+        // A typed list or sum, including locals bound by an outer match.
         // The type must be known: the Lean export reads the split by it.
         match on.ty() {
-            Some(Type::Named { .. } | Type::Tuple(_) | Type::Option(_) | Type::Result(_, _)) => {}
-            Some(Type::List(_)) => {}
+            Some(
+                Type::Named { .. }
+                | Type::Tuple(_)
+                | Type::Option(_)
+                | Type::Result(_, _)
+                | Type::List(_),
+            ) => {}
             _ => return None,
+        }
+        if bounded
+            && matches!(on.ty(), Some(Type::List(_)))
+            && self.structural_list_bound(&on).is_none()
+        {
+            return None;
         }
         let ctors = self.split_ctors(arms, on.ty())?;
         if ctors

@@ -128,6 +128,104 @@ pub(crate) fn both(t: &Term, b: &Term, pa: Proof, pb: Proof) -> Proof {
 }
 
 impl Env<'_> {
+    /// Try a cited equality before unfolding erases the constructor it
+    /// mentions. Read only known case equations into the goal; do not
+    /// evaluate function calls or feed the law's result back to rewriting.
+    /// A later retry under newly exposed facts can then discharge its guard.
+    pub(super) fn cited_before_unfold(&mut self, lhs: &Term, rhs: &Term) -> Option<Proof> {
+        if !self
+            .cited_all
+            .iter()
+            .any(|law| head_eq(&law.lhs, lhs) || head_eq(&law.rhs, lhs))
+        {
+            return None;
+        }
+        fn replace(t: &Term, on: &Term, value: &Term, hyp: &str) -> Chain {
+            let mut chain = Chain::new(t);
+            if term::canon_eq(t, on) {
+                chain.push(Proof::Hyp(hyp.into()), value.clone());
+            } else if !matches!(t.node, ResolvedExpr::Match { .. }) {
+                for (i, child) in term::children(t).into_iter().enumerate() {
+                    let sub = replace(child, on, value, hyp);
+                    if !sub.is_empty() {
+                        let (to, proof) = sub.finish();
+                        chain.push_at(&[i], proof, &to);
+                    }
+                }
+            }
+            chain
+        }
+        let mut sides = [Chain::new(lhs), Chain::new(rhs)];
+        for (hyp, eq) in self.hyps.iter().rev() {
+            if !matches!(
+                eq.rhs.node,
+                ResolvedExpr::Ctor(..)
+                    | ResolvedExpr::List(_)
+                    | ResolvedExpr::Tuple(_)
+                    | ResolvedExpr::Literal(_)
+            ) && !matches!(&eq.rhs.node, ResolvedExpr::Call(ResolvedCallee::Builtin(b), _)
+                    if b == "List.prepend")
+            {
+                continue;
+            }
+            for side in &mut sides {
+                let sub = replace(side.cur(), &eq.lhs, &eq.rhs, hyp);
+                if !sub.is_empty() {
+                    let (to, proof) = sub.finish();
+                    side.push(proof, to);
+                }
+            }
+        }
+        let [mut left, right] = sides;
+        let mark = self.mark();
+        let normal = self.normal_fuel;
+        let Some(proof) = self.direct_equal(left.cur(), right.cur()) else {
+            self.rewind(mark);
+            self.normal_fuel = normal;
+            return None;
+        };
+        left.push(proof, right.cur().clone());
+        Some(super::chain::meet(left, right))
+    }
+
+    /// A needed induction premise can be a conjunct of a known predicate
+    /// after one cited equation. Apply that equation once at the known
+    /// fact, then project its conjunction; do not split the unknown child
+    /// merely to unfold the predicate which is already known to hold.
+    pub(super) fn cited_conjunct(&mut self, wanted: &Term) -> Option<Proof> {
+        for law in self.cited_all.clone() {
+            if !matches!(&law.rhs.node, ResolvedExpr::Call(ResolvedCallee::Builtin(b), xs)
+                if b == "Bool.and" && xs.len() == 2)
+            {
+                continue;
+            }
+            for (hyp, eq) in self.hyps.clone().into_iter().rev() {
+                if term::bool_value(&eq.rhs) != Some(true) {
+                    continue;
+                }
+                let Some((step, to)) =
+                    self.try_equation(&Equation::Law(Box::new(law.clone())), &eq.lhs)
+                else {
+                    continue;
+                };
+                let from = Proof::Trans {
+                    terms: vec![canon(&to), canon(&eq.lhs), term::boolean(true)],
+                    steps: vec![Proof::Symm(Box::new(step)), Proof::Hyp(hyp)],
+                };
+                let mut lines = Vec::new();
+                super::split_and(&to, from, &mut lines);
+                if let Some((_, proof)) = lines
+                    .into_iter()
+                    .find(|(line, _)| term::canon_eq(line, wanted))
+                {
+                    self.use_law(law);
+                    return Some(proof);
+                }
+            }
+        }
+        None
+    }
+
     /// Prove `t = true`, for a Bool `t`.
     pub(crate) fn discharge(&mut self, t: &Term) -> Option<Proof> {
         let t = canon(t);

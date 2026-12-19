@@ -186,6 +186,16 @@ impl Env<'_> {
         ob: &Obligation,
         depth: usize,
     ) -> Result<Proof, String> {
+        // A named induction describes the claim's argument, even when
+        // the law is filed under a wrapper absent from the claim. Follow
+        // the recursive call that actually uses it on the primary attempt;
+        // the late, smaller-budget fallback is for alternative inductions.
+        if named.is_some()
+            && calls_in_obligation(ob, f).is_empty()
+            && !self.others_to_follow(f, named, ob).is_empty()
+        {
+            return self.prove_along_others(f, named, ob, depth);
+        }
         self.prove_by_induction_of(f, named, ob, depth)
     }
 
@@ -736,9 +746,18 @@ impl Env<'_> {
                 let mut proofs = Vec::new();
                 for (_, c) in &carried {
                     let at = at_eqn(c, &m)?;
-                    match self.prove_by_evaluation(&at.lhs, &at.rhs, depth) {
-                        Ok(p) => proofs.push(p),
-                        Err(_) => break,
+                    // A tail premise can be a conjunct of the carried
+                    // predicate at the cell, just like a tree IH's child
+                    // premise. Project it before unfolding or splitting.
+                    let proof = if term::bool_value(&at.rhs) == Some(true) {
+                        self.carried_facts(&at.lhs)
+                            .or_else(|| self.prove_by_evaluation(&at.lhs, &at.rhs, depth).ok())
+                    } else {
+                        self.prove_by_evaluation(&at.lhs, &at.rhs, depth).ok()
+                    };
+                    match proof {
+                        Some(p) => proofs.push(p),
+                        None => break,
                     }
                 }
                 if proofs.len() == carried.len() {
@@ -1457,6 +1476,7 @@ impl Env<'_> {
             self.barren.clone(),
             self.normal_fuel,
         );
+        let earlier_answered = self.met_answered.replace(false);
         let mut body = match (!structural && depth > 0)
             .then(|| self.split_list_var(&list, &ob.lhs, &ob.rhs, depth, false))
             .flatten()
@@ -1464,11 +1484,13 @@ impl Env<'_> {
             Some(proof) => Ok(proof),
             None => self.prove_by_evaluation(&ob.lhs, &ob.rhs, depth),
         };
+        let answered_here = self.met_answered.get();
+        self.met_answered.set(earlier_answered || answered_here);
         // A carried conjunction can answer its own predicate before that
         // predicate exposes the child premise. Retry the same induction
         // body with definition reading enabled, under the same bound and
         // IH. Every resulting cut still carries its ordinary unfold proof.
-        if body.is_err() && structural && !self.read_bodies {
+        if body.is_err() && structural && !self.read_bodies && answered_here {
             self.hyps = retry.0;
             self.length_ih = retry.1;
             self.fuel = retry.2;
@@ -1715,6 +1737,9 @@ impl Env<'_> {
             return Some(super::rewrite::both(t, &rest, pa, pb));
         }
         if let Some(p) = self.discharge(t) {
+            return Some(p);
+        }
+        if let Some(p) = self.cited_conjunct(t) {
             return Some(p);
         }
         let fuel = self.fuel;

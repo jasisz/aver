@@ -4877,6 +4877,9 @@ impl Env<'_> {
         if let Some(proof) = self.shorter_equality(lhs, rhs) {
             return Ok(proof);
         }
+        if let Some(proof) = self.cited_before_unfold(lhs, rhs) {
+            return Ok(proof);
+        }
         if term::bool_value(rhs) == Some(true)
             && let Some(proof) = self.below_size_bound(lhs)
         {
@@ -4908,8 +4911,8 @@ impl Env<'_> {
         if depth > 0
             && self.length_ih.as_ref().is_some_and(|ih| ih.structural)
             && let Some(st) = self
-                .stuck_subject(l.chain.cur(), true)
-                .or_else(|| self.stuck_subject(r.chain.cur(), true))
+                .structural_subject(l.chain.cur())
+                .or_else(|| self.structural_subject(r.chain.cur()))
         {
             if matches!(st.on.ty(), Some(crate::ast::Type::List(_))) {
                 if let Some(proof) =
@@ -5322,13 +5325,26 @@ impl Env<'_> {
     /// further into the body, at most [`MAX_CALL_OPENINGS`] times. `None`
     /// when a step fails; an empty chain when the head does not open.
     fn open_call_only(&mut self, t: &Term) -> Option<Chain> {
+        self.open_call_towards(t, None)
+    }
+
+    fn open_call_towards(&mut self, t: &Term, part: Option<&Term>) -> Option<Chain> {
         let mut chain = Chain::new(&canon(t));
         for _ in 0..MAX_CALL_OPENINGS {
+            if part.is_some_and(|part| holds(chain.cur(), part)) {
+                break;
+            }
             let cur = chain.cur().clone();
             if !matches!(cur.node, ResolvedExpr::Call(ResolvedCallee::Fn(_), _)) {
                 break;
             }
-            match self.head_step(&cur).ok()? {
+            let reading = self.reading_body.clone();
+            if part.is_some() {
+                self.reading_body = Some(cur.clone());
+            }
+            let step = self.head_step(&cur);
+            self.reading_body = reading;
+            match step.ok()? {
                 Step::Progress(step) => {
                     let (proof, to) = *step;
                     chain.push(proof, to);
@@ -5346,6 +5362,17 @@ impl Env<'_> {
     /// proof that `fact` equals it. `None` when evaluation changes nothing
     /// or runs out of its budget.
     pub(crate) fn normal_fact(&mut self, fact: &Term) -> Option<NormalFact> {
+        self.fact_form(fact, None)
+    }
+
+    /// Open only the outer calls of a predicate, preserving the facts its
+    /// body states instead of evaluating them away. Used before a computed
+    /// container view is generalised by an inner induction.
+    pub(crate) fn definition_fact(&mut self, fact: &Term, part: &Term) -> Option<NormalFact> {
+        self.fact_form(fact, Some(part))
+    }
+
+    fn fact_form(&mut self, fact: &Term, part: Option<&Term>) -> Option<NormalFact> {
         let fact = canon(fact);
         let saved = self.hyps.clone();
         self.hyps.retain(|(_, h)| *term::canon_ref(&h.lhs) != fact);
@@ -5361,7 +5388,14 @@ impl Env<'_> {
         // call's allowance first, so nested calls cannot spend it again.
         self.normal_fuel -= budget;
         self.fuel = budget;
-        let out = self.normalize(&fact, 8);
+        let out = if part.is_some() {
+            let reading = self.reading_body.replace(fact.clone());
+            let out = self.open_call_towards(&fact, part).ok_or_else(String::new);
+            self.reading_body = reading;
+            out
+        } else {
+            self.normalize(&fact, 8)
+        };
         self.normal_fuel += self.fuel.min(budget);
         self.fuel = fuel;
         self.hyps = saved;

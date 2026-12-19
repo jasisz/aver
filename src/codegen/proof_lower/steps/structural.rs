@@ -179,6 +179,30 @@ impl Env<'_> {
         None
     }
 
+    /// The existing subterm and linear steps must justify this list before
+    /// search may use it for an inner induction.
+    pub(super) fn structural_list_bound(&mut self, on: &Term) -> Option<(Term, Proof)> {
+        let ih = self.length_ih.as_ref()?;
+        if !ih.structural {
+            return None;
+        }
+        let premise = ih.law.premise.as_ref()?;
+        let first = match &premise.node {
+            ResolvedExpr::Call(ResolvedCallee::Builtin(b), xs) if b == "Bool.and" => &xs[0],
+            _ => premise,
+        };
+        let ResolvedExpr::BinOp(BinOp::Lt, _, bound) = &first.node else {
+            return None;
+        };
+        let fact = term::binop(
+            BinOp::Lt,
+            structural::measure(true, on.clone()),
+            (**bound).clone(),
+        );
+        let from = self.below_size_bound(&fact)?;
+        Some((fact, from))
+    }
+
     /// An inner list induction carries its own size bound, so its tail and
     /// head remain below the outer tree even after the list is generalised.
     pub(crate) fn nested_list_induction(
@@ -191,6 +215,17 @@ impl Env<'_> {
         let ih = self.length_ih.as_ref()?;
         if !ih.structural || ih.busy || ih.nested_lists.len() >= 2 {
             return None;
+        }
+        let Type::List(elem) = on.ty()?.clone() else {
+            return None;
+        };
+        let (fact, from) = self.structural_list_bound(on)?;
+        // A predicate may still name the parent constructor. Expose only
+        // facts about this exact view before replacing it with a fresh
+        // list; exposing them afterwards would leave them about the old
+        // vector, unrelated to the generalised head and tail.
+        if let Some(proof) = self.nested_list_facts(on, lhs, rhs, depth) {
+            return Some(proof);
         }
         // State the list claim after ordinary view reductions, so its
         // tail hypothesis has the same form as the recursive goal.
@@ -248,9 +283,6 @@ impl Env<'_> {
         if !ih.structural || ih.nested_lists.len() >= 2 {
             return None;
         }
-        let Type::List(elem) = on.ty()?.clone() else {
-            return None;
-        };
         let mut taken: Vec<String> = ih.law.types.iter().map(|(n, _)| n.clone()).collect();
         collect_names(lhs, &mut taken);
         collect_names(rhs, &mut taken);
@@ -267,20 +299,6 @@ impl Env<'_> {
         if ih.nested_lists.contains(&v) {
             return None;
         }
-        let premise = ih.law.premise.as_ref()?;
-        let first = match &premise.node {
-            ResolvedExpr::Call(ResolvedCallee::Builtin(b), xs) if b == "Bool.and" => &xs[0],
-            _ => premise,
-        };
-        let ResolvedExpr::BinOp(BinOp::Lt, _, bound) = &first.node else {
-            return None;
-        };
-        let fact = term::binop(
-            BinOp::Lt,
-            structural::measure(true, on.clone()),
-            (**bound).clone(),
-        );
-        let from = self.below_size_bound(&fact)?;
         let name = self.fresh_hyp();
         let alias = term::var(&v);
         alias.set_ty(Type::List(elem));
@@ -371,6 +389,74 @@ impl Env<'_> {
                 }),
             };
             Some(body)
+        })
+    }
+
+    fn nested_list_facts(
+        &mut self,
+        on: &Term,
+        lhs: &Term,
+        rhs: &Term,
+        depth: usize,
+    ) -> Option<Proof> {
+        let saved = self.hyps.clone();
+        let mark = self.mark();
+        let normal_fuel = self.normal_fuel;
+        let outer_ih = self.length_ih.clone();
+        let mut cuts = Vec::new();
+        for (hyp, eq) in &saved {
+            if term::bool_value(&eq.rhs) != Some(true)
+                || contains(&eq.lhs, on)
+                || !matches!(eq.lhs.node, ResolvedExpr::Call(ResolvedCallee::Fn(_), _))
+            {
+                continue;
+            }
+            let Some(view) = self.definition_fact(&eq.lhs, on) else {
+                continue;
+            };
+            if !contains(&view.to, on) {
+                continue;
+            }
+            let proof = Proof::Trans {
+                terms: vec![view.to.clone(), canon(&eq.lhs), term::boolean(true)],
+                steps: vec![
+                    Proof::Symm(Box::new(view.proof.clone())),
+                    Proof::Hyp(hyp.clone()),
+                ],
+            };
+            let mut lines = Vec::new();
+            super::split_and(&view.to, proof, &mut lines);
+            for (line, proof) in lines {
+                if !contains(&line, on) || self.hyp_for(&line).is_some() {
+                    continue;
+                }
+                self.keep_needs(&view);
+                let name = self.fresh_hyp();
+                self.hyps
+                    .push((name.clone(), Eqn::new(line.clone(), term::boolean(true))));
+                cuts.push((name, line, proof));
+            }
+        }
+        let result = if cuts.is_empty() {
+            None
+        } else {
+            self.nested_list_induction(on, lhs, rhs, depth)
+        };
+        self.hyps = saved;
+        if result.is_none() {
+            self.rewind(mark);
+            self.normal_fuel = normal_fuel;
+            self.length_ih = outer_ih;
+        }
+        result.map(|body| {
+            cuts.into_iter()
+                .rev()
+                .fold(body, |body, (name, fact, proof)| Proof::Have {
+                    name,
+                    fact,
+                    proof: Box::new(proof),
+                    body: Box::new(body),
+                })
         })
     }
 }
