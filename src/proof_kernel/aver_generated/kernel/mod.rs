@@ -10,6 +10,8 @@ pub mod finite;
 
 pub mod induct;
 
+pub mod inhabited;
+
 pub mod proof;
 
 pub mod ring;

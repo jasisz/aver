@@ -1389,11 +1389,11 @@ pub fn declarationsTyped(env @ _: &Env, path @ _: AverStr) -> Result<(), AverStr
         },
     );
     {
-        let __arg13 @ _ = crate::proof_kernel::aver_generated::kernel::check::defNames(&scope.defs);
+        let __arg16 @ _ = crate::proof_kernel::aver_generated::kernel::check::defNames(&scope.defs);
         {
-            let __arg14 @ _ = <aver_rt::AverList<AverStr>>::empty();
+            let __arg17 @ _ = <aver_rt::AverList<AverStr>>::empty();
             {
-                let __arg15 @ _ = aver_rt::AverStr::from({
+                let __arg18 @ _ = aver_rt::AverStr::from({
                     let mut __b = {
                         let mut __b = {
                             let mut __b = aver_rt::Buffer::with_capacity(43usize);
@@ -1407,17 +1407,17 @@ pub fn declarationsTyped(env @ _: &Env, path @ _: AverStr) -> Result<(), AverStr
                     __b
                 });
                 crate::proof_kernel::aver_generated::kernel::types::unique(
-                    &__arg13, __arg14, __arg15,
+                    &__arg16, __arg17, __arg18,
                 )
             }
         }
     }?;
     {
-        let __arg16 @ _ = crate::proof_kernel::aver_generated::kernel::check::sigNames(&scope.sigs);
+        let __arg19 @ _ = crate::proof_kernel::aver_generated::kernel::check::sigNames(&scope.sigs);
         {
-            let __arg17 @ _ = <aver_rt::AverList<AverStr>>::empty();
+            let __arg20 @ _ = <aver_rt::AverList<AverStr>>::empty();
             {
-                let __arg18 @ _ = aver_rt::AverStr::from({
+                let __arg21 @ _ = aver_rt::AverStr::from({
                     let mut __b = {
                         let mut __b = {
                             let mut __b = aver_rt::Buffer::with_capacity(42usize);
@@ -1431,20 +1431,20 @@ pub fn declarationsTyped(env @ _: &Env, path @ _: AverStr) -> Result<(), AverStr
                     __b
                 });
                 crate::proof_kernel::aver_generated::kernel::types::unique(
-                    &__arg16, __arg17, __arg18,
+                    &__arg19, __arg20, __arg21,
                 )
             }
         }
     }?;
     {
-        let __arg19 @ _ = aver_rt::AverList::concat(
+        let __arg22 @ _ = aver_rt::AverList::concat(
             &crate::proof_kernel::aver_generated::kernel::check::defNames(&scope.defs),
             &crate::proof_kernel::aver_generated::kernel::check::sigNames(&scope.sigs),
         );
         {
-            let __arg20 @ _ = <aver_rt::AverList<AverStr>>::empty();
+            let __arg23 @ _ = <aver_rt::AverList<AverStr>>::empty();
             {
-                let __arg21 @ _ = aver_rt::AverStr::from({
+                let __arg24 @ _ = aver_rt::AverStr::from({
                     let mut __b = {
                         let mut __b = {
                             let mut __b = aver_rt::Buffer::with_capacity(58usize);
@@ -1460,18 +1460,18 @@ pub fn declarationsTyped(env @ _: &Env, path @ _: AverStr) -> Result<(), AverStr
                     __b
                 });
                 crate::proof_kernel::aver_generated::kernel::types::unique(
-                    &__arg19, __arg20, __arg21,
+                    &__arg22, __arg23, __arg24,
                 )
             }
         }
     }?;
     {
-        let __arg22 @ _ =
+        let __arg25 @ _ =
             crate::proof_kernel::aver_generated::kernel::check::constNames(&scope.consts);
         {
-            let __arg23 @ _ = <aver_rt::AverList<AverStr>>::empty();
+            let __arg26 @ _ = <aver_rt::AverList<AverStr>>::empty();
             {
-                let __arg24 @ _ = aver_rt::AverStr::from({
+                let __arg27 @ _ = aver_rt::AverStr::from({
                     let mut __b = {
                         let mut __b = {
                             let mut __b = aver_rt::Buffer::with_capacity(53usize);
@@ -1485,20 +1485,20 @@ pub fn declarationsTyped(env @ _: &Env, path @ _: AverStr) -> Result<(), AverStr
                     __b
                 });
                 crate::proof_kernel::aver_generated::kernel::types::unique(
-                    &__arg22, __arg23, __arg24,
+                    &__arg25, __arg26, __arg27,
                 )
             }
         }
     }?;
     {
-        let __arg25 @ _ = aver_rt::AverList::concat(
+        let __arg28 @ _ = aver_rt::AverList::concat(
             &crate::proof_kernel::aver_generated::kernel::check::constNames(&scope.consts),
             &crate::proof_kernel::aver_generated::kernel::proof::givenNames(&env.vars),
         );
         {
-            let __arg26 @ _ = <aver_rt::AverList<AverStr>>::empty();
+            let __arg29 @ _ = <aver_rt::AverList<AverStr>>::empty();
             {
-                let __arg27 @ _ = aver_rt::AverStr::from({
+                let __arg30 @ _ = aver_rt::AverStr::from({
                     let mut __b = {
                         let mut __b = {
                             let mut __b = aver_rt::Buffer::with_capacity(67usize);
@@ -1514,7 +1514,7 @@ pub fn declarationsTyped(env @ _: &Env, path @ _: AverStr) -> Result<(), AverStr
                     __b
                 });
                 crate::proof_kernel::aver_generated::kernel::types::unique(
-                    &__arg25, __arg26, __arg27,
+                    &__arg28, __arg29, __arg30,
                 )
             }
         }
@@ -1526,12 +1526,12 @@ pub fn declarationsTyped(env @ _: &Env, path @ _: AverStr) -> Result<(), AverStr
         path.clone(),
     )?;
     {
-        let __arg28 @ _ =
+        let __arg31 @ _ =
             crate::proof_kernel::aver_generated::kernel::check::typeNames(&scope.sums, &scope.recs);
         {
-            let __arg29 @ _ = <aver_rt::AverList<AverStr>>::empty();
+            let __arg32 @ _ = <aver_rt::AverList<AverStr>>::empty();
             {
-                let __arg30 @ _ = aver_rt::AverStr::from({
+                let __arg33 @ _ = aver_rt::AverStr::from({
                     let mut __b = {
                         let mut __b = {
                             let mut __b = aver_rt::Buffer::with_capacity(49usize);
@@ -1545,16 +1545,16 @@ pub fn declarationsTyped(env @ _: &Env, path @ _: AverStr) -> Result<(), AverStr
                     __b
                 });
                 crate::proof_kernel::aver_generated::kernel::types::unique(
-                    &__arg28, __arg29, __arg30,
+                    &__arg31, __arg32, __arg33,
                 )
             }
         }
     }?;
     {
-        let __arg31 @ _ = crate::proof_kernel::aver_generated::kernel::check::tyEnv(&scope);
+        let __arg34 @ _ = crate::proof_kernel::aver_generated::kernel::check::tyEnv(&scope);
         crate::proof_kernel::aver_generated::kernel::types::sumVariantsTyped(
             &scope.sums,
-            &__arg31,
+            &__arg34,
             path.clone(),
         )
     }?;
@@ -1567,7 +1567,37 @@ pub fn declarationsTyped(env @ _: &Env, path @ _: AverStr) -> Result<(), AverStr
         &scope,
         path.clone(),
     )?;
-    crate::proof_kernel::aver_generated::kernel::check::constsTyped(&scope.consts, &scope, path)
+    crate::proof_kernel::aver_generated::kernel::check::constsTyped(
+        &scope.consts,
+        &scope,
+        path.clone(),
+    )?;
+    {
+        let __subject = {
+            let __arg35 @ _ = crate::proof_kernel::aver_generated::kernel::check::tyEnv(&scope);
+            crate::proof_kernel::aver_generated::kernel::inhabited::check(&__arg35)
+        };
+        match __subject {
+            Ok(u @ _) => Ok(()),
+            Err(why @ _) => Err(aver_rt::AverStr::from({
+                let mut __b = {
+                    let mut __b = {
+                        let mut __b = {
+                            let mut __b = aver_rt::Buffer::with_capacity(39usize);
+                            __b.push_str(&::aver_rt::str_lit!("step "));
+                            __b
+                        };
+                        __b.push_display(&(path));
+                        __b
+                    };
+                    __b.push_str(&::aver_rt::str_lit!(": "));
+                    __b
+                };
+                __b.push_display(&(why));
+                __b
+            })),
+        }
+    }
 }
 
 /// The names the script's definitions declare, in order.

@@ -1,0 +1,49 @@
+module Inhabited
+    intent =
+        "A call is a logical value even when the script cannot open the function, and whether or"
+        "not it returns. So every function a script declares must have a result type that visibly"
+        "has a value; otherwise a call would supply one to a type that has none, and every claim"
+        "holds of the values of such a type. A module-level binding needs no check of its own:"
+        "its value is a term the kernel has typed, and bindings are never cyclic."
+    exposes [check]
+    depends [Kernel.Term, Kernel.Proof, Kernel.Types]
+    effects []
+
+fn check(e: TyEnv) -> Result<Unit, String>
+    ? "Every function the script defines or only names has a result type with a value."
+    known = Kernel.Types.inhabitedNames(e, [])
+    defs(e.defs, known)?
+    sigs(e.sigs, known)
+
+verify check
+    check(Kernel.Types.empty()) => Result.Ok(Unit)
+
+fn need(t: Ty, what: String, known: List<String>) -> Result<Unit, String>
+    ? "One declared result type, or the refusal that names it."
+    match Kernel.Types.inhabitedBy(t, known)
+        true -> Result.Ok(Unit)
+        false -> Result.Err("{what} has result type {Kernel.Types.show(t)}, which is not evidently inhabited")
+
+verify need
+    need(Ty.TyInt, "function f", []) => Result.Ok(Unit)
+    need(Ty.TyNamed("Never"), "function f", []) => Result.Err("function f has result type Never, which is not evidently inhabited")
+
+fn defs(ds: List<Def>, known: List<String>) -> Result<Unit, String>
+    ? "Every definition's result type."
+    match ds
+        [] -> Result.Ok(Unit)
+        [d, ..rest] -> match need(d.ret, "function {d.name}", known)?
+            _ -> defs(rest, known)
+
+verify defs
+    defs([], []) => Result.Ok(Unit)
+
+fn sigs(ss: List<FnSig>, known: List<String>) -> Result<Unit, String>
+    ? "Every result type of a function the script only names."
+    match ss
+        [] -> Result.Ok(Unit)
+        [s, ..rest] -> match need(s.ret, "function {s.name}", known)?
+            _ -> sigs(rest, known)
+
+verify sigs
+    sigs([], []) => Result.Ok(Unit)

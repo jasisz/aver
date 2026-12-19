@@ -4,7 +4,7 @@ module Check
         "definitions and the hypotheses in scope, and compare the last one with the claim."
         "A refused step is named by its path from the root of the proof."
     exposes [Env, conclude, checkScript, emptyEnv]
-    depends [Kernel.Term, Kernel.Subst, Kernel.Proof, Kernel.Rules, Kernel.Eval, Kernel.Finite, Kernel.Induct, Kernel.Ring, Kernel.Types]
+    depends [Kernel.Term, Kernel.Subst, Kernel.Proof, Kernel.Rules, Kernel.Eval, Kernel.Finite, Kernel.Induct, Kernel.Ring, Kernel.Types, Kernel.Inhabited]
     effects []
 
 record Env
@@ -89,7 +89,10 @@ fn declarationsTyped(env: Env, path: String) -> Result<Unit, String>
     Kernel.Types.sumVariantsTyped(scope.sums, tyEnv(scope), path)?
     Kernel.Types.recordFieldsUnique(scope.recs, path)?
     defsTyped(scope.defs, scope, path)?
-    constsTyped(scope.consts, scope, path)
+    constsTyped(scope.consts, scope, path)?
+    match Kernel.Inhabited.check(tyEnv(scope))
+        Result.Ok(u) -> Result.Ok(Unit)
+        Result.Err(why) -> Result.Err("step {path}: {why}")
 
 verify declarationsTyped
     declarationsTyped(Env(defs = [Def(name = "cast", params = [Kernel.Term.typed("x", Ty.TyStr)], ret = Ty.TyInt, lets = [], body = Term.TVar("x"))], consts = [], laws = [], hyps = [], vars = [], sums = [], recs = [], sigs = []), "proof") => Result.Err("step proof: definition cast has type String, declared Int")

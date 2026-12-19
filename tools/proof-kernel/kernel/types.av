@@ -8,7 +8,7 @@ module Types
         "Option.None, Map.empty) leaves a hole, which fits any type; a variable ?t marked as"
         "needing equality takes only a type whose == is equality: which types those are is data, the"
         "shapes in Kernel.Builtins and what each declared type's declaration says."
-    exposes [TyEnv, unique, sumVariantsTyped, recordFieldsUnique, typeOf, typesOf, join, fits, bindTyped, finOf, ctorFields, ctorsOf, elemOf, sumOf, hasEq, rigidVars, show, withVars, patVars, paramsOf, namedVars, typesOfVars, empty]
+    exposes [TyEnv, unique, sumVariantsTyped, recordFieldsUnique, typeOf, typesOf, join, fits, bindTyped, finOf, ctorFields, ctorsOf, elemOf, sumOf, hasEq, rigidVars, show, withVars, patVars, paramsOf, namedVars, typesOfVars, empty, inhabitedBy, inhabitedNames]
     depends [Kernel.Term, Kernel.Proof, Kernel.Builtins]
     effects []
 
@@ -422,7 +422,7 @@ fn typeOf(t: Term, e: TyEnv) -> Result<Ty, String>
         Term.TNeg(a) -> must(typeOf(a, e)?, Ty.TyInt, "a negation")
         Term.TCtor(c, xs) -> ctorType(c, typesOf(xs, e)?, e)
         Term.TMatch(s, []) -> Result.Err("a match with no arms has no type")
-        Term.TMatch(s, arms) -> armsType(typeOf(s, e)?, arms, Ty.TyAny, e)
+        Term.TMatch(s, arms) -> matchType(typeOf(s, e)?, arms, e)
         Term.TParts(xs) -> partsType(typesOf(xs, e)?)
         Term.TList(xs) -> Result.Ok(Ty.TyList(joinAll(typesOf(xs, e)?, Ty.TyAny)?))
         Term.TTuple(xs) -> Result.Ok(Ty.TyTuple(typesOf(xs, e)?))
@@ -832,6 +832,13 @@ fn namedOne(n: String, t: Ty, rest: List<TypedVar>) -> List<TypedVar>
 verify namedOne
     namedOne("_", Ty.TyInt, []) => []
 
+fn matchType(subject: Ty, arms: List<Arm>, e: TyEnv) -> Result<Ty, String>
+    ? "The one type of the arms, when the match is sure to stand for a value of it."
+    matchValue(subject, arms, armsType(subject, arms, Ty.TyAny, e)?, e)
+
+verify matchType
+    matchType(Ty.TyList(Ty.TyAny), [Arm(pattern = Pat.PCons("h", "t"), body = Term.TVar("h"))], empty()) => Result.Err("a match that may have no arm for its subject has type _, which is not evidently inhabited")
+
 fn armsType(subject: Ty, arms: List<Arm>, acc: Ty, e: TyEnv) -> Result<Ty, String>
     ? "The one type every arm's body has, each under the variables its pattern binds."
     match arms
@@ -840,6 +847,168 @@ fn armsType(subject: Ty, arms: List<Arm>, acc: Ty, e: TyEnv) -> Result<Ty, Strin
 
 verify armsType
     armsType(Ty.TyInt, [], Ty.TyAny, empty()) => Result.Ok(Ty.TyAny)
+
+fn inhabitedBy(t: Ty, known: List<String>) -> Bool
+    ? "Whether the type visibly has a value: a literal, an empty container, or a declared name already known to have one. A hole, a type variable and an undeclared name show none."
+    match t
+        Ty.TyInt -> true
+        Ty.TyBool -> true
+        Ty.TyStr -> true
+        Ty.TyFloat -> true
+        Ty.TyUnit -> true
+        Ty.TyList(a) -> true
+        Ty.TyOption(a) -> true
+        Ty.TyMap(k, v) -> true
+        Ty.TyVector(a) -> true
+        Ty.TyResult(a, b) -> Bool.or(inhabitedBy(a, known), inhabitedBy(b, known))
+        Ty.TyTuple(ts) -> allInhabitedBy(ts, known)
+        Ty.TyNamed(n) -> List.contains(known, n)
+        _ -> false
+
+verify inhabitedBy
+    inhabitedBy(Ty.TyNamed("Never"), []) => false
+    inhabitedBy(Ty.TyOption(Ty.TyNamed("Never")), []) => true
+    inhabitedBy(Ty.TyResult(Ty.TyNamed("Never"), Ty.TyInt), []) => true
+    inhabitedBy(Ty.TyTuple([Ty.TyInt, Ty.TyNamed("Never")]), []) => false
+    inhabitedBy(Ty.TyRigid("T", true), []) => false
+    inhabitedBy(Ty.TyAny, []) => false
+
+fn allInhabitedBy(ts: List<Ty>, known: List<String>) -> Bool
+    ? "Whether every type visibly has a value."
+    match ts
+        [] -> true
+        [t, ..rest] -> Bool.and(inhabitedBy(t, known), allInhabitedBy(rest, known))
+
+verify allInhabitedBy
+    allInhabitedBy([], []) => true
+
+fn someVariantInhabited(vs: List<Variant>, known: List<String>) -> Bool
+    ? "Whether some constructor can be applied."
+    match vs
+        [] -> false
+        [v, ..rest] -> Bool.or(allInhabitedBy(v.fields, known), someVariantInhabited(rest, known))
+
+verify someVariantInhabited
+    someVariantInhabited([], []) => false
+
+fn inhabitedSums(ss: List<Sum>, known: List<String>) -> List<String>
+    ? "The known names with every sum that has an applicable constructor."
+    match ss
+        [] -> known
+        [s, ..rest] -> match Bool.and(Bool.not(List.contains(known, s.name)), someVariantInhabited(s.variants, known))
+            true -> inhabitedSums(rest, List.prepend(s.name, known))
+            false -> inhabitedSums(rest, known)
+
+verify inhabitedSums
+    inhabitedSums([], ["A"]) => ["A"]
+
+fn inhabitedRecords(rs: List<Rec>, known: List<String>) -> List<String>
+    ? "The known names with every record whose fields can all be given."
+    match rs
+        [] -> known
+        [r, ..rest] -> match Bool.and(Bool.not(List.contains(known, r.name)), allInhabitedBy(typesOfVars(r.fields), known))
+            true -> inhabitedRecords(rest, List.prepend(r.name, known))
+            false -> inhabitedRecords(rest, known)
+
+verify inhabitedRecords
+    inhabitedRecords([Rec(name = "R", eq = true, fields = [])], []) => ["R"]
+
+fn inhabitedNames(e: TyEnv, known: List<String>) -> List<String>
+    ? "The least set of declared names closed under building a value: a name enters only once a value can be built from names already in, so a type that needs itself never does. Each pass adds a declaration or is the last."
+    more = inhabitedRecords(e.recs, inhabitedSums(e.sums, known))
+    match List.len(more) == List.len(known)
+        true -> known
+        false -> inhabitedNames(e, more)
+
+verify inhabitedNames
+    inhabitedNames(empty(), []) => []
+
+fn matchValue(subject: Ty, arms: List<Arm>, result: Ty, e: TyEnv) -> Result<Ty, String>
+    ? "The type of a match, which as a term stands for a value even when no arm applies: either the arms visibly cover the subject, or the type has a value for it to stand for."
+    match Bool.or(inhabitedBy(result, []), covers(subject, arms, e))
+        true -> Result.Ok(result)
+        false -> match inhabitedBy(result, inhabitedNames(e, []))
+            true -> Result.Ok(result)
+            false -> Result.Err("a match that may have no arm for its subject has type {show(result)}, which is not evidently inhabited")
+
+verify matchValue
+    matchValue(Ty.TyInt, [], Ty.TyInt, empty()) => Result.Ok(Ty.TyInt)
+    matchValue(Ty.TyInt, [], Ty.TyAny, empty()) => Result.Err("a match that may have no arm for its subject has type _, which is not evidently inhabited")
+    matchValue(Ty.TyInt, [Arm(pattern = Pat.PWild, body = Term.TUnit)], Ty.TyAny, empty()) => Result.Ok(Ty.TyAny)
+
+fn covers(subject: Ty, arms: List<Arm>, e: TyEnv) -> Bool
+    ? "An arm that takes any value, both truth values, or an arm for every constructor; a constructor pattern takes all of its constructor's fields. Any other way to cover a subject is not seen, which only refuses more."
+    tags = armTags(arms)
+    match List.contains(tags, "_")
+        true -> true
+        false -> match subject
+            Ty.TyBool -> allIn(["true", "false"], tags)
+            _ -> coversCtors(ctorsOf(subject, e), tags)
+
+verify covers
+    covers(Ty.TyList(Ty.TyInt), [Arm(pattern = Pat.PCons("h", "t"), body = Term.TVar("h"))], empty()) => false
+    covers(Ty.TyList(Ty.TyInt), [Arm(pattern = Pat.PCons("h", "t"), body = Term.TVar("h")), Arm(pattern = Pat.PNil, body = Term.TInt(0))], empty()) => true
+    covers(Ty.TyBool, [Arm(pattern = Pat.PLit(Term.TBool(true)), body = Term.TInt(0))], empty()) => false
+    covers(Ty.TyTuple([Ty.TyInt]), [Arm(pattern = Pat.PTuple([Pat.PVar("x")]), body = Term.TInt(0))], empty()) => true
+    covers(Ty.TyTuple([Ty.TyInt]), [Arm(pattern = Pat.PTuple([Pat.PLit(Term.TInt(0))]), body = Term.TInt(0))], empty()) => false
+    covers(Ty.TyInt, [], empty()) => false
+
+fn coversCtors(cs: List<String>, tags: List<String>) -> Bool
+    ? "Every constructor has its arm; a type that shows no constructors is not covered."
+    match cs
+        [] -> false
+        _ -> allIn(cs, tags)
+
+verify coversCtors
+    coversCtors([], []) => false
+    coversCtors(["nil", "cons"], ["cons", "nil"]) => true
+
+fn armTags(arms: List<Arm>) -> List<String>
+    ? "What each arm takes, by patTag."
+    match arms
+        [] -> []
+        [a, ..rest] -> List.prepend(patTag(a.pattern), armTags(rest))
+
+verify armTags
+    armTags([]) => []
+
+fn patTag(p: Pat) -> String
+    ? "What a pattern takes whole: _ for any value, a truth value, a constructor as ctorsOf names it; nothing for a pattern that takes only part of one."
+    match p
+        Pat.PWild -> "_"
+        Pat.PVar(n) -> "_"
+        Pat.PLit(Term.TBool(true)) -> "true"
+        Pat.PLit(Term.TBool(false)) -> "false"
+        Pat.PNil -> "nil"
+        Pat.PCons(h, t) -> "cons"
+        Pat.PCtor(c, ns) -> c
+        Pat.PTuple(ps) -> tupleTag(ps)
+        _ -> ""
+
+verify patTag
+    patTag(Pat.PWild) => "_"
+    patTag(Pat.PLit(Term.TInt(1))) => ""
+
+fn tupleTag(ps: List<Pat>) -> String
+    ? "A tuple pattern takes any value when each of its parts does."
+    match ps
+        [] -> "_"
+        [p, ..rest] -> match patTag(p) == "_"
+            true -> tupleTag(rest)
+            false -> ""
+
+verify tupleTag
+    tupleTag([Pat.PWild, Pat.PNil]) => ""
+
+fn allIn(wanted: List<String>, have: List<String>) -> Bool
+    ? "Whether every wanted name is there."
+    match wanted
+        [] -> true
+        [w, ..rest] -> Bool.and(List.contains(have, w), allIn(rest, have))
+
+verify allIn
+    allIn(["a"], ["b", "a"]) => true
+    allIn(["a"], []) => false
 
 fn bindTyped(bs: List<Binding>, declared: List<TypedVar>, bound: List<TypedVar>, e: TyEnv, what: String) -> Result<List<TypedVar>, String>
     ? "The one check of a substitution: each bound term's type fits the declared type of its name, the declaration's type variables bound in order; a variable marked as needing equality takes only a type that has one."

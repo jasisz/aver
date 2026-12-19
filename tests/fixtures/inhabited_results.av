@@ -1,0 +1,20 @@
+module InhabitedResults
+    intent = "An empty result must stay open; an empty container is a value."
+    effects []
+
+type Never
+    Again(Never)
+
+fn bad(n: Int) -> Never
+    bad(n)
+
+fn wrapped(n: Int) -> Option<Never>
+    Option.None
+
+verify bad law same
+    given n: Int = [0]
+    bad(n) => bad(n)
+
+verify wrapped law none
+    given n: Int = [0]
+    wrapped(n) => Option.None
