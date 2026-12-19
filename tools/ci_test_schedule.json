@@ -10,6 +10,11 @@
       "workflow_job": "https://github.com/jasisz/aver/actions/runs/40832439766/job/123309579787",
       "measured_at": "2026-10-29",
       "targets": ["proof_steps_vm_differential", "rust_codegen_differential"]
+    },
+    "local_joint_weight_update": {
+      "measured_at": "2026-12-19",
+      "target": "joint_shrinks_spec",
+      "profile": "serialized tests, AVER_LOCAL_LEAN enabled, Lean 4.35.0"
     }
   },
   "split_targets": [
@@ -19,6 +24,7 @@
   "weights_seconds": {
     "compile_spec": 15.05,
     "guide_example_spec": 22.7,
+    "joint_shrinks_spec": 127.24,
     "knowledge_provider_spec": 24.67,
     "map_iteration_order": 2.99,
     "map_key_order": 7.59,

@@ -1579,12 +1579,12 @@ impl Renderer<'_> {
                 }
                 if let Some(p) = &ob.premise {
                     application.push_str(if is_prop_comparison(p) {
-                        " (decide_eq_true (Eq.mp h_when trivial))"
+                        " (decide_eq_true (Eq.mpr h_when rfl))"
                     } else {
                         " h_when"
                     });
                 }
-                format!("(by simpa only [beq_iff_eq] using ({application}))")
+                format!("(by simpa only [beq_iff_eq, Bool.beq_eq_decide_eq] using ({application}))")
             }
             // A module-level binding is a Lean `def` with no parameters;
             // its value is its definitional unfolding.

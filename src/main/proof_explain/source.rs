@@ -45,6 +45,21 @@ impl Catalog {
             }
         }
         for law in catalog.laws.values_mut() {
+            // A shrinks law quantifies the function parameters even when the
+            // author supplies no sample givens. Show those source binders too.
+            if law.body.shrinks.is_some()
+                && let Some(fd) = ctx.fn_def_by_name(&law.function, law.scope.as_deref())
+            {
+                for (name, ty) in &fd.params {
+                    if !law.body.givens.iter().any(|g| g.name == *name) {
+                        law.body.givens.push(aver::ast::VerifyGiven {
+                            name: name.clone(),
+                            type_name: ty.clone(),
+                            domain: aver::ast::VerifyGivenDomain::Explicit(Vec::new()),
+                        });
+                    }
+                }
+            }
             law.emitted_module =
                 aver::codegen::lean::citation_probe::module_name(ctx, law.scope.as_deref());
             law.untranslate = aver::codegen::lean::untranslate::context_for_law(
@@ -116,6 +131,16 @@ pub(super) fn expression(expr: &Spanned<Expr>) -> String {
 }
 
 pub(super) fn assertion(law: &VerifyLaw) -> String {
+    if let Some(entries) = &law.shrinks {
+        return format!(
+            "shrinks {}",
+            entries
+                .iter()
+                .map(expression)
+                .collect::<Vec<_>>()
+                .join(", ")
+        );
+    }
     if matches!(law.rhs.node, Expr::Literal(Literal::Bool(true))) {
         format!("{} holds", expression(&law.lhs))
     } else {

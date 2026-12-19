@@ -15,8 +15,13 @@ use crate::ir::{
 use std::collections::{BTreeMap, BTreeSet};
 
 type Env = BTreeMap<String, String>;
-fn name(n: &str) -> String {
-    format!("«src.{}»", n.replace('»', "_"))
+pub(super) fn name(n: &str) -> String {
+    let encoded = n
+        .as_bytes()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect::<String>();
+    format!("__aver_src_{encoded}")
 }
 fn ty(t: &Type) -> Result<String, String> {
     Ok(match t {
@@ -157,6 +162,30 @@ impl Export<'_> {
             ResolvedExpr::List(items) => format!("[{}]", xs(items)?.join(", ")),
             ResolvedExpr::Tuple(items) => format!("({})", xs(items)?.join(", ")),
             ResolvedExpr::Match { subject, arms } => {
+                if let [a, b] = arms.as_slice()
+                    && let ResolvedPattern::Literal(Literal::Bool(first)) = &a.pattern
+                    && (matches!(
+                        b.pattern,
+                        ResolvedPattern::Wildcard | ResolvedPattern::Ident(_)
+                    ) || matches!(&b.pattern, ResolvedPattern::Literal(Literal::Bool(second)) if first != second))
+                {
+                    let value = self.expr(subject, e)?;
+                    let condition = Self::truth(&value);
+                    let condition = if *first {
+                        condition
+                    } else {
+                        format!("¬ ({condition})")
+                    };
+                    let mut other = e.clone();
+                    if let ResolvedPattern::Ident(n) = &b.pattern {
+                        other.insert(n.clone(), value);
+                    }
+                    return Ok(format!(
+                        "(if {condition} then {} else {})",
+                        self.expr(&a.body, e)?,
+                        self.expr(&b.body, &other)?
+                    ));
+                }
                 let mut out = format!("(match {} with", self.expr(subject, e)?);
                 for a in arms {
                     let (p, scope) = self.pattern(&a.pattern, e)?;
@@ -455,6 +484,12 @@ impl Export<'_> {
                     .filter(|l| owns(&l.key, &d.name))
                     .collect();
                 for (i, law) in selected.iter().enumerate() {
+                    // A stronger premise need not hold at this call. Retain
+                    // its implication in r_post for simp/omega; do not ask
+                    // term elaboration to manufacture an optional proof.
+                    if law.premise.is_some() && law.premise != self.spec(*id).guard {
+                        continue;
+                    }
                     let projection = if selected.len() == 1 {
                         String::new()
                     } else {
@@ -464,8 +499,9 @@ impl Export<'_> {
                             if i + 1 < selected.len() { ".1" } else { "" }
                         )
                     };
-                    let premise = if law.premise.is_some() {
-                        format!(" {h}_known")
+                    let conditional = law.premise.is_some();
+                    let premise = if conditional {
+                        format!(" (by {})", self.tactic())
                     } else {
                         String::new()
                     };
@@ -535,24 +571,6 @@ pub(super) fn export(s: &Script, ctx: &crate::codegen::CodegenContext) -> Result
                 .ok_or("missing definition")
         })
         .collect::<Result<_, _>>()?;
-    for law in results {
-        let d = group
-            .iter()
-            .find(|d| owns(&law.key, &d.name))
-            .ok_or("result has no group member")?;
-        let guard = &s
-            .shrinks
-            .iter()
-            .find(|h| h.fn_id == d.fn_id)
-            .expect("member")
-            .guard;
-        if &law.premise != guard {
-            return Err(
-                "joint Lean export currently needs each result premise to equal its member guard"
-                    .into(),
-            );
-        }
-    }
     if group.is_empty() {
         return Err("empty joint group".into());
     }
@@ -606,6 +624,27 @@ pub(super) fn export(s: &Script, ctx: &crate::codegen::CodegenContext) -> Result
             x.args(d),
             ty(&d.ret)?,
             x.post(d, &Env::new(), "answer")?
+        ));
+    }
+    for law in results {
+        let d = x
+            .group
+            .iter()
+            .find(|d| owns(&law.key, &d.name))
+            .ok_or("result has no group member")?;
+        let premise = law
+            .premise
+            .as_ref()
+            .map(|p| x.prop(p, &Env::new()))
+            .transpose()?
+            .unwrap_or_else(|| "True".into());
+        out.push_str(&format!(
+            "\ntheorem {} {} (h : {premise}) : Domain ({} {}) := by\n  {}\n",
+            name(&format!("{}.guard", law.key)),
+            x.params(d)?,
+            x.ctor(d),
+            x.args(d),
+            x.tactic()
         ));
     }
     let arity = x.spec(x.group[0].fn_id).entries.len();
@@ -669,10 +708,19 @@ def step (s : State)
     out.push_str("\ndef checked : (s : State) → Answer s := WellFounded.fix (wf) (step)\ntheorem checked_eq (s : State) : checked s = step s (fun t _ => checked t) := WellFounded.fix_eq (wf) (step) s\n");
     for d in &x.group {
         let (f, ps, args, c) = (x.function(d.fn_id), x.params(d)?, x.args(d), x.ctor(d));
+        let declared = super::aver_name_to_lean(&ctx.symbol_table.fn_entry(d.fn_id).key.name);
         out.push_str(&format!(
             r#"
-def {f} {ps} : {ret} :=
-  if h : Domain ({c} {args}) then (checked ⟨{c} {args}, h⟩).val else default
+opaque {outside} {ps} : {ret} := default
+
+end {namespace}
+open {namespace} in
+def {declared} {ps} : {ret} :=
+  if h : Domain ({c} {args}) then (checked ⟨{c} {args}, h⟩).val else {outside} {args}
+
+namespace {namespace}
+set_option maxRecDepth 8192
+set_option maxHeartbeats 2000000
 
 theorem {at} {ps} (h : Domain ({c} {args})) :
     {f} {args} = (checked ⟨{c} {args}, h⟩).val := by unfold {f}; exact dite_eq_left h
@@ -686,6 +734,7 @@ theorem {post} {ps} (h : Domain ({c} {args})) :
   exact (checked ⟨{c} {args}, h⟩).property
 "#,
             ret = ty(&d.ret)?,
+            outside = name(&format!("{}.outside", d.name)),
             at = name(&format!("{}.at", d.name)),
             value = name(&format!("{}.value", d.name)),
             post = name(&format!("{}.post", d.name))
@@ -768,8 +817,10 @@ impl Export<'_> {
                 .find(|d| owns(&ob.key, &d.name))
                 .ok_or("publication has no member")?;
             out.push_str(&format!(
-                "  have hp := {} {} (by {})\n  {}\n",
+                "  have hp := {} {} ({} {} (by {}))\n  {}\n",
                 name(&format!("{}.post", d.name)),
+                x.args(d),
+                name(&format!("{}.guard", ob.key)),
                 x.args(d),
                 x.tactic(),
                 x.tactic()

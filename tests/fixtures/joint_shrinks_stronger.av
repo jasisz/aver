@@ -1,0 +1,21 @@
+module JointStronger
+    intent = "A result premise implies the guard but need not hold at every recursive call."
+    effects []
+
+fn ignore(n: Int) -> Int
+    0
+
+fn f(n: Int) -> Int
+    match n <= 0
+        true -> 0
+        false -> ignore(f(n - 1))
+
+verify f law small
+    given n: Int = [1, 2]
+    when 1 <= n
+    f(n) <= n holds
+
+verify f law ends
+    when 0 <= n
+    using [f.small]
+    shrinks n

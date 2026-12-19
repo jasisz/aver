@@ -36,10 +36,10 @@ fn scope_prefix(ctx: &CodegenContext, id: FnId) -> String {
 
 pub(super) fn publication_name(ctx: &CodegenContext, s: &Script) -> String {
     format!(
-        "{}.{}.«src.{}»",
+        "{}.{}.{}",
         scope_prefix(ctx, s.shrinks[0].fn_id),
         namespace(s),
-        s.obligation.key
+        super::joint_export::name(&s.obligation.key)
     )
 }
 
@@ -47,10 +47,10 @@ pub(super) fn equation_name(ctx: &CodegenContext, id: FnId) -> Option<String> {
     let s = member_script(ctx, id)?;
     let d = s.def(id)?;
     Some(format!(
-        "{}.{}.«src.{}.equation»",
+        "{}.{}.{}",
         scope_prefix(ctx, id),
         namespace(s),
-        d.name
+        super::joint_export::name(&format!("{}.equation", d.name))
     ))
 }
 
@@ -167,6 +167,8 @@ elab "{command}" "{{" commands:command* "}}" "otherwise" "{{" fallback:command* 
     for cmd in commands do elabCommand cmd
     unless (← get).messages.hasErrors do
       for name in #[{audited}] do
+        unless (← getEnv).contains name do
+          throwError "joint model is missing a declaration: {{name}}"
         let axioms ← Lean.collectAxioms name
         unless axioms.all (fun ax => ax == `propext || ax == `Classical.choice || ax == `Quot.sound) do
           throwError "joint model contains an unproved obligation: {{name}} uses {{axioms}}"
@@ -200,6 +202,42 @@ pub(super) fn refusal(ctx: &CodegenContext, vb: &VerifyBlock, law: &VerifyLaw) -
         .map(|d| d.reason.clone())
 }
 
+/// Rollback leaves every law owned by a group member open, even a reflexive
+/// law that could otherwise close over the opaque fallback. The requirement
+/// sits inside ordinary theorem isolation and is checked by the usual audit.
+pub(super) fn require_model(ctx: &CodegenContext, vb: &VerifyBlock, code: String) -> String {
+    let Some(equation) = ctx
+        .law_target_fn_id(&vb.fn_name)
+        .and_then(|id| equation_name(ctx, id))
+    else {
+        return code;
+    };
+    let mut in_header = false;
+    let mut lines = Vec::new();
+    for line in code.lines() {
+        in_header |= line.starts_with("theorem ");
+        if in_header && let Some((header, body)) = line.split_once(":= by") {
+            lines.push(format!(
+                "{header}:= by\n  have __aver_joint_available := {equation}"
+            ));
+            if !body.trim().is_empty() {
+                lines.push(format!("  {}", body.trim_start()));
+            }
+            in_header = false;
+        } else {
+            lines.push(line.to_string());
+            if line.contains(":=") {
+                in_header = false;
+            }
+        }
+    }
+    let mut guarded = lines.join("\n");
+    if code.ends_with('\n') {
+        guarded.push('\n');
+    }
+    guarded
+}
+
 pub(super) fn law_script<'a>(
     ctx: &'a CodegenContext,
     vb: &VerifyBlock,
@@ -213,6 +251,17 @@ pub(super) fn law_script<'a>(
         .steps
         .as_ref()
         .filter(|s| matches!(s.proof, Proof::Joint { .. }))
+}
+
+pub(super) fn proof_body(proof: &super::proof_steps::Rendered, label: &str) -> String {
+    super::proof_steps::lead_portfolio(
+        proof,
+        &[],
+        label,
+        super::tactic_ir::Tactic::Leaf("fail \"joint publication is unavailable\"".into()),
+    )
+    .render_body()
+    .join("\n")
 }
 
 /// `shrinks` has a derived call-site condition, not the parser's Unit
@@ -246,9 +295,17 @@ pub(super) fn ends_law(ctx: &CodegenContext, vb: &VerifyBlock, law: &VerifyLaw) 
         .collect::<Vec<_>>()
         .join(" ");
     let guard = if ob.premise.is_some() { " h_when" } else { "" };
-    let proof = super::proof_steps::render(s, ctx).ok()?.tactic();
+    // Even an unsupported proof must keep the real termination statement.
+    // Falling through to the parser's Unit placeholder could credit () = ().
+    let proof = match super::proof_steps::render(s, ctx) {
+        Ok(proof) => proof_body(&proof, &ob.key),
+        Err(reason) => format!(
+            "  fail {:?}",
+            format!("joint Lean proof rendering failed: {reason}")
+        ),
+    };
     Some(format!(
-        "{}{} universal {}\ntheorem {name} : ∀ {params}, {prop} := by\n  intro {intro}{guard}\n  {proof}\n",
+        "{}{} universal {}\ntheorem {name} : ∀ {params}, {prop} := by\n  intro {intro}{guard}\n{proof}\n",
         super::LAW_CLASS_MARKER_PREFIX,
         name,
         ob.key

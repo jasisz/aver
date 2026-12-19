@@ -29,3 +29,7 @@ verify down law atZero
     when n == 0
     using [down.ends, down.small]
     down(n) => identity(0)
+
+verify down law reflexive
+    given n: Int = [0, 1]
+    down(n) => down(n)

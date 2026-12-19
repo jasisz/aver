@@ -139,7 +139,7 @@ pub fn emit_verify_block(
     }
 
     if let VerifyKind::Law(law) = &vb.kind {
-        return emit_verify_law_block(
+        let (code, next) = emit_verify_law_block(
             vb,
             law,
             ctx,
@@ -148,6 +148,7 @@ pub fn emit_verify_block(
             decidability,
             cert_model,
         );
+        return (super::super::joint::require_model(ctx, vb, code), next);
     }
 
     // Oracle v1: `verify fn trace` cases-form — mix of provable and
@@ -1193,7 +1194,7 @@ fn emit_verify_law_block(
             } else {
                 ""
             };
-            lines.push(format!("theorem {theorem_base} : ∀ {quant_params}, {prop} := by\n  intro {intro}{guard}\n  {}", proof.tactic()));
+            lines.push(format!("theorem {theorem_base} : ∀ {quant_params}, {prop} := by\n  intro {intro}{guard}\n{}", super::super::joint::proof_body(proof, &law_label)));
             if cert_model {
                 claim_statement = Some(universal_statement(&quant_params, &prop));
             }

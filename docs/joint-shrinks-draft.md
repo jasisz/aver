@@ -76,21 +76,31 @@ callees behind a nonrecursive measure helper. The fixture
 
 The guarantee applies under the declared guard. Execution outside that guard
 is unchanged. Lean model exports use a guarded `WellFounded.fix` construction
-and a default result outside the guard; only guarded source equations are
-claimed. The separate joint export currently supports the primitive and list
-terms used by the acceptance fixtures. Unsupported export forms report a
-reason rather than inserting a proof placeholder.
+and an opaque total value outside the guard; only guarded source equations are
+claimed. `aver proof --backend lean example.av --check` emits and checks this
+model in the ordinary Lean project. Each group function has its ordinary name;
+its callers and all laws refer to that same definition. The project publishes
+guarded unfolding equations, the original result-law statements, and the real
+derived `shrinks` conditions. Later laws can cite both the ends and result laws.
+The former standalone `.lean` sidecars are no longer emitted by the Aver backend.
 
-With `-o out`, `aver proof --backend aver example.av` writes each supported
-joint model to `out/proof_steps/<law>.lean`, beside its Aver certificate.
-Run the local Lean executable on that file to check it independently. Each
-file proves the guarded equations and its original publication, and prints
-their axiom dependencies. An Aver verdict alone does not mean Lean has run.
-The regular `--backend lean` definition emitter is not integrated with this
-separate model exporter yet.
+Lean proves the guard implications, recursive-call access and decrease goals,
+result facts, and publications itself. A result premise may imply the member
+guard without being identical to it. An Aver verdict supplies no Lean axiom.
+The ordinary project audit checks each published law's axiom dependencies.
 
-The model exporter is narrower than the Aver checker: it currently requires
-a result premise to match its member guard, and supports only its listed
-primitive, tuple and list operations. Unsupported declarations or expressions
-produce a `.lean.refused` explanation. Recursive outside body helpers become
-parameters with no equations; no axiom is added for their behavior.
+The model exporter is narrower than the Aver checker: it supports its listed
+primitive, option, tuple and list operations, but not declared types or module
+constants. Unsupported declarations or expressions leave the group's laws open
+with an export reason. Ordinary outside helpers keep their existing definitions;
+unadmitted recursive helpers remain opaque, without equations.
+
+A failed obligation inside a proof-dependent model definition would otherwise
+break the project build. A small generated command elaborates the whole group
+synchronously and restores the previous environment on any error or nonstandard
+axiom dependency. It then emits the ordinary opaque fallback definitions. No
+group equations or publications survive this rollback. Every law owned by a
+group member requires the admitted model, including reflexive laws; ordinary
+law isolation and the project audit report them as open while unrelated laws
+can close. The ordinary steps markers and `--explain` report these proofs in
+the same way as other `shrinks` laws, with the real measure as the source goal.
