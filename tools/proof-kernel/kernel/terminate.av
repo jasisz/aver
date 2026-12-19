@@ -14,34 +14,48 @@ fn findShrink(f: String, hs: List<Shrink>) -> Option<Shrink>
             true -> Option.Some(h)
             false -> findShrink(f, rest)
 
-fn findEnding(f: String, ls: List<Law>) -> Option<Law>
-    match ls
+fn findEnding(f: String, es: List<Ending>) -> Option<Law>
+    ? "The cited law which closes this contract."
+    match es
         [] -> Option.None
-        [l, ..rest] -> match l.ends == f
-            true -> Option.Some(l)
+        [e, ..rest] -> match e.f == f
+            true -> Option.Some(e.law)
             false -> findEnding(f, rest)
 
-fn check(ob: Law, laws: List<Law>, hs: List<Shrink>, ds: List<Def>) -> Result<Unit, String>
-    ? "Every marked statement is exactly the obligation reconstructed from its definition and contract."
-    uniqueShrinks(hs, [])?
-    checkLaw(ob, hs, ds)?
-    match ob.ends == ""
-        true -> checkLaws(laws, hs, ds)
-        false -> match outside(laws, Kernel.Induct.component(ob.ends, ds, ds))?
-            _ -> checkLaws(laws, hs, ds)
+fn check(s: Script) -> Result<Unit, String>
+    ? "Every obligation or cited law that says a function ends is exactly the derived condition of that function's complete recursive group."
+    uniqueShrinks(s.shrinks, [])?
+    ownEnding(s)?
+    checkEndings(s.endings, s.shrinks, s.defs)
 
-fn outside(laws: List<Law>, group: List<Def>) -> Result<Unit, String>
-    ? "A termination obligation cannot cite any law owned by its source recursive component."
+fn ownEnding(s: Script) -> Result<Unit, String>
+    match s.ends
+        "" -> Result.Ok(Unit)
+        f -> ownContract(f, s)
+
+fn ownContract(f: String, s: Script) -> Result<Unit, String>
+    ? "A termination obligation, which no cited law of the same recursive component may support."
+    marked(Ending(f = f, law = s.obligation), s.shrinks, s.defs)?
+    outside(s.laws, s.endings, Kernel.Induct.component(f, s.defs, s.defs))
+
+fn outside(laws: List<Law>, es: List<Ending>, group: List<Def>) -> Result<Unit, String>
+    ? "No citation may be about a member of the recursive component being admitted."
     match laws
         [] -> Result.Ok(Unit)
-        [law, ..rest] -> match sameOwner(law, group)
+        [law, ..rest] -> match sameOwner(law, es, group)
             true -> Result.Err("termination citation {law.key} belongs to the same recursive component")
-            false -> outside(rest, group)
+            false -> outside(rest, es, group)
 
-fn sameOwner(law: Law, group: List<Def>) -> Bool
+fn sameOwner(law: Law, es: List<Ending>, group: List<Def>) -> Bool
+    ? "Whether a law says a member of the group ends, or is stated about one."
     match group
         [] -> false
-        [d, ..rest] -> Bool.or(Bool.or(law.ends == d.name, String.startsWith(law.key, "{d.name}.")), sameOwner(law, rest))
+        [d, ..rest] -> Bool.or(Bool.or(saysEnds(law, d.name, es), String.startsWith(law.key, "{d.name}.")), sameOwner(law, es, rest))
+
+fn saysEnds(law: Law, f: String, es: List<Ending>) -> Bool
+    match es
+        [] -> false
+        [e, ..rest] -> Bool.or(Bool.and(e.f == f, e.law.key == law.key), saysEnds(law, f, rest))
 
 fn uniqueShrinks(hs: List<Shrink>, seen: List<String>) -> Result<Unit, String>
     match hs
@@ -50,25 +64,20 @@ fn uniqueShrinks(hs: List<Shrink>, seen: List<String>) -> Result<Unit, String>
             true -> Result.Err("duplicate shrinks contract for {h.f}")
             false -> uniqueShrinks(rest, List.prepend(h.f, seen))
 
-fn checkLaws(ls: List<Law>, hs: List<Shrink>, ds: List<Def>) -> Result<Unit, String>
-    match ls
+fn checkEndings(es: List<Ending>, hs: List<Shrink>, ds: List<Def>) -> Result<Unit, String>
+    match es
         [] -> Result.Ok(Unit)
-        [l, ..rest] -> match checkLaw(l, hs, ds)
+        [e, ..rest] -> match marked(e, hs, ds)
             Result.Err(why) -> Result.Err(why)
-            Result.Ok(_) -> checkLaws(rest, hs, ds)
+            Result.Ok(_) -> checkEndings(rest, hs, ds)
 
-fn checkLaw(l: Law, hs: List<Shrink>, ds: List<Def>) -> Result<Unit, String>
-    match l.ends == ""
-        true -> Result.Ok(Unit)
-        false -> marked(l, hs, ds)
-
-fn marked(l: Law, hs: List<Shrink>, ds: List<Def>) -> Result<Unit, String>
-    d = Kernel.Proof.findDef(l.ends, ds)
-    h = findShrink(l.ends, hs)
+fn marked(e: Ending, hs: List<Shrink>, ds: List<Def>) -> Result<Unit, String>
+    d = Kernel.Proof.findDef(e.f, ds)
+    h = findShrink(e.f, hs)
     match (d, h)
-        (Option.None, _) -> Result.Err("shrinks law {l.key} has no definition of {l.ends}")
-        (_, Option.None) -> Result.Err("shrinks law {l.key} has no contract for {l.ends}")
-        (Option.Some(defn), Option.Some(spec)) -> markedWith(l, defn, spec, hs, ds)
+        (Option.None, _) -> Result.Err("shrinks law {e.law.key} has no definition of {e.f}")
+        (_, Option.None) -> Result.Err("shrinks law {e.law.key} has no contract for {e.f}")
+        (Option.Some(defn), Option.Some(spec)) -> markedWith(e.law, defn, spec, hs, ds)
 
 fn markedWith(l: Law, d: Def, h: Shrink, hs: List<Shrink>, ds: List<Def>) -> Result<Unit, String>
     explicit = shrinkDefs(ds, hs)
@@ -98,7 +107,7 @@ fn shrinkDefs(ds: List<Def>, hs: List<Shrink>) -> List<Def>
             Option.Some(_) -> List.prepend(d, shrinkDefs(rest, hs))
             Option.None -> shrinkDefs(rest, hs)
 
-fn endingDefs(ds: List<Def>, ls: List<Law>) -> List<Def>
+fn endingDefs(ds: List<Def>, ls: List<Ending>) -> List<Def>
     match ds
         [] -> []
         [d, ..rest] -> match findEnding(d.name, ls)
@@ -256,7 +265,7 @@ fn andAll(ts: List<Term>) -> Term
             Term.TBool(true) -> t
             more -> Term.TBi("Bool.and", [t, more])
 
-fn gate(f: String, xs: List<Term>, laws: List<Law>, ds: List<Def>, hyps: List<Hyp>) -> Result<Unit, String>
+fn gate(f: String, xs: List<Term>, laws: List<Ending>, ds: List<Def>, hyps: List<Hyp>) -> Result<Unit, String>
     ? "A complete closed group opens only where this member's guard holds."
     d = Kernel.Proof.findDef(f, ds)
     l = findEnding(f, laws)
@@ -267,7 +276,7 @@ fn gate(f: String, xs: List<Term>, laws: List<Law>, ds: List<Def>, hyps: List<Hy
             (_, true) -> guardHolds(substAll(law.premise, zip(Kernel.Proof.givenNames(law.givens), xs))?, hyps)
         _ -> Result.Err("{f} has no checked shrinks contract")
 
-fn allClosed(ds: List<Def>, laws: List<Law>) -> Result<Unit, String>
+fn allClosed(ds: List<Def>, laws: List<Ending>) -> Result<Unit, String>
     match ds
         [] -> Result.Err("an empty recursive group cannot open")
         [d, ..rest] -> match findEnding(d.name, laws)

@@ -1056,7 +1056,7 @@ fn both_kernels_split_a_list_given_into_its_two_cases_and_refuse_mutations() {
     // The tail `t` of the first split no longer occurs in the claim, but it
     // stays a list variable: a later split may not name an element `t`,
     // which a split on `t` would then take for a list.
-    let reused = "(steps 18\n (obligation k ((xs (list int))) (none) (b true) (b true))\n (defs)\n (consts)\n (sums)\n (recs)\n (sigs)\n (laws)\n (proof (listcases xs (b true) (b true) (refl (b true)) (h t) (listcases xs (b true) (b true) (refl (b true)) (t u) (refl (b true))))))\n";
+    let reused = "(steps 22\n (obligation k (plain) ((xs (list int))) (none) (b true) (b true))\n (defs)\n (consts)\n (sums)\n (recs)\n (sigs)\n (shrinks)\n (laws)\n (proof (listcases xs (b true) (b true) (refl (b true)) (h t) (listcases xs (b true) (b true) (refl (b true)) (t u) (refl (b true))))))\n";
     let refused = aver::proof_kernel::verdict(reused);
     assert!(
         refused
@@ -4715,7 +4715,7 @@ fn joining_texts_is_never_read_as_int_arithmetic() {
     // made by hand.
     let script = |ty: &str| {
         format!(
-            "(steps 18 (obligation k ((a {ty}) (b {ty})) (none) (op + (v a) (v b)) (op + (v b) (v a))) (defs) (consts) (sums) (recs) (sigs) (laws) (proof (ring (op + (v a) (v b)) (op + (v b) (v a)))))"
+            "(steps 22 (obligation k (plain) ((a {ty}) (b {ty})) (none) (op + (v a) (v b)) (op + (v b) (v a))) (defs) (consts) (sums) (recs) (sigs) (shrinks) (laws) (proof (ring (op + (v a) (v b)) (op + (v b) (v a)))))"
         )
     };
     assert_eq!(

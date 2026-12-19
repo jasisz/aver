@@ -29,8 +29,8 @@ fn cases(goal: Goal) -> Result<Proof, String>
             false -> splitAll(goal, goal.finite)
 
 verify cases
-    cases(Kernel.Lib.goalFor(Law(key = "k", ends = "", givens = [], premise = [], lhs = Term.TInt(1), rhs = Term.TInt(1)))) => Result.Err("no given of finite type")
-    cases(Kernel.Lib.goalFor(Law(key = "k", ends = "", givens = [Kernel.Term.typed("b", Ty.TyBool)], premise = [], lhs = Term.TVar("b"), rhs = Term.TVar("b")))) => Result.Ok(Proof.PEnum("b", Term.TVar("b"), Term.TVar("b"), [Proof.PTrans([Term.TBool(false), Term.TBool(false), Term.TBool(false)], [Proof.PRefl(Term.TBool(false)), Proof.PSymm(Proof.PRefl(Term.TBool(false)))]), Proof.PTrans([Term.TBool(true), Term.TBool(true), Term.TBool(true)], [Proof.PRefl(Term.TBool(true)), Proof.PSymm(Proof.PRefl(Term.TBool(true)))])]))
+    cases(Kernel.Lib.goalFor(Law(key = "k", givens = [], premise = [], lhs = Term.TInt(1), rhs = Term.TInt(1)))) => Result.Err("no given of finite type")
+    cases(Kernel.Lib.goalFor(Law(key = "k", givens = [Kernel.Term.typed("b", Ty.TyBool)], premise = [], lhs = Term.TVar("b"), rhs = Term.TVar("b")))) => Result.Ok(Proof.PEnum("b", Term.TVar("b"), Term.TVar("b"), [Proof.PTrans([Term.TBool(false), Term.TBool(false), Term.TBool(false)], [Proof.PRefl(Term.TBool(false)), Proof.PSymm(Proof.PRefl(Term.TBool(false)))]), Proof.PTrans([Term.TBool(true), Term.TBool(true), Term.TBool(true)], [Proof.PRefl(Term.TBool(true)), Proof.PSymm(Proof.PRefl(Term.TBool(true)))])]))
 
 fn caseCount(gs: List<Given>) -> Int
     ? "How many cases splitting every given writes."
@@ -48,7 +48,7 @@ fn splitAll(goal: Goal, gs: List<Given>) -> Result<Proof, String>
         [g, ..rest] -> Result.Ok(Proof.PEnum(g.name, goal.obligation.lhs, goal.obligation.rhs, eachValue(goal, g.name, Kernel.Finite.values(g.fin), rest)?))
 
 verify splitAll
-    splitAll(Kernel.Lib.goalFor(Law(key = "k", ends = "", givens = [], premise = [], lhs = Term.TInt(1), rhs = Term.TInt(2))), []) => Result.Err("the sides stop at (i 1) and (i 2)")
+    splitAll(Kernel.Lib.goalFor(Law(key = "k", givens = [], premise = [], lhs = Term.TInt(1), rhs = Term.TInt(2))), []) => Result.Err("the sides stop at (i 1) and (i 2)")
 
 fn eachValue(goal: Goal, v: String, vals: List<Term>, rest: List<Given>) -> Result<List<Proof>, String>
     ? "One case per value, in the kernel's order: the goal with v replaced by the value."
@@ -57,7 +57,7 @@ fn eachValue(goal: Goal, v: String, vals: List<Term>, rest: List<Given>) -> Resu
         [x, ..xs] -> Result.Ok(List.prepend(splitAll(at(goal, v, x)?, rest)?, eachValue(goal, v, xs, rest)?))
 
 verify eachValue
-    eachValue(Kernel.Lib.goalFor(Law(key = "k", ends = "", givens = [], premise = [], lhs = Term.TVar("b"), rhs = Term.TVar("b"))), "b", [], []) => Result.Ok([])
+    eachValue(Kernel.Lib.goalFor(Law(key = "k", givens = [], premise = [], lhs = Term.TVar("b"), rhs = Term.TVar("b"))), "b", [], []) => Result.Ok([])
 
 fn leaf(goal: Goal) -> Result<Proof, String>
     ? "One case: impossible when the `when` reads false in it, otherwise close."
@@ -68,7 +68,7 @@ fn leaf(goal: Goal) -> Result<Proof, String>
             Result.Err(_) -> close(goal)
 
 verify leaf
-    leaf(Kernel.Lib.goalFor(Law(key = "k", ends = "", givens = [], premise = [Term.TBool(false)], lhs = Term.TInt(1), rhs = Term.TInt(2)))) => Result.Ok(Proof.PAbsurd(Proof.PTrans([Term.TBool(true), Term.TBool(false), Term.TBool(false)], [Proof.PSymm(Proof.PHyp("when")), Proof.PRefl(Term.TBool(false))]), Term.TInt(1), Term.TInt(2)))
+    leaf(Kernel.Lib.goalFor(Law(key = "k", givens = [], premise = [Term.TBool(false)], lhs = Term.TInt(1), rhs = Term.TInt(2)))) => Result.Ok(Proof.PAbsurd(Proof.PTrans([Term.TBool(true), Term.TBool(false), Term.TBool(false)], [Proof.PSymm(Proof.PHyp("when")), Proof.PRefl(Term.TBool(false))]), Term.TInt(1), Term.TInt(2)))
 
 fn at(goal: Goal, v: String, x: Term) -> Result<Goal, String>
     ? "The goal with v replaced by x in the claim, the `when` and every hypothesis, the way a split's case reads; v is no longer a given to split."
@@ -77,7 +77,7 @@ fn at(goal: Goal, v: String, x: Term) -> Result<Goal, String>
     Result.Ok(Goal.update(goal, obligation = claim, finite = withoutGiven(goal.finite, v), hyps = substHyps(goal.hyps, v, x)?))
 
 verify at
-    at(Kernel.Lib.goalFor(Law(key = "k", ends = "", givens = [Kernel.Term.typed("b", Ty.TyAny)], premise = [], lhs = Term.TVar("b"), rhs = Term.TInt(1))), "b", Term.TBool(true)) => Result.Ok(Kernel.Lib.goalFor(Law(key = "k", ends = "", givens = [Kernel.Term.typed("b", Ty.TyAny)], premise = [], lhs = Term.TBool(true), rhs = Term.TInt(1))))
+    at(Kernel.Lib.goalFor(Law(key = "k", givens = [Kernel.Term.typed("b", Ty.TyAny)], premise = [], lhs = Term.TVar("b"), rhs = Term.TInt(1))), "b", Term.TBool(true)) => Result.Ok(Kernel.Lib.goalFor(Law(key = "k", givens = [Kernel.Term.typed("b", Ty.TyAny)], premise = [], lhs = Term.TBool(true), rhs = Term.TInt(1))))
 
 fn withoutGiven(gs: List<Given>, v: String) -> List<Given>
     ? "The finite givens other than v."
@@ -113,7 +113,7 @@ fn assume(goal: Goal, name: String, lhs: Term, rhs: Term) -> Goal
     Goal.update(goal, hyps = List.prepend(Hyp(name = name, eqn = Eqn(lhs = lhs, rhs = rhs)), goal.hyps))
 
 verify assume
-    assume(Kernel.Lib.goalFor(Law(key = "k", ends = "", givens = [], premise = [], lhs = Term.TInt(1), rhs = Term.TInt(1))), "c", Term.TVar("x"), Term.TBool(true)).hyps => [Hyp(name = "c", eqn = Eqn(lhs = Term.TVar("x"), rhs = Term.TBool(true)))]
+    assume(Kernel.Lib.goalFor(Law(key = "k", givens = [], premise = [], lhs = Term.TInt(1), rhs = Term.TInt(1))), "c", Term.TVar("x"), Term.TBool(true)).hyps => [Hyp(name = "c", eqn = Eqn(lhs = Term.TVar("x"), rhs = Term.TBool(true)))]
 
 fn close(goal: Goal) -> Result<Proof, String>
     ? "lhs = n = rhs when both sides evaluate to the same n, rewriting by the goal's hypotheses (left side to right side) where evaluation stops."
@@ -127,8 +127,8 @@ fn close(goal: Goal) -> Result<Proof, String>
         false -> Result.Err("the sides stop at {Kernel.Wire.termText(l.to)} and {Kernel.Wire.termText(r.to)}")
 
 verify close
-    close(Kernel.Lib.goalFor(Law(key = "k", ends = "", givens = [], premise = [], lhs = Term.TInt(1), rhs = Term.TInt(2)))) => Result.Err("the sides stop at (i 1) and (i 2)")
-    close(assume(Kernel.Lib.goalFor(Law(key = "k", ends = "", givens = [Kernel.Term.typed("x", Ty.TyAny)], premise = [], lhs = Term.TVar("x"), rhs = Term.TInt(1))), "h", Term.TVar("x"), Term.TInt(1))) => Result.Ok(Proof.PTrans([Term.TVar("x"), Term.TInt(1), Term.TInt(1)], [Proof.PHyp("h"), Proof.PSymm(Proof.PRefl(Term.TInt(1)))]))
+    close(Kernel.Lib.goalFor(Law(key = "k", givens = [], premise = [], lhs = Term.TInt(1), rhs = Term.TInt(2)))) => Result.Err("the sides stop at (i 1) and (i 2)")
+    close(assume(Kernel.Lib.goalFor(Law(key = "k", givens = [Kernel.Term.typed("x", Ty.TyAny)], premise = [], lhs = Term.TVar("x"), rhs = Term.TInt(1))), "h", Term.TVar("x"), Term.TInt(1))) => Result.Ok(Proof.PTrans([Term.TVar("x"), Term.TInt(1), Term.TInt(1)], [Proof.PHyp("h"), Proof.PSymm(Proof.PRefl(Term.TInt(1)))]))
 
 fn rounds(s: Scope, hyps: List<Hyp>, t: Term, n: Int) -> Result<Rw, String>
     ? "Evaluate, rewrite once by a hypothesis, and repeat while n lasts."
@@ -264,7 +264,7 @@ fn splitBool(goal: Goal, on: Term, next: Fn(Goal) -> Result<Proof, String>) -> R
     Result.Ok(Proof.PCases(on, h, yes, no))
 
 verify splitBool
-    splitBool(Kernel.Lib.goalFor(Law(key = "k", ends = "", givens = [Kernel.Term.typed("x", Ty.TyAny)], premise = [], lhs = Term.TOp("<", Term.TVar("x"), Term.TInt(0)), rhs = Term.TOp("<", Term.TVar("x"), Term.TInt(0)))), Term.TOp("<", Term.TVar("x"), Term.TInt(0)), close) => Result.Ok(Proof.PCases(Term.TOp("<", Term.TVar("x"), Term.TInt(0)), "c", Proof.PTrans([Term.TOp("<", Term.TVar("x"), Term.TInt(0)), Term.TBool(true), Term.TOp("<", Term.TVar("x"), Term.TInt(0))], [Proof.PHyp("c"), Proof.PSymm(Proof.PHyp("c"))]), Proof.PTrans([Term.TOp("<", Term.TVar("x"), Term.TInt(0)), Term.TBool(false), Term.TOp("<", Term.TVar("x"), Term.TInt(0))], [Proof.PHyp("c"), Proof.PSymm(Proof.PHyp("c"))])))
+    splitBool(Kernel.Lib.goalFor(Law(key = "k", givens = [Kernel.Term.typed("x", Ty.TyAny)], premise = [], lhs = Term.TOp("<", Term.TVar("x"), Term.TInt(0)), rhs = Term.TOp("<", Term.TVar("x"), Term.TInt(0)))), Term.TOp("<", Term.TVar("x"), Term.TInt(0)), close) => Result.Ok(Proof.PCases(Term.TOp("<", Term.TVar("x"), Term.TInt(0)), "c", Proof.PTrans([Term.TOp("<", Term.TVar("x"), Term.TInt(0)), Term.TBool(true), Term.TOp("<", Term.TVar("x"), Term.TInt(0))], [Proof.PHyp("c"), Proof.PSymm(Proof.PHyp("c"))]), Proof.PTrans([Term.TOp("<", Term.TVar("x"), Term.TInt(0)), Term.TBool(false), Term.TOp("<", Term.TVar("x"), Term.TInt(0))], [Proof.PHyp("c"), Proof.PSymm(Proof.PHyp("c"))])))
 
 type Tactic
     Auto
@@ -314,9 +314,9 @@ fn runScript(goal: Goal, t: Tactic, answers: List<Answer>) -> Result<Proof, Stop
     within(Node(goal = goal, path = "", from = [], depth = 0), t, answers)
 
 verify runScript
-    runScript(Kernel.Lib.goalFor(Law(key = "k", ends = "", givens = [], premise = [], lhs = Term.TInt(1), rhs = Term.TInt(1))), Tactic.Auto, []) => Result.Err(Stop.Ask("auto\n(sub () (from) (hyps) (none) (i 1) (i 1))"))
-    runScript(Kernel.Lib.goalFor(Law(key = "k", ends = "", givens = [], premise = [], lhs = Term.TInt(1), rhs = Term.TInt(1))), Tactic.Auto, [Answer(key = "auto\n(sub () (from) (hyps) (none) (i 1) (i 1))", reply = Reply.Closed(0))]) => Result.Ok(Proof.PHyp("#0"))
-    runScript(Kernel.Lib.goalFor(Law(key = "k", ends = "", givens = [], premise = [], lhs = Term.TInt(1), rhs = Term.TInt(1))), Tactic.Plan("p"), [Answer(key = "plan p\n(sub () (from) (hyps) (none) (i 1) (i 1))", reply = Reply.Declined("no"))]) => Result.Err(Stop.Refused("Plan(p): no"))
+    runScript(Kernel.Lib.goalFor(Law(key = "k", givens = [], premise = [], lhs = Term.TInt(1), rhs = Term.TInt(1))), Tactic.Auto, []) => Result.Err(Stop.Ask("auto\n(sub () (from) (hyps) (none) (i 1) (i 1))"))
+    runScript(Kernel.Lib.goalFor(Law(key = "k", givens = [], premise = [], lhs = Term.TInt(1), rhs = Term.TInt(1))), Tactic.Auto, [Answer(key = "auto\n(sub () (from) (hyps) (none) (i 1) (i 1))", reply = Reply.Closed(0))]) => Result.Ok(Proof.PHyp("#0"))
+    runScript(Kernel.Lib.goalFor(Law(key = "k", givens = [], premise = [], lhs = Term.TInt(1), rhs = Term.TInt(1))), Tactic.Plan("p"), [Answer(key = "plan p\n(sub () (from) (hyps) (none) (i 1) (i 1))", reply = Reply.Declined("no"))]) => Result.Err(Stop.Refused("Plan(p): no"))
 
 fn within(n: Node, t: Tactic, answers: List<Answer>) -> Result<Proof, Stop>
     ? "Run the script t at one node of the proof."
@@ -332,7 +332,7 @@ fn within(n: Node, t: Tactic, answers: List<Answer>) -> Result<Proof, Stop>
         Tactic.First(ts) -> first(n, ts, 1, [], answers)
 
 verify within
-    within(Node(goal = Kernel.Lib.goalFor(Law(key = "k", ends = "", givens = [], premise = [], lhs = Term.TInt(1), rhs = Term.TInt(1))), path = "", from = [], depth = 0), Tactic.First([]), []) => Result.Err(Stop.Refused("First: none closes: "))
+    within(Node(goal = Kernel.Lib.goalFor(Law(key = "k", givens = [], premise = [], lhs = Term.TInt(1), rhs = Term.TInt(1))), path = "", from = [], depth = 0), Tactic.First([]), []) => Result.Err(Stop.Refused("First: none closes: "))
 
 fn refutedByWhen(goal: Goal) -> Result<Proof, String>
     ? "The claim in a case its `when` rules out, such as an empty list under a length bound: Auto tries this itself before it asks for the automatic steps."
@@ -341,15 +341,15 @@ fn refutedByWhen(goal: Goal) -> Result<Proof, String>
         Option.Some(p) -> Kernel.Lib.whenRefutes(Kernel.Lib.scope(goal), p, goal.obligation.lhs, goal.obligation.rhs)
 
 verify refutedByWhen
-    refutedByWhen(Kernel.Lib.goalFor(Law(key = "k", ends = "", givens = [], premise = [Term.TBool(false)], lhs = Term.TInt(1), rhs = Term.TInt(2)))) => Result.Ok(Proof.PAbsurd(Proof.PTrans([Term.TBool(true), Term.TBool(false), Term.TBool(false)], [Proof.PSymm(Proof.PHyp("when")), Proof.PRefl(Term.TBool(false))]), Term.TInt(1), Term.TInt(2)))
-    refutedByWhen(Kernel.Lib.goalFor(Law(key = "k", ends = "", givens = [], premise = [], lhs = Term.TInt(1), rhs = Term.TInt(2)))) => Result.Err("no `when`")
+    refutedByWhen(Kernel.Lib.goalFor(Law(key = "k", givens = [], premise = [Term.TBool(false)], lhs = Term.TInt(1), rhs = Term.TInt(2)))) => Result.Ok(Proof.PAbsurd(Proof.PTrans([Term.TBool(true), Term.TBool(false), Term.TBool(false)], [Proof.PSymm(Proof.PHyp("when")), Proof.PRefl(Term.TBool(false))]), Term.TInt(1), Term.TInt(2)))
+    refutedByWhen(Kernel.Lib.goalFor(Law(key = "k", givens = [], premise = [], lhs = Term.TInt(1), rhs = Term.TInt(2)))) => Result.Err("no `when`")
 
 fn down(n: Node, label: String) -> Node
     ? "The same node, one step deeper in the script's path."
     Node.update(n, path = joinPath(n.path, label))
 
 verify down
-    down(Node(goal = Kernel.Lib.goalFor(Law(key = "k", ends = "", givens = [], premise = [], lhs = Term.TInt(1), rhs = Term.TInt(1))), path = "Cases", from = [], depth = 0), "Auto").path => "Cases/Auto"
+    down(Node(goal = Kernel.Lib.goalFor(Law(key = "k", givens = [], premise = [], lhs = Term.TInt(1), rhs = Term.TInt(1))), path = "Cases", from = [], depth = 0), "Auto").path => "Cases/Auto"
 
 fn joinPath(path: String, label: String) -> String
     ? "A path in the script one node deeper."
@@ -380,7 +380,7 @@ fn asked(n: Node, label: String, key: String, answers: List<Answer>) -> Result<P
             false -> within(Node.update(here, depth = n.depth + 1), next, answers)
 
 verify asked
-    asked(Node(goal = Kernel.Lib.goalFor(Law(key = "k", ends = "", givens = [], premise = [], lhs = Term.TInt(1), rhs = Term.TInt(1))), path = "", from = [], depth = 64), "Plan(p)", "q", [Answer(key = "q", reply = Reply.Script(Tactic.Plan("p")))]) => Result.Err(Stop.Refused("Plan(p): more than 64 plans run inside one another"))
+    asked(Node(goal = Kernel.Lib.goalFor(Law(key = "k", givens = [], premise = [], lhs = Term.TInt(1), rhs = Term.TInt(1))), path = "", from = [], depth = 64), "Plan(p)", "q", [Answer(key = "q", reply = Reply.Script(Tactic.Plan("p")))]) => Result.Err(Stop.Refused("Plan(p): more than 64 plans run inside one another"))
 
 fn lookup(answers: List<Answer>, key: String) -> Option<Reply>
     ? "The compiler's answer to the question key, if it gave one."
@@ -404,7 +404,7 @@ fn first(n: Node, ts: List<Tactic>, i: Int, whys: List<String>, answers: List<An
             Result.Err(Stop.Refused(why)) -> first(n, rest, i + 1, List.prepend("{i}. {why}", whys), answers)
 
 verify first
-    first(Node(goal = Kernel.Lib.goalFor(Law(key = "k", ends = "", givens = [], premise = [], lhs = Term.TInt(1), rhs = Term.TInt(1))), path = "Cases", from = [], depth = 0), [Tactic.Cases(Tactic.Auto)], 1, [], []) => Result.Err(Stop.Refused("Cases/First: none closes: 1. Cases: no given of finite type"))
+    first(Node(goal = Kernel.Lib.goalFor(Law(key = "k", givens = [], premise = [], lhs = Term.TInt(1), rhs = Term.TInt(1))), path = "Cases", from = [], depth = 0), [Tactic.Cases(Tactic.Auto)], 1, [], []) => Result.Err(Stop.Refused("Cases/First: none closes: 1. Cases: no given of finite type"))
 
 fn casesAt(n: Node, next: Tactic, answers: List<Answer>) -> Result<Proof, Stop>
     ? "Split every given of finite type into its values, as the standard plan cases does, and run next in each case."
@@ -416,7 +416,7 @@ fn casesAt(n: Node, next: Tactic, answers: List<Answer>) -> Result<Proof, Stop>
             false -> eachGiven(n, gs, next, answers)
 
 verify casesAt
-    casesAt(Node(goal = Kernel.Lib.goalFor(Law(key = "k", ends = "", givens = [], premise = [], lhs = Term.TInt(1), rhs = Term.TInt(1))), path = "Cases", from = [], depth = 0), Tactic.Auto, []) => Result.Err(Stop.Refused("Cases: no given of finite type"))
+    casesAt(Node(goal = Kernel.Lib.goalFor(Law(key = "k", givens = [], premise = [], lhs = Term.TInt(1), rhs = Term.TInt(1))), path = "Cases", from = [], depth = 0), Tactic.Auto, []) => Result.Err(Stop.Refused("Cases: no given of finite type"))
 
 fn eachGiven(n: Node, gs: List<Given>, next: Tactic, answers: List<Answer>) -> Result<Proof, Stop>
     ? "Split the first given, the rest inside each of its cases; with none left, run next."
@@ -426,7 +426,7 @@ fn eachGiven(n: Node, gs: List<Given>, next: Tactic, answers: List<Answer>) -> R
         [g, ..rest] -> Result.Ok(Proof.PEnum(g.name, ob.lhs, ob.rhs, eachCase(n, g.name, Kernel.Finite.values(g.fin), rest, next, answers)?))
 
 verify eachGiven
-    eachGiven(Node(goal = Kernel.Lib.goalFor(Law(key = "k", ends = "", givens = [], premise = [], lhs = Term.TInt(1), rhs = Term.TInt(1))), path = "", from = [], depth = 0), [], Tactic.First([]), []) => Result.Err(Stop.Refused("First: none closes: "))
+    eachGiven(Node(goal = Kernel.Lib.goalFor(Law(key = "k", givens = [], premise = [], lhs = Term.TInt(1), rhs = Term.TInt(1))), path = "", from = [], depth = 0), [], Tactic.First([]), []) => Result.Err(Stop.Refused("First: none closes: "))
 
 fn eachCase(n: Node, v: String, vals: List<Term>, rest: List<Given>, next: Tactic, answers: List<Answer>) -> Result<List<Proof>, Stop>
     ? "One case per value, in the kernel's order, its path naming the value."
@@ -435,7 +435,7 @@ fn eachCase(n: Node, v: String, vals: List<Term>, rest: List<Given>, next: Tacti
         [x, ..xs] -> Result.Ok(List.prepend(eachGiven(caseNode(n, v, x)?, rest, next, answers)?, eachCase(n, v, xs, rest, next, answers)?))
 
 verify eachCase
-    eachCase(Node(goal = Kernel.Lib.goalFor(Law(key = "k", ends = "", givens = [], premise = [], lhs = Term.TInt(1), rhs = Term.TInt(1))), path = "", from = [], depth = 0), "b", [], [], Tactic.Auto, []) => Result.Ok([])
+    eachCase(Node(goal = Kernel.Lib.goalFor(Law(key = "k", givens = [], premise = [], lhs = Term.TInt(1), rhs = Term.TInt(1))), path = "", from = [], depth = 0), "b", [], [], Tactic.Auto, []) => Result.Ok([])
 
 fn caseNode(n: Node, v: String, x: Term) -> Result<Node, Stop>
     ? "The node where v is the value x."
@@ -444,7 +444,7 @@ fn caseNode(n: Node, v: String, x: Term) -> Result<Node, Stop>
         Result.Err(why) -> Result.Err(Stop.Refused("{n.path}: {why}"))
 
 verify caseNode
-    caseNode(Node(goal = Kernel.Lib.goalFor(Law(key = "k", ends = "", givens = [Kernel.Term.typed("b", Ty.TyAny)], premise = [], lhs = Term.TVar("b"), rhs = Term.TVar("b"))), path = "Cases", from = [], depth = 0), "b", Term.TBool(true)) => Result.Ok(Node(goal = Kernel.Lib.goalFor(Law(key = "k", ends = "", givens = [Kernel.Term.typed("b", Ty.TyAny)], premise = [], lhs = Term.TBool(true), rhs = Term.TBool(true))), path = "Cases/b = true", from = [], depth = 0))
+    caseNode(Node(goal = Kernel.Lib.goalFor(Law(key = "k", givens = [Kernel.Term.typed("b", Ty.TyAny)], premise = [], lhs = Term.TVar("b"), rhs = Term.TVar("b"))), path = "Cases", from = [], depth = 0), "b", Term.TBool(true)) => Result.Ok(Node(goal = Kernel.Lib.goalFor(Law(key = "k", givens = [Kernel.Term.typed("b", Ty.TyAny)], premise = [], lhs = Term.TBool(true), rhs = Term.TBool(true))), path = "Cases/b = true", from = [], depth = 0))
 
 fn valueText(x: Term) -> String
     ? "A value of a finite type as Aver writes it, for a path; a record or tuple value is only described."
@@ -467,7 +467,7 @@ fn listStep(n: Node, v: String, h: String, tl: String, nil: Tactic, cons: Tactic
         Option.None -> listCases(n, v, h, tl, nil, cons, induct, used, answers)
 
 verify listStep
-    listStep(Node(goal = Kernel.Lib.goalFor(Law(key = "k", ends = "", givens = [Kernel.Term.typed("xs", Ty.TyAny)], premise = [], lhs = Term.TVar("xs"), rhs = Term.TVar("xs"))), path = "Split(xs)", from = [], depth = 0), "xs", "h", "t", Tactic.Auto, Tactic.Auto, false, []) => Result.Err(Stop.Refused("Split(xs): xs is not a list variable here"))
+    listStep(Node(goal = Kernel.Lib.goalFor(Law(key = "k", givens = [Kernel.Term.typed("xs", Ty.TyAny)], premise = [], lhs = Term.TVar("xs"), rhs = Term.TVar("xs"))), path = "Split(xs)", from = [], depth = 0), "xs", "h", "t", Tactic.Auto, Tactic.Auto, false, []) => Result.Err(Stop.Refused("Split(xs): xs is not a list variable here"))
 
 fn listStepRefusal(goal: Goal, v: String, h: String, tl: String, induct: Bool, used: List<String>) -> Option<String>
     ? "Why the list split or induction cannot be written, if it cannot."
@@ -481,16 +481,16 @@ fn listStepRefusal(goal: Goal, v: String, h: String, tl: String, induct: Bool, u
             false -> Option.None
 
 verify listStepRefusal
-    listStepRefusal(Kernel.Lib.goalFor(Law(key = "k", ends = "", givens = [Kernel.Term.typed("xs", Ty.TyList(Ty.TyInt))], premise = [], lhs = Term.TVar("xs"), rhs = Term.TVar("xs"))), "xs", "xs", "t", false, ["xs"]) => Option.Some("the name xs is already taken")
-    listStepRefusal(Kernel.Lib.goalFor(Law(key = "k", ends = "", givens = [Kernel.Term.typed("xs", Ty.TyList(Ty.TyInt))], premise = [Term.TVar("xs")], lhs = Term.TVar("xs"), rhs = Term.TVar("xs"))), "xs", "h", "t", true, ["xs"]) => Option.Some("a hypothesis or the `when` mentions xs, so the claim at the tail is not a hypothesis the kernel allows; use Split")
-    listStepRefusal(Kernel.Lib.goalFor(Law(key = "k", ends = "", givens = [Kernel.Term.typed("xs", Ty.TyList(Ty.TyInt))], premise = [], lhs = Term.TVar("xs"), rhs = Term.TVar("xs"))), "xs", "h", "h", false, ["xs"]) => Option.Some("the head and the tail need two names, not h twice")
+    listStepRefusal(Kernel.Lib.goalFor(Law(key = "k", givens = [Kernel.Term.typed("xs", Ty.TyList(Ty.TyInt))], premise = [], lhs = Term.TVar("xs"), rhs = Term.TVar("xs"))), "xs", "xs", "t", false, ["xs"]) => Option.Some("the name xs is already taken")
+    listStepRefusal(Kernel.Lib.goalFor(Law(key = "k", givens = [Kernel.Term.typed("xs", Ty.TyList(Ty.TyInt))], premise = [Term.TVar("xs")], lhs = Term.TVar("xs"), rhs = Term.TVar("xs"))), "xs", "h", "t", true, ["xs"]) => Option.Some("a hypothesis or the `when` mentions xs, so the claim at the tail is not a hypothesis the kernel allows; use Split")
+    listStepRefusal(Kernel.Lib.goalFor(Law(key = "k", givens = [Kernel.Term.typed("xs", Ty.TyList(Ty.TyInt))], premise = [], lhs = Term.TVar("xs"), rhs = Term.TVar("xs"))), "xs", "h", "h", false, ["xs"]) => Option.Some("the head and the tail need two names, not h twice")
 
 fn mentionedBelow(goal: Goal, v: String) -> Bool
     ? "Whether the `when` or a hypothesis mentions v."
     List.contains(Kernel.Subst.freeVarsAll(List.concat(goal.obligation.premise, hypTerms(goal.hyps))), v)
 
 verify mentionedBelow
-    mentionedBelow(Kernel.Lib.goalFor(Law(key = "k", ends = "", givens = [], premise = [], lhs = Term.TVar("xs"), rhs = Term.TVar("xs"))), "xs") => false
+    mentionedBelow(Kernel.Lib.goalFor(Law(key = "k", givens = [], premise = [], lhs = Term.TVar("xs"), rhs = Term.TVar("xs"))), "xs") => false
 
 fn hypTerms(hs: List<Hyp>) -> List<Term>
     ? "Both sides of every hypothesis."
@@ -516,7 +516,7 @@ fn listCases(n: Node, v: String, h: String, tl: String, nil: Tactic, cons: Tacti
         false -> Result.Ok(Proof.PListCases(v, ob.lhs, ob.rhs, nilProof, h, tl, consProof))
 
 verify listCases
-    listCases(Node(goal = Kernel.Lib.goalFor(Law(key = "k", ends = "", givens = [Kernel.Term.typed("xs", Ty.TyList(Ty.TyInt))], premise = [], lhs = Term.TVar("xs"), rhs = Term.TVar("xs"))), path = "", from = [], depth = 0), "xs", "h", "t", Tactic.Auto, Tactic.Auto, false, ["xs"], []) => Result.Err(Stop.Ask("auto\n(sub () (from) (hyps) (none) (list) (list))"))
+    listCases(Node(goal = Kernel.Lib.goalFor(Law(key = "k", givens = [Kernel.Term.typed("xs", Ty.TyList(Ty.TyInt))], premise = [], lhs = Term.TVar("xs"), rhs = Term.TVar("xs"))), path = "", from = [], depth = 0), "xs", "h", "t", Tactic.Auto, Tactic.Auto, false, ["xs"], []) => Result.Err(Stop.Ask("auto\n(sub () (from) (hyps) (none) (list) (list))"))
 
 fn substituted(n: Node, r: Result<Goal, String>) -> Result<Goal, Stop>
     ? "A goal with a variable replaced, or the refusal at this node."
@@ -525,7 +525,7 @@ fn substituted(n: Node, r: Result<Goal, String>) -> Result<Goal, Stop>
         Result.Err(why) -> Result.Err(Stop.Refused("{n.path}: {why}"))
 
 verify substituted
-    substituted(Node(goal = Kernel.Lib.goalFor(Law(key = "k", ends = "", givens = [], premise = [], lhs = Term.TInt(1), rhs = Term.TInt(1))), path = "Split(xs)", from = [], depth = 0), Result.Err("no")) => Result.Err(Stop.Refused("Split(xs): no"))
+    substituted(Node(goal = Kernel.Lib.goalFor(Law(key = "k", givens = [], premise = [], lhs = Term.TInt(1), rhs = Term.TInt(1))), path = "Split(xs)", from = [], depth = 0), Result.Err("no")) => Result.Err(Stop.Refused("Split(xs): no"))
 
 fn withIh(goal: Goal, induct: Bool, ih: String, ob: Law, v: String, tl: Term) -> Result<Goal, Stop>
     ? "The cell case's goal, with the claim at the tail as hypothesis ih when this is an induction."
@@ -534,7 +534,7 @@ fn withIh(goal: Goal, induct: Bool, ih: String, ob: Law, v: String, tl: Term) ->
         true -> withIhOf(goal, ih, Kernel.Lib.substitute(ob.lhs, v, tl), Kernel.Lib.substitute(ob.rhs, v, tl))
 
 verify withIh
-    withIh(Kernel.Lib.goalFor(Law(key = "k", ends = "", givens = [], premise = [], lhs = Term.TInt(1), rhs = Term.TInt(1))), false, "ih", Law(key = "k", ends = "", givens = [], premise = [], lhs = Term.TInt(1), rhs = Term.TInt(1)), "xs", Term.TVar("t")) => Result.Ok(Kernel.Lib.goalFor(Law(key = "k", ends = "", givens = [], premise = [], lhs = Term.TInt(1), rhs = Term.TInt(1))))
+    withIh(Kernel.Lib.goalFor(Law(key = "k", givens = [], premise = [], lhs = Term.TInt(1), rhs = Term.TInt(1))), false, "ih", Law(key = "k", givens = [], premise = [], lhs = Term.TInt(1), rhs = Term.TInt(1)), "xs", Term.TVar("t")) => Result.Ok(Kernel.Lib.goalFor(Law(key = "k", givens = [], premise = [], lhs = Term.TInt(1), rhs = Term.TInt(1))))
 
 fn withIhOf(goal: Goal, ih: String, l: Result<Term, String>, r: Result<Term, String>) -> Result<Goal, Stop>
     ? "The goal with ih: l = r in front of its hypotheses."
@@ -544,14 +544,14 @@ fn withIhOf(goal: Goal, ih: String, l: Result<Term, String>, r: Result<Term, Str
         (_, Result.Err(why)) -> Result.Err(Stop.Refused(why))
 
 verify withIhOf
-    withIhOf(Kernel.Lib.goalFor(Law(key = "k", ends = "", givens = [], premise = [], lhs = Term.TInt(1), rhs = Term.TInt(1))), "ih", Result.Ok(Term.TVar("a")), Result.Ok(Term.TVar("b"))) => Result.Ok(Goal.update(Kernel.Lib.goalFor(Law(key = "k", ends = "", givens = [], premise = [], lhs = Term.TInt(1), rhs = Term.TInt(1))), hyps = [Hyp(name = "ih", eqn = Eqn(lhs = Term.TVar("a"), rhs = Term.TVar("b")))]))
+    withIhOf(Kernel.Lib.goalFor(Law(key = "k", givens = [], premise = [], lhs = Term.TInt(1), rhs = Term.TInt(1))), "ih", Result.Ok(Term.TVar("a")), Result.Ok(Term.TVar("b"))) => Result.Ok(Goal.update(Kernel.Lib.goalFor(Law(key = "k", givens = [], premise = [], lhs = Term.TInt(1), rhs = Term.TInt(1))), hyps = [Hyp(name = "ih", eqn = Eqn(lhs = Term.TVar("a"), rhs = Term.TVar("b")))]))
 
 fn withoutList(goal: Goal, v: String) -> Goal
     ? "The goal once v is gone: no longer a given or a list variable."
     Goal.update(goal, obligation = Law.update(goal.obligation, givens = withoutVar(goal.obligation.givens, v)), lists = without(goal.lists, v))
 
 verify withoutList
-    withoutList(Kernel.Lib.goalFor(Law(key = "k", ends = "", givens = [Kernel.Term.typed("xs", Ty.TyList(Ty.TyInt))], premise = [], lhs = Term.TInt(1), rhs = Term.TInt(1))), "xs") => Kernel.Lib.goalFor(Law(key = "k", ends = "", givens = [], premise = [], lhs = Term.TInt(1), rhs = Term.TInt(1)))
+    withoutList(Kernel.Lib.goalFor(Law(key = "k", givens = [Kernel.Term.typed("xs", Ty.TyList(Ty.TyInt))], premise = [], lhs = Term.TInt(1), rhs = Term.TInt(1))), "xs") => Kernel.Lib.goalFor(Law(key = "k", givens = [], premise = [], lhs = Term.TInt(1), rhs = Term.TInt(1)))
 
 fn withoutVar(gs: List<TypedVar>, v: String) -> List<TypedVar>
     ? "The givens other than v."
@@ -570,8 +570,8 @@ fn opened(goal: Goal, v: String, h: String, tl: String) -> Goal
     Kernel.Wire.withGivens(withoutList(goal, v), [Kernel.Term.typed(h, elem), Kernel.Term.typed(tl, Ty.TyList(elem))])
 
 verify opened
-    opened(Kernel.Lib.goalFor(Law(key = "k", ends = "", givens = [Kernel.Term.typed("xs", Ty.TyList(Ty.TyInt))], premise = [], lhs = Term.TInt(1), rhs = Term.TInt(1))), "xs", "h", "t") => Kernel.Lib.goalFor(Law(key = "k", ends = "", givens = [Kernel.Term.typed("h", Ty.TyInt), Kernel.Term.typed("t", Ty.TyList(Ty.TyInt))], premise = [], lhs = Term.TInt(1), rhs = Term.TInt(1)))
-    opened(Kernel.Lib.goalFor(Law(key = "k", ends = "", givens = [Kernel.Term.typed("xs", Ty.TyList(Ty.TyBool))], premise = [], lhs = Term.TInt(1), rhs = Term.TInt(1))), "xs", "h", "t").finite => [Given(name = "h", fin = Fin.FBool)]
+    opened(Kernel.Lib.goalFor(Law(key = "k", givens = [Kernel.Term.typed("xs", Ty.TyList(Ty.TyInt))], premise = [], lhs = Term.TInt(1), rhs = Term.TInt(1))), "xs", "h", "t") => Kernel.Lib.goalFor(Law(key = "k", givens = [Kernel.Term.typed("h", Ty.TyInt), Kernel.Term.typed("t", Ty.TyList(Ty.TyInt))], premise = [], lhs = Term.TInt(1), rhs = Term.TInt(1)))
+    opened(Kernel.Lib.goalFor(Law(key = "k", givens = [Kernel.Term.typed("xs", Ty.TyList(Ty.TyBool))], premise = [], lhs = Term.TInt(1), rhs = Term.TInt(1))), "xs", "h", "t").finite => [Given(name = "h", fin = Fin.FBool)]
 
 fn elemType(gs: List<TypedVar>, v: String) -> Ty
     ? "What the list given v holds; anything when the goal does not say."
@@ -604,7 +604,7 @@ fn boolStep(n: Node, c: Term, yes: Tactic, no: Tactic, answers: List<Answer>) ->
     Result.Ok(Proof.PCases(c, h, t, f))
 
 verify boolStep
-    boolStep(Node(goal = Kernel.Lib.goalFor(Law(key = "k", ends = "", givens = [], premise = [], lhs = Term.TInt(1), rhs = Term.TInt(1))), path = "SplitBool", from = [], depth = 0), Term.TVar("b"), Tactic.First([]), Tactic.Auto, []) => Result.Err(Stop.Refused("SplitBool/true/First: none closes: "))
+    boolStep(Node(goal = Kernel.Lib.goalFor(Law(key = "k", givens = [], premise = [], lhs = Term.TInt(1), rhs = Term.TInt(1))), path = "SplitBool", from = [], depth = 0), Term.TVar("b"), Tactic.First([]), Tactic.Auto, []) => Result.Err(Stop.Refused("SplitBool/true/First: none closes: "))
 
 fn subText(n: Node) -> String
     ? "The goal at a node, as the compiler reads a question about it: (sub ((NAME TYPE)…) (from (NAME head|tail LIST)…) (hyps (NAME TERM TERM)…) PREMISE TERM TERM)."
@@ -617,7 +617,7 @@ fn subText(n: Node) -> String
     "(sub ({givens}) {headedText("from", from)} {headedText("hyps", hyps)} {premiseText(ob.premise)} {Kernel.Wire.termText(ob.lhs)} {Kernel.Wire.termText(ob.rhs)})"
 
 verify subText
-    subText(Node(goal = Goal.update(Kernel.Lib.goalFor(Law(key = "k", ends = "", givens = [Kernel.Term.typed("xs", Ty.TyList(Ty.TyInt)), Kernel.Term.typed("b", Ty.TyBool), Kernel.Term.typed("n", Ty.TyInt), Kernel.Term.typed("z", Ty.TyStr)], premise = [Term.TVar("b")], lhs = Term.TVar("xs"), rhs = Term.TVar("xs"))), hyps = [Hyp(name = "c", eqn = Eqn(lhs = Term.TVar("b"), rhs = Term.TBool(true)))]), path = "", from = [Origin(name = "xs", part = "tail", list = "ys")], depth = 0)) => "(sub ((xs (list int)) (b bool) (n int) (z str)) (from (xs tail ys)) (hyps (c (v b) (b true))) (v b) (v xs) (v xs))"
+    subText(Node(goal = Goal.update(Kernel.Lib.goalFor(Law(key = "k", givens = [Kernel.Term.typed("xs", Ty.TyList(Ty.TyInt)), Kernel.Term.typed("b", Ty.TyBool), Kernel.Term.typed("n", Ty.TyInt), Kernel.Term.typed("z", Ty.TyStr)], premise = [Term.TVar("b")], lhs = Term.TVar("xs"), rhs = Term.TVar("xs"))), hyps = [Hyp(name = "c", eqn = Eqn(lhs = Term.TVar("b"), rhs = Term.TBool(true)))]), path = "", from = [Origin(name = "xs", part = "tail", list = "ys")], depth = 0)) => "(sub ((xs (list int)) (b bool) (n int) (z str)) (from (xs tail ys)) (hyps (c (v b) (b true))) (v b) (v xs) (v xs))"
 
 fn headedText(head: String, body: String) -> String
     ? "(HEAD BODY), or (HEAD) when the body is empty."
@@ -672,9 +672,9 @@ fn readSub(base: Goal, text: String) -> Result<Goal, String>
         false -> subOf(base, Kernel.Sexp.readAll(text)?)
 
 verify readSub
-    readSub(Kernel.Lib.goalFor(Law(key = "k", ends = "", givens = [], premise = [], lhs = Term.TInt(1), rhs = Term.TInt(1))), "") => Result.Ok(Kernel.Lib.goalFor(Law(key = "k", ends = "", givens = [], premise = [], lhs = Term.TInt(1), rhs = Term.TInt(1))))
-    readSub(Kernel.Lib.goalFor(Law(key = "k", ends = "", givens = [], premise = [], lhs = Term.TInt(1), rhs = Term.TInt(1))), "(sub ((xs (list int)) (b bool) (n int) (z str)) (from (xs tail ys)) (hyps (c (v b) (b true))) (v b) (v xs) (v xs))") => Result.Ok(Goal.update(Kernel.Lib.goalFor(Law(key = "k", ends = "", givens = [Kernel.Term.typed("xs", Ty.TyList(Ty.TyInt)), Kernel.Term.typed("b", Ty.TyBool), Kernel.Term.typed("n", Ty.TyInt), Kernel.Term.typed("z", Ty.TyStr)], premise = [Term.TVar("b")], lhs = Term.TVar("xs"), rhs = Term.TVar("xs"))), hyps = [Hyp(name = "c", eqn = Eqn(lhs = Term.TVar("b"), rhs = Term.TBool(true)))]))
-    readSub(Kernel.Lib.goalFor(Law(key = "k", ends = "", givens = [], premise = [], lhs = Term.TInt(1), rhs = Term.TInt(1))), "(sub)") => Result.Err("malformed question")
+    readSub(Kernel.Lib.goalFor(Law(key = "k", givens = [], premise = [], lhs = Term.TInt(1), rhs = Term.TInt(1))), "") => Result.Ok(Kernel.Lib.goalFor(Law(key = "k", givens = [], premise = [], lhs = Term.TInt(1), rhs = Term.TInt(1))))
+    readSub(Kernel.Lib.goalFor(Law(key = "k", givens = [], premise = [], lhs = Term.TInt(1), rhs = Term.TInt(1))), "(sub ((xs (list int)) (b bool) (n int) (z str)) (from (xs tail ys)) (hyps (c (v b) (b true))) (v b) (v xs) (v xs))") => Result.Ok(Goal.update(Kernel.Lib.goalFor(Law(key = "k", givens = [Kernel.Term.typed("xs", Ty.TyList(Ty.TyInt)), Kernel.Term.typed("b", Ty.TyBool), Kernel.Term.typed("n", Ty.TyInt), Kernel.Term.typed("z", Ty.TyStr)], premise = [Term.TVar("b")], lhs = Term.TVar("xs"), rhs = Term.TVar("xs"))), hyps = [Hyp(name = "c", eqn = Eqn(lhs = Term.TVar("b"), rhs = Term.TBool(true)))]))
+    readSub(Kernel.Lib.goalFor(Law(key = "k", givens = [], premise = [], lhs = Term.TInt(1), rhs = Term.TInt(1))), "(sub)") => Result.Err("malformed question")
 
 fn subOf(base: Goal, s: Sexp) -> Result<Goal, String>
     ? "The goal of a read (sub …)."
@@ -683,8 +683,8 @@ fn subOf(base: Goal, s: Sexp) -> Result<Goal, String>
         _ -> Result.Err("malformed question")
 
 verify subOf
-    subOf(Kernel.Lib.goalFor(Law(key = "k", ends = "", givens = [], premise = [], lhs = Term.TInt(1), rhs = Term.TInt(1))), Sexp.Atom("x")) => Result.Err("malformed question")
-    subOf(Kernel.Lib.goalFor(Law(key = "k", ends = "", givens = [], premise = [], lhs = Term.TInt(1), rhs = Term.TInt(1))), Sexp.Node([Sexp.Atom("sub"), Sexp.Node([Sexp.Atom("n")]), Sexp.Node([Sexp.Atom("from")]), Sexp.Node([Sexp.Atom("hyps")]), Sexp.Node([Sexp.Atom("none")]), Sexp.Node([Sexp.Atom("unit")]), Sexp.Node([Sexp.Atom("unit")])])) => Result.Err("malformed typed name")
+    subOf(Kernel.Lib.goalFor(Law(key = "k", givens = [], premise = [], lhs = Term.TInt(1), rhs = Term.TInt(1))), Sexp.Atom("x")) => Result.Err("malformed question")
+    subOf(Kernel.Lib.goalFor(Law(key = "k", givens = [], premise = [], lhs = Term.TInt(1), rhs = Term.TInt(1))), Sexp.Node([Sexp.Atom("sub"), Sexp.Node([Sexp.Atom("n")]), Sexp.Node([Sexp.Atom("from")]), Sexp.Node([Sexp.Atom("hyps")]), Sexp.Node([Sexp.Atom("none")]), Sexp.Node([Sexp.Atom("unit")]), Sexp.Node([Sexp.Atom("unit")])])) => Result.Err("malformed typed name")
 
 fn readPremise(s: Sexp) -> Result<List<Term>, String>
     ? "(none), or the `when`."
@@ -700,7 +700,7 @@ fn subGoal(g: Goal, premise: List<Term>, l: Term, r: Term, hyps: List<Hyp>) -> R
     Result.Ok(Goal.update(g, obligation = Law.update(g.obligation, premise = premise, lhs = l, rhs = r), hyps = hyps))
 
 verify subGoal
-    subGoal(Kernel.Lib.goalFor(Law(key = "k", ends = "", givens = [], premise = [], lhs = Term.TInt(1), rhs = Term.TInt(1))), [], Term.TInt(2), Term.TInt(2), []) => Result.Ok(Kernel.Lib.goalFor(Law(key = "k", ends = "", givens = [], premise = [], lhs = Term.TInt(2), rhs = Term.TInt(2))))
+    subGoal(Kernel.Lib.goalFor(Law(key = "k", givens = [], premise = [], lhs = Term.TInt(1), rhs = Term.TInt(1))), [], Term.TInt(2), Term.TInt(2), []) => Result.Ok(Kernel.Lib.goalFor(Law(key = "k", givens = [], premise = [], lhs = Term.TInt(2), rhs = Term.TInt(2))))
 
 fn readHyps(ss: List<Sexp>) -> Result<List<Hyp>, String>
     ? "(NAME TERM TERM)…, the first the newest, as a goal lists its hypotheses."

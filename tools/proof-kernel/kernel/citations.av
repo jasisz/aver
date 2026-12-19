@@ -4,7 +4,7 @@ module Citations
         "Every cited statement is pinned to a checked script. Cycles, missing proofs, laws of the"
         "same source recursive component and dependencies on its termination are refused."
     exposes [check, checkProof]
-    depends [Kernel.Term, Kernel.Proof, Kernel.Sexp, Kernel.Decode, Kernel.Check, Kernel.Induct, Kernel.Joint]
+    depends [Kernel.Term, Kernel.Proof, Kernel.Sexp, Kernel.Decode, Kernel.Check, Kernel.Induct, Kernel.Terminate, Kernel.Joint]
     effects []
 
 fn read(text: String) -> Result<Script, String>
@@ -20,10 +20,10 @@ fn check(text: String, evidence: List<String>) -> Result<String, String>
     root = read(text)?
     scripts = readAll(evidence)?
     ds = definitions(List.prepend(root, scripts), [])?
-    group = Kernel.Induct.component(root.obligation.ends, ds, ds)
-    match root.obligation.ends == ""
+    group = Kernel.Induct.component(root.ends, ds, ds)
+    match root.ends == ""
         true -> Result.Err("citation closure requires a termination obligation")
-        false -> match walk(root.laws, scripts, group, [root.obligation.key], [])?
+        false -> match walk(root.laws, root.endings, scripts, group, [root.obligation.key], [])?
             _ -> checkProof(root)
 
 fn definitions(ss: List<Script>, ds: List<Def>) -> Result<List<Def>, String>
@@ -47,28 +47,31 @@ fn find(key: String, ss: List<Script>) -> Option<Script>
             true -> Option.Some(s)
             false -> find(key, rest)
 
-fn forbidden(law: Law, group: List<Def>) -> Bool
-    match group
-        [] -> false
-        [d, ..rest] -> Bool.or(Bool.or(law.ends == d.name, String.startsWith(law.key, "{d.name}.")), forbidden(law, rest))
+fn endsOf(law: Law, es: List<Ending>) -> String
+    ? "The function a cited law says ends, or empty for a plain one."
+    match es
+        [] -> ""
+        [e, ..rest] -> match e.law.key == law.key
+            true -> e.f
+            false -> endsOf(law, rest)
 
-fn walk(ls: List<Law>, ss: List<Script>, group: List<Def>, path: List<String>, checked: List<String>) -> Result<List<String>, String>
+fn walk(ls: List<Law>, es: List<Ending>, ss: List<Script>, group: List<Def>, path: List<String>, checked: List<String>) -> Result<List<String>, String>
     match ls
         [] -> Result.Ok(checked)
-        [l, ..rest] -> match (forbidden(l, group), List.contains(path, l.key), find(l.key, ss))
+        [l, ..rest] -> match (Kernel.Terminate.sameOwner(l, es, group), List.contains(path, l.key), find(l.key, ss))
             (true, _, _) -> Result.Err("termination citation {l.key} belongs to or depends on the same recursive component")
             (_, true, _) -> Result.Err("termination citation cycle through {l.key}")
             (_, _, Option.None) -> Result.Err("termination citation {l.key} has no closed proof")
-            (_, _, Option.Some(s)) -> match s.obligation == l
+            (_, _, Option.Some(s)) -> match Bool.and(s.obligation == l, s.ends == endsOf(l, es))
                 false -> Result.Err("termination citation {l.key} differs from its proved statement")
                 true -> match List.contains(checked, l.key)
-                    true -> walk(rest, ss, group, path, checked)
-                    false -> checkedThen(l, s, rest, ss, group, path, checked)
+                    true -> walk(rest, es, ss, group, path, checked)
+                    false -> checkedThen(l, s, rest, es, ss, group, path, checked)
 
-fn checkedThen(l: Law, s: Script, rest: List<Law>, ss: List<Script>, group: List<Def>, path: List<String>, checked: List<String>) -> Result<List<String>, String>
-    more = walk(s.laws, ss, group, List.prepend(l.key, path), checked)?
+fn checkedThen(l: Law, s: Script, rest: List<Law>, es: List<Ending>, ss: List<Script>, group: List<Def>, path: List<String>, checked: List<String>) -> Result<List<String>, String>
+    more = walk(s.laws, s.endings, ss, group, List.prepend(l.key, path), checked)?
     checkProof(s)?
-    walk(rest, ss, group, path, List.prepend(l.key, more))
+    walk(rest, es, ss, group, path, List.prepend(l.key, more))
 
 fn checkProof(s: Script) -> Result<String, String>
     ? "Joint publication has the same independent closure check, with its complete group forbidden."
@@ -81,7 +84,7 @@ fn joint(s: Script, root: String, offered: List<Script>) -> Result<String, Strin
     Kernel.Joint.agree(s, evidence)?
     ds = definitions(List.prepend(s, evidence), [])?
     group = Kernel.Induct.component(root, ds, ds)
-    walk(s.laws, evidence, group, [s.obligation.key], [])?
+    walk(s.laws, s.endings, evidence, group, [s.obligation.key], [])?
     Kernel.Check.checkScript(s)
 
 fn jointEvidence(ss: List<Script>) -> List<Script>

@@ -327,13 +327,10 @@ fn __mutual_tco_trampoline_3(
                 let d @ _ =
                     crate::proof_kernel::aver_generated::kernel::joint::owner(&l, &*members)?;
                 {
-                    let __arg10 @ _ = ((&*l.ends == "")
-                        && (l.rhs
-                            == crate::proof_kernel::aver_generated::kernel::term::Term::TBool(
-                                crate::proof_kernel::aver_generated::kernel::term::Term__TBool(
-                                    true,
-                                ),
-                            )));
+                    let __arg10 @ _ = (l.rhs
+                        == crate::proof_kernel::aver_generated::kernel::term::Term::TBool(
+                            crate::proof_kernel::aver_generated::kernel::term::Term__TBool(true),
+                        ));
                     {
                         let __arg11 @ _ = aver_rt::AverStr::from({
                             let mut __b = {
@@ -741,7 +738,7 @@ pub fn admitted(
                     crate::proof_kernel::aver_generated::kernel::terminate::gate(
                         d.name.clone(),
                         __arg3,
-                        &s.laws,
+                        &s.endings,
                         &s.defs,
                         &__arg4,
                     )
@@ -896,7 +893,6 @@ pub fn goal(
     crate::proof_kernel::cancel_checkpoint();
     crate::proof_kernel::aver_generated::kernel::proof::Law {
         key: key,
-        ends: ::aver_rt::str_lit!(""),
         givens: gs,
         premise: premise,
         lhs: lhs,
@@ -1003,7 +999,7 @@ pub fn goals(
             )
         }
     }?;
-    crate::proof_kernel::aver_generated::kernel::joint::published(s, &members, results)?;
+    crate::proof_kernel::aver_generated::kernel::joint::published(s.clone(), &members, results)?;
     let prefix @ _ = {
         let __arg17 @ _ = aver_rt::AverList::concat(
             &crate::proof_kernel::aver_generated::kernel::joint::definitionNames(&s.defs),
@@ -1033,12 +1029,12 @@ pub fn goals(
 /// Only an original selected result statement or an original derived shrinks statement can leave.
 #[inline(always)]
 pub fn published(
-    s @ _: &crate::proof_kernel::aver_generated::kernel::proof::Script,
+    mut s @ _: crate::proof_kernel::aver_generated::kernel::proof::Script,
     members @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Def>,
     results @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Law>,
 ) -> Result<(), AverStr> {
     crate::proof_kernel::cancel_checkpoint();
-    if (&*s.obligation.ends == "") {
+    if (&*s.ends == "") {
         if results.contains(&s.obligation) {
             Ok(())
         } else {
@@ -1048,18 +1044,17 @@ pub fn published(
         }
     } else {
         if crate::proof_kernel::aver_generated::kernel::terminate::defNames(members)
-            .contains(&s.obligation.ends)
+            .contains(&s.ends)
         {
             {
-                let __arg3 @ _ = <aver_rt::AverList<
-                    crate::proof_kernel::aver_generated::kernel::proof::Law,
-                >>::empty();
-                crate::proof_kernel::aver_generated::kernel::terminate::check(
-                    &s.obligation,
-                    &__arg3,
-                    &s.shrinks,
-                    &s.defs,
-                )
+                let __arg3 @ _ = {
+                    let __field0 = aver_rt::AverList::empty();
+                    let __field1 = aver_rt::AverList::empty();
+                    s.endings = __field0;
+                    s.laws = __field1;
+                    s
+                };
+                crate::proof_kernel::aver_generated::kernel::terminate::check(&__arg3)
             }
         } else {
             Err(::aver_rt::str_lit!(

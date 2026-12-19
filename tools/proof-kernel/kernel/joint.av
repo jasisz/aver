@@ -83,7 +83,7 @@ fn require(ok: Bool, why: String) -> Result<Unit, String>
 fn admitted(d: Def, s: Script, what: String) -> Result<Unit, String>
     match Kernel.Induct.openGate(d, s.defs)
         Result.Ok(_) -> Result.Ok(Unit)
-        Result.Err(_) -> match Kernel.Terminate.gate(d.name, params(d), s.laws, s.defs, [])
+        Result.Err(_) -> match Kernel.Terminate.gate(d.name, params(d), s.endings, s.defs, [])
             Result.Ok(_) -> Result.Ok(Unit)
             Result.Err(_) -> Result.Err("joint {what} helper {d.name} is not independently admitted")
 
@@ -113,7 +113,7 @@ fn validateResults(ls: List<Law>, s: Script, members: List<Def>) -> Result<Unit,
 
 fn validateResult(l: Law, s: Script, members: List<Def>, rest: List<Law>) -> Result<Unit, String>
     d = owner(l, members)?
-    require(Bool.and(l.ends == "", l.rhs == Term.TBool(true)), "joint version 1 requires a result law ending in 'holds': {l.key}")?
+    require(l.rhs == Term.TBool(true), "joint version 1 requires a result law ending in 'holds': {l.key}")?
     require(l.givens == d.params, "joint version 1 requires exactly the function parameters as givens: {l.key}")?
     replaced = Kernel.Subst.replace(l.lhs, Term.TCall(d.name, params(d)), Term.TBool(true))?
     require(Bool.not(replaced == l.lhs), "joint result law {l.key} must mention its own call on its parameters")?
@@ -146,7 +146,7 @@ fn constNames(cs: List<Const>) -> List<String>
         [c, ..rest] -> List.prepend(c.name, List.concat(Kernel.JointTerms.names(c.value), constNames(rest)))
 
 fn goal(key: String, gs: List<TypedVar>, premise: List<Term>, lhs: Term) -> Law
-    Law(key = key, ends = "", givens = gs, premise = premise, lhs = lhs, rhs = Term.TBool(true))
+    Law(key = key, givens = gs, premise = premise, lhs = lhs, rhs = Term.TBool(true))
 
 fn guardGoals(ls: List<Law>, members: List<Def>, hs: List<Shrink>) -> Result<List<Law>, String>
     match ls
@@ -168,12 +168,12 @@ fn goals(s: Script, root: String, results: List<Law>) -> Result<List<Law>, Strin
 
 fn published(s: Script, members: List<Def>, results: List<Law>) -> Result<Unit, String>
     ? "Only an original selected result statement or an original derived shrinks statement can leave."
-    match s.obligation.ends == ""
+    match s.ends == ""
         true -> match List.contains(results, s.obligation)
             true -> Result.Ok(Unit)
             false -> Result.Err("joint publication differs from its selected result statement")
-        false -> match List.contains(Kernel.Terminate.defNames(members), s.obligation.ends)
-            true -> Kernel.Terminate.check(s.obligation, [], s.shrinks, s.defs)
+        false -> match List.contains(Kernel.Terminate.defNames(members), s.ends)
+            true -> Kernel.Terminate.check(Script.update(s, endings = [], laws = []))
             false -> Result.Err("joint publication is not a member's shrinks statement")
 
 fn memberGoals(ds: List<Def>, s: Script, members: List<Def>, results: List<Law>, prefix: String) -> Result<List<Law>, String>

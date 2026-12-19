@@ -26,7 +26,7 @@ fn byName(plan: String, g: Goal) -> Result<Proof, String>
         _ -> Result.Err("Kernel.Std has no plan {plan}")
 
 verify byName
-    byName("nope", Kernel.Lib.goalFor(Law(key = "k", ends = "", givens = [], premise = [], lhs = Term.TInt(1), rhs = Term.TInt(1)))) => Result.Err("Kernel.Std has no plan nope")
+    byName("nope", Kernel.Lib.goalFor(Law(key = "k", givens = [], premise = [], lhs = Term.TInt(1), rhs = Term.TInt(1)))) => Result.Err("Kernel.Std has no plan nope")
 
 fn script(goal: String, tactic: String, answers: String) -> String
     ? "One run of a plan's script (tactic) on the goal, with the compiler's answers so far: `proof`, `refused`, `ask` and the question to answer next, or `goal`."

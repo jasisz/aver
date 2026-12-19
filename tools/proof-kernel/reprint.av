@@ -183,6 +183,7 @@ verify bindingItems
 fn proof(p: Proof) -> String
     ? "A proof step."
     match p
+        Proof.PJoint(root, results, goals, evidence) -> "(joint {root} " + wrap(laws(results, [])) + " " + wrap(proofs(goals)) + " " + wrap(scripts(evidence)) + ")"
         Proof.PRefl(t) -> "(refl {term(t)})"
         Proof.PSymm(q) -> "(symm {proof(q)})"
         Proof.PTrans(ts, ps) -> "(trans " + wrap(terms(ts)) + proofs(ps) + ")"
@@ -327,30 +328,41 @@ fn premise(ps: List<Term>) -> String
 verify premise
     premise([]) => "(none)"
 
-fn lawText(head: String, l: Law) -> String
+fn endsOf(law: Law, es: List<Ending>) -> String
+    ? "The function a cited law says ends, or empty for a plain one."
+    match es
+        [] -> ""
+        [e, ..rest] -> match e.law.key == law.key
+            true -> e.f
+            false -> endsOf(law, rest)
+
+verify endsOf
+    endsOf(Law(key = "k", givens = [], premise = [], lhs = Term.TUnit, rhs = Term.TUnit), []) => ""
+
+fn lawText(head: String, l: Law, ends: String) -> String
     ? "(HEAD KEY TERMINATION ((NAME TYPE)…) PREMISE TERM TERM), without the closing parenthesis."
-    ending = match l.ends
+    ending = match ends
         "" -> "(plain)"
         f -> "(ends {f})"
     "({head} {l.key} {ending} " + wrap(typedVars(l.givens)) + " " + premise(l.premise) + " {term(l.lhs)} {term(l.rhs)}"
 
 verify lawText
-    lawText("law", Law(key = "k", ends = "", givens = [], premise = [], lhs = Term.TUnit, rhs = Term.TUnit)) => "(law k (plain) () (none) (unit) (unit)"
+    lawText("law", Law(key = "k", givens = [], premise = [], lhs = Term.TUnit, rhs = Term.TUnit), "") => "(law k (plain) () (none) (unit) (unit)"
 
-fn laws(ls: List<Law>) -> String
+fn laws(ls: List<Law>, es: List<Ending>) -> String
     ? "Cited laws, each with a space in front."
     match ls
         [] -> ""
-        [l, ..rest] -> " " + lawText("law", l) + ")" + laws(rest)
+        [l, ..rest] -> " " + lawText("law", l, endsOf(l, es)) + ")" + laws(rest, es)
 
 verify laws
-    laws([]) => ""
+    laws([], []) => ""
 
 fn facts(fs: List<Fact>) -> String
     ? "Cited facts with their proofs, each with a space in front."
     match fs
         [] -> ""
-        [f, ..rest] -> " " + lawText("fact", f.law) + " {proof(f.proof)})" + facts(rest)
+        [f, ..rest] -> " " + lawText("fact", f.law, "") + " {proof(f.proof)})" + facts(rest)
 
 verify facts
     facts([]) => ""
@@ -428,9 +440,18 @@ verify shrinks
     shrinks([]) => ""
     shrinks([Shrink(f = "count", params = ["n"], guard = [], entries = [Term.TVar("n")])]) => " (shrink count (n) (none) ((v n)))"
 
+fn scripts(ss: List<Script>) -> String
+    ? "The scripts a joint proof carries, each with a space in front."
+    match ss
+        [] -> ""
+        [s, ..rest] -> " " + script(s) + scripts(rest)
+
+verify scripts
+    scripts([]) => ""
+
 fn script(s: Script) -> String
     ? "The whole script, on one line."
-    "(steps 22 " + lawText("obligation", s.obligation) + ") (defs" + defs(s.defs) + ") (consts" + consts(s.consts) + ") (sums" + sums(s.sums) + ") (recs" + recs(s.recs) + ") (sigs" + sigs(s.sigs) + ") (shrinks" + shrinks(s.shrinks) + ") (laws" + laws(s.laws) + facts(s.facts) + ") (proof {proof(s.proof)}))"
+    "(steps 22 " + lawText("obligation", s.obligation, s.ends) + ") (defs" + defs(s.defs) + ") (consts" + consts(s.consts) + ") (sums" + sums(s.sums) + ") (recs" + recs(s.recs) + ") (sigs" + sigs(s.sigs) + ") (shrinks" + shrinks(s.shrinks) + ") (laws" + laws(s.laws, s.endings) + facts(s.facts) + ") (proof {proof(s.proof)}))"
 
 verify script
-    script(Script(obligation = Law(key = "k", ends = "", givens = [], premise = [], lhs = Term.TInt(1), rhs = Term.TInt(1)), defs = [], consts = [], sums = [], recs = [], sigs = [], laws = [], shrinks = [], facts = [], proof = Proof.PRefl(Term.TInt(1)))) => "(steps 22 (obligation k (plain) () (none) (i 1) (i 1)) (defs) (consts) (sums) (recs) (sigs) (shrinks) (laws) (proof (refl (i 1))))"
+    script(Script(ends = "", endings = [], obligation = Law(key = "k", givens = [], premise = [], lhs = Term.TInt(1), rhs = Term.TInt(1)), defs = [], consts = [], sums = [], recs = [], sigs = [], laws = [], shrinks = [], facts = [], proof = Proof.PRefl(Term.TInt(1)))) => "(steps 22 (obligation k (plain) () (none) (i 1) (i 1)) (defs) (consts) (sums) (recs) (sigs) (shrinks) (laws) (proof (refl (i 1))))"

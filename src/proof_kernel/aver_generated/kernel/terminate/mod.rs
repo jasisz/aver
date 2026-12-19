@@ -75,41 +75,42 @@ pub fn __ret_findShrink<'a>(
     }
 }
 
+/// The cited law which closes this contract.
 #[inline(always)]
 pub fn findEnding(
     f @ _: &AverStr,
-    ls @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Law>,
+    es @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Ending>,
 ) -> Option<crate::proof_kernel::aver_generated::kernel::proof::Law> {
-    let mut __hold1: aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Law> =
-        <aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Law>>::empty();
-    let mut ls @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Law> =
-        ls;
+    let mut __hold1: aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Ending> =
+        <aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Ending>>::empty();
+    let mut es @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Ending> =
+        es;
     loop {
         crate::proof_kernel::cancel_checkpoint();
         {
-            let __list_subject = ls;
+            let __list_subject = es;
             match aver_rt::list_uncons_lent_head(__list_subject) {
-                Some((l, rest)) => {
-                    if (&(l.ends) == f) {
-                        return Some(l.clone());
+                Some((e, rest)) => {
+                    if (&(e.f) == f) {
+                        return Some(e.law.clone());
                     } else {
                         {
                             let __tco1 = rest;
                             match __tco1 {
                                 aver_rt::ListRest::Lent(__rest) => {
-                                    ls = __rest;
+                                    es = __rest;
                                 }
                                 aver_rt::ListRest::Owned(__rest) => {
                                     __hold1 = __rest;
-                                    ls = &__hold1;
+                                    es = &__hold1;
                                 }
                                 aver_rt::ListRest::Next => {
-                                    if ::core::ptr::eq(ls, &__hold1) {
+                                    if ::core::ptr::eq(es, &__hold1) {
                                         aver_rt::list_step_rest(&mut __hold1);
                                     } else {
-                                        __hold1 = aver_rt::list_rest(ls);
+                                        __hold1 = aver_rt::list_rest(es);
                                     }
-                                    ls = &__hold1;
+                                    es = &__hold1;
                                 }
                             }
                             continue;
@@ -128,18 +129,18 @@ pub fn findEnding(
 #[inline(always)]
 pub fn __ret_findEnding<'a>(
     f @ _: &AverStr,
-    ls @ _: &'a aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Law>,
+    es @ _: &'a aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Ending>,
 ) -> Option<&'a crate::proof_kernel::aver_generated::kernel::proof::Law> {
-    let mut __walk = ls.iter();
+    let mut __walk = es.iter();
     loop {
         crate::proof_kernel::cancel_checkpoint();
         match __walk.next() {
             None => {
                 return None;
             }
-            Some(l @ _) => {
-                if (&(l.ends) == f) {
-                    return Some(l);
+            Some(e @ _) => {
+                if (&(e.f) == f) {
+                    return Some(&e.law);
                 } else {
                     continue;
                 }
@@ -148,38 +149,60 @@ pub fn __ret_findEnding<'a>(
     }
 }
 
-/// Every marked statement is exactly the obligation reconstructed from its definition and contract.
+/// Every obligation or cited law that says a function ends is exactly the derived condition of that function's complete recursive group.
 pub fn check(
-    ob @ _: &crate::proof_kernel::aver_generated::kernel::proof::Law,
-    laws @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Law>,
-    hs @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Shrink>,
-    ds @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Def>,
+    s @ _: &crate::proof_kernel::aver_generated::kernel::proof::Script,
 ) -> Result<(), AverStr> {
     crate::proof_kernel::cancel_checkpoint();
     {
-        let __arg6 @ _ = <aver_rt::AverList<AverStr>>::empty();
-        crate::proof_kernel::aver_generated::kernel::terminate::uniqueShrinks(hs, __arg6)
+        let __arg3 @ _ = <aver_rt::AverList<AverStr>>::empty();
+        crate::proof_kernel::aver_generated::kernel::terminate::uniqueShrinks(&s.shrinks, __arg3)
     }?;
-    crate::proof_kernel::aver_generated::kernel::terminate::checkLaw(ob, hs, ds)?;
-    if (&*ob.ends == "") {
-        crate::proof_kernel::aver_generated::kernel::terminate::checkLaws(laws, hs, ds)
-    } else {
-        {
-            let _ = {
-                let __arg7 @ _ = crate::proof_kernel::aver_generated::kernel::induct::component(
-                    &ob.ends, ds, ds,
-                );
-                crate::proof_kernel::aver_generated::kernel::terminate::outside(laws, &__arg7)
-            }?;
-            crate::proof_kernel::aver_generated::kernel::terminate::checkLaws(laws, hs, ds)
+    crate::proof_kernel::aver_generated::kernel::terminate::ownEnding(s.clone())?;
+    crate::proof_kernel::aver_generated::kernel::terminate::checkEndings(
+        &s.endings, &s.shrinks, &s.defs,
+    )
+}
+
+pub fn ownEnding(
+    mut s @ _: crate::proof_kernel::aver_generated::kernel::proof::Script,
+) -> Result<(), AverStr> {
+    crate::proof_kernel::cancel_checkpoint();
+    {
+        let __subject = s.ends.clone();
+        match &*__subject {
+            "" => Ok(()),
+            _ => {
+                let f = __subject;
+                crate::proof_kernel::aver_generated::kernel::terminate::ownContract(f, s)
+            }
         }
     }
 }
 
-/// A termination obligation cannot cite any law owned by its source recursive component.
+/// A termination obligation, which no cited law of the same recursive component may support.
+pub fn ownContract(
+    f @ _: AverStr,
+    mut s @ _: crate::proof_kernel::aver_generated::kernel::proof::Script,
+) -> Result<(), AverStr> {
+    crate::proof_kernel::cancel_checkpoint();
+    {
+        let __arg3 @ _ = crate::proof_kernel::aver_generated::kernel::proof::Ending {
+            f: f.clone(),
+            law: s.obligation,
+        };
+        crate::proof_kernel::aver_generated::kernel::terminate::marked(&__arg3, &s.shrinks, &s.defs)
+    }?;
+    let __arg4 @ _ =
+        crate::proof_kernel::aver_generated::kernel::induct::component(&f, &s.defs, &s.defs);
+    crate::proof_kernel::aver_generated::kernel::terminate::outside(&s.laws, &s.endings, &__arg4)
+}
+
+/// No citation may be about a member of the recursive component being admitted.
 #[inline(always)]
 pub fn outside(
     laws @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Law>,
+    es @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Ending>,
     group @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Def>,
 ) -> Result<(), AverStr> {
     let mut __hold0: aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Law> =
@@ -192,8 +215,9 @@ pub fn outside(
             let __list_subject = laws;
             match aver_rt::list_uncons_lent_head(__list_subject) {
                 Some((law, rest)) => {
-                    if crate::proof_kernel::aver_generated::kernel::terminate::sameOwner(law, group)
-                    {
+                    if crate::proof_kernel::aver_generated::kernel::terminate::sameOwner(
+                        law, es, group,
+                    ) {
                         return Err(aver_rt::AverStr::from({
                             let mut __b = {
                                 let mut __b = {
@@ -241,9 +265,11 @@ pub fn outside(
     }
 }
 
+/// Whether a law says a member of the group ends, or is stated about one.
 #[inline(always)]
 pub fn sameOwner(
     law @ _: &crate::proof_kernel::aver_generated::kernel::proof::Law,
+    es @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Ending>,
     group @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Def>,
 ) -> bool {
     crate::proof_kernel::cancel_checkpoint();
@@ -251,18 +277,39 @@ pub fn sameOwner(
         let __list_subject = group;
         match aver_rt::list_uncons(__list_subject) {
             Some((d, rest)) => {
-                (((law.ends == d.name)
-                    || law.key.starts_with(&*aver_rt::AverStr::from({
-                        let mut __b = {
-                            let mut __b = aver_rt::Buffer::with_capacity(17usize);
-                            __b.push_display(&(d.name));
-                            __b
-                        };
-                        __b.push_str(&::aver_rt::str_lit!("."));
+                ((crate::proof_kernel::aver_generated::kernel::terminate::saysEnds(
+                    law, &d.name, es,
+                ) || law.key.starts_with(&*aver_rt::AverStr::from({
+                    let mut __b = {
+                        let mut __b = aver_rt::Buffer::with_capacity(17usize);
+                        __b.push_display(&(d.name));
                         __b
-                    })))
-                    || crate::proof_kernel::aver_generated::kernel::terminate::sameOwner(
-                        law, &rest,
+                    };
+                    __b.push_str(&::aver_rt::str_lit!("."));
+                    __b
+                }))) || crate::proof_kernel::aver_generated::kernel::terminate::sameOwner(
+                    law, es, &rest,
+                ))
+            }
+            None => false,
+        }
+    }
+}
+
+#[inline(always)]
+pub fn saysEnds(
+    law @ _: &crate::proof_kernel::aver_generated::kernel::proof::Law,
+    f @ _: &AverStr,
+    es @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Ending>,
+) -> bool {
+    crate::proof_kernel::cancel_checkpoint();
+    {
+        let __list_subject = es;
+        match aver_rt::list_uncons(__list_subject) {
+            Some((e, rest)) => {
+                (((&(e.f) == f) && (e.law.key == law.key))
+                    || crate::proof_kernel::aver_generated::kernel::terminate::saysEnds(
+                        law, f, &rest,
                     ))
             }
             None => false,
@@ -332,24 +379,23 @@ pub fn uniqueShrinks(
 }
 
 #[inline(always)]
-pub fn checkLaws(
-    ls @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Law>,
+pub fn checkEndings(
+    es @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Ending>,
     hs @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Shrink>,
     ds @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Def>,
 ) -> Result<(), AverStr> {
-    let mut __hold0: aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Law> =
-        <aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Law>>::empty();
-    let mut ls @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Law> =
-        ls;
+    let mut __hold0: aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Ending> =
+        <aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Ending>>::empty();
+    let mut es @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Ending> =
+        es;
     loop {
         crate::proof_kernel::cancel_checkpoint();
         {
-            let __list_subject = ls;
+            let __list_subject = es;
             match aver_rt::list_uncons_lent_head(__list_subject) {
-                Some((l, rest)) => {
-                    match crate::proof_kernel::aver_generated::kernel::terminate::checkLaw(
-                        l, hs, ds,
-                    ) {
+                Some((e, rest)) => {
+                    match crate::proof_kernel::aver_generated::kernel::terminate::marked(e, hs, ds)
+                    {
                         Err(why @ _) => {
                             return Err(why);
                         }
@@ -357,19 +403,19 @@ pub fn checkLaws(
                             let __tco0 = rest;
                             match __tco0 {
                                 aver_rt::ListRest::Lent(__rest) => {
-                                    ls = __rest;
+                                    es = __rest;
                                 }
                                 aver_rt::ListRest::Owned(__rest) => {
                                     __hold0 = __rest;
-                                    ls = &__hold0;
+                                    es = &__hold0;
                                 }
                                 aver_rt::ListRest::Next => {
-                                    if ::core::ptr::eq(ls, &__hold0) {
+                                    if ::core::ptr::eq(es, &__hold0) {
                                         aver_rt::list_step_rest(&mut __hold0);
                                     } else {
-                                        __hold0 = aver_rt::list_rest(ls);
+                                        __hold0 = aver_rt::list_rest(es);
                                     }
-                                    ls = &__hold0;
+                                    es = &__hold0;
                                 }
                             }
                             continue;
@@ -384,28 +430,14 @@ pub fn checkLaws(
     }
 }
 
-#[inline(always)]
-pub fn checkLaw(
-    l @ _: &crate::proof_kernel::aver_generated::kernel::proof::Law,
-    hs @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Shrink>,
-    ds @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Def>,
-) -> Result<(), AverStr> {
-    crate::proof_kernel::cancel_checkpoint();
-    if (&*l.ends == "") {
-        Ok(())
-    } else {
-        crate::proof_kernel::aver_generated::kernel::terminate::marked(l, hs, ds)
-    }
-}
-
 pub fn marked(
-    l @ _: &crate::proof_kernel::aver_generated::kernel::proof::Law,
+    e @ _: &crate::proof_kernel::aver_generated::kernel::proof::Ending,
     hs @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Shrink>,
     ds @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Def>,
 ) -> Result<(), AverStr> {
     crate::proof_kernel::cancel_checkpoint();
-    let d @ _ = crate::proof_kernel::aver_generated::kernel::proof::findDef(&l.ends, ds);
-    let h @ _ = crate::proof_kernel::aver_generated::kernel::terminate::findShrink(&l.ends, hs);
+    let d @ _ = crate::proof_kernel::aver_generated::kernel::proof::findDef(&e.f, ds);
+    let h @ _ = crate::proof_kernel::aver_generated::kernel::terminate::findShrink(&e.f, hs);
     match (d, h) {
         (None, _) => Err(aver_rt::AverStr::from({
             let mut __b = {
@@ -415,13 +447,13 @@ pub fn marked(
                         __b.push_str(&::aver_rt::str_lit!("shrinks law "));
                         __b
                     };
-                    __b.push_display(&(l.key));
+                    __b.push_display(&(e.law.key));
                     __b
                 };
                 __b.push_str(&::aver_rt::str_lit!(" has no definition of "));
                 __b
             };
-            __b.push_display(&(l.ends));
+            __b.push_display(&(e.f));
             __b
         })),
         (_, None) => Err(aver_rt::AverStr::from({
@@ -432,18 +464,18 @@ pub fn marked(
                         __b.push_str(&::aver_rt::str_lit!("shrinks law "));
                         __b
                     };
-                    __b.push_display(&(l.key));
+                    __b.push_display(&(e.law.key));
                     __b
                 };
                 __b.push_str(&::aver_rt::str_lit!(" has no contract for "));
                 __b
             };
-            __b.push_display(&(l.ends));
+            __b.push_display(&(e.f));
             __b
         })),
         (Some(defn), Some(spec)) => {
             crate::proof_kernel::aver_generated::kernel::terminate::markedWith(
-                l, &defn, &spec, hs, ds,
+                &e.law, &defn, &spec, hs, ds,
             )
         }
     }
@@ -572,7 +604,7 @@ pub fn shrinkDefs(
 #[inline(always)]
 pub fn endingDefs(
     ds @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Def>,
-    ls @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Law>,
+    ls @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Ending>,
 ) -> aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Def> {
     let mut __hold0: aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Def>;
     let mut ds @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Def> =
@@ -1627,7 +1659,7 @@ pub fn andAll(
 pub fn gate(
     f @ _: AverStr,
     mut xs @ _: aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::term::Term>,
-    laws @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Law>,
+    laws @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Ending>,
     ds @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Def>,
     hyps @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Hyp>,
 ) -> Result<(), AverStr> {
@@ -1699,7 +1731,7 @@ pub fn gate(
 #[inline(always)]
 pub fn allClosed(
     mut ds @ _: aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Def>,
-    laws @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Law>,
+    laws @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Ending>,
 ) -> Result<(), AverStr> {
     loop {
         crate::proof_kernel::cancel_checkpoint();

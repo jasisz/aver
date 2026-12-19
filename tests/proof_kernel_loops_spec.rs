@@ -57,3 +57,29 @@ fn shrinks_refuses_a_loop_member_that_does_not_end() {
         assert!(!report.contains(": closed"), "{file}: {report}");
     }
 }
+
+/// `f(n) = 1 + f(n)` never ends; opened, it would prove `0 = 1`. A mark that says "f ends" opens
+/// a function, so it counts only on a law the kernel compares with the contract itself.
+#[test]
+fn a_mark_that_a_function_ends_is_never_taken_on_trust() {
+    let script = |cited: &str| {
+        format!(
+            "(steps 22 (obligation k (plain) ((n int)) (none) (call f (v n)) (op + (i 1) (call f (v n))))
+            (defs (def f ((n int)) int () (op + (i 1) (call f (v n))))) (consts) (sums) (recs) (sigs)
+            (shrinks) (laws {cited}) (proof (unfold f 0 ((v n)) ())))"
+        )
+    };
+    for (cited, why) in [
+        ("", "step proof: f recurses outside a match on a parameter"),
+        (
+            "(fact t (ends f) ((n int)) (none) (b true) (b true) (refl (b true)))",
+            "a fact cannot say that f ends",
+        ),
+        (
+            "(law f.ends (ends f) ((n int)) (none) (b true) (b true))",
+            "shrinks law f.ends has no contract for f",
+        ),
+    ] {
+        assert_eq!(verdict(&script(cited)), Err(why.to_string()), "{cited}");
+    }
+}

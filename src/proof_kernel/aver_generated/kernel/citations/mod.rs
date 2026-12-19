@@ -18,6 +18,7 @@ enum __MutualTco1 {
 
 fn __mutual_tco_trampoline_1(
     mut __state: __MutualTco1,
+    es @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Ending>,
     ss @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Script>,
     group @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Def>,
     path @ _: &aver_rt::AverList<AverStr>,
@@ -26,7 +27,7 @@ fn __mutual_tco_trampoline_1(
         __state = match __state {
             __MutualTco1::Walk(mut ls @ _, mut checked @ _) => {
                 crate::proof_kernel::cancel_checkpoint();
-                aver_list_match!(ls, [] => { return Ok(checked) }, [l, rest] => { { let __subject = (crate::proof_kernel::aver_generated::kernel::citations::forbidden(&l, &*group), path.contains(&l.key), crate::proof_kernel::aver_generated::kernel::citations::find(&l.key, &*ss)); match __subject {
+                aver_list_match!(ls, [] => { return Ok(checked) }, [l, rest] => { { let __subject = (crate::proof_kernel::aver_generated::kernel::terminate::sameOwner(&l, &*es, &*group), path.contains(&l.key), crate::proof_kernel::aver_generated::kernel::citations::find(&l.key, &*ss)); match __subject {
         (true, _, _) => {
             return Err(aver_rt::AverStr::from({ let mut __b = { let mut __b = { let mut __b = aver_rt::Buffer::with_capacity(91usize); __b.push_str(&::aver_rt::str_lit!("termination citation ")); __b }; __b.push_display(&(l.key)); __b }; __b.push_str(&::aver_rt::str_lit!(" belongs to or depends on the same recursive component")); __b }))
         },
@@ -37,25 +38,26 @@ fn __mutual_tco_trampoline_1(
             return Err(aver_rt::AverStr::from({ let mut __b = { let mut __b = { let mut __b = aver_rt::Buffer::with_capacity(57usize); __b.push_str(&::aver_rt::str_lit!("termination citation ")); __b }; __b.push_display(&(l.key)); __b }; __b.push_str(&::aver_rt::str_lit!(" has no closed proof")); __b }))
         },
         (_, _, Some(s)) => {
-            if (s.obligation == l) { if checked.contains(&l.key) { __MutualTco1::Walk(rest, checked) } else { __MutualTco1::CheckedThen(l, s, rest, checked) } } else { return Err(aver_rt::AverStr::from({ let mut __b = { let mut __b = { let mut __b = aver_rt::Buffer::with_capacity(71usize); __b.push_str(&::aver_rt::str_lit!("termination citation ")); __b }; __b.push_display(&(l.key)); __b }; __b.push_str(&::aver_rt::str_lit!(" differs from its proved statement")); __b })) }
+            if ((s.obligation == l) && (s.ends == crate::proof_kernel::aver_generated::kernel::citations::endsOf(&l, &*es))) { if checked.contains(&l.key) { __MutualTco1::Walk(rest, checked) } else { __MutualTco1::CheckedThen(l, s, rest, checked) } } else { return Err(aver_rt::AverStr::from({ let mut __b = { let mut __b = { let mut __b = aver_rt::Buffer::with_capacity(71usize); __b.push_str(&::aver_rt::str_lit!("termination citation ")); __b }; __b.push_display(&(l.key)); __b }; __b.push_str(&::aver_rt::str_lit!(" differs from its proved statement")); __b })) }
         }
     } } })
             }
             __MutualTco1::CheckedThen(mut l @ _, mut s @ _, mut rest @ _, mut checked @ _) => {
                 crate::proof_kernel::cancel_checkpoint();
                 let more @ _ = {
-                    let __arg9 @ _ = aver_rt::AverList::prepend(l.key.clone(), &*path);
+                    let __arg10 @ _ = aver_rt::AverList::prepend(l.key.clone(), &*path);
                     crate::proof_kernel::aver_generated::kernel::citations::walk(
                         s.laws.clone(),
+                        &s.endings,
                         &*ss,
                         &*group,
-                        &__arg9,
+                        &__arg10,
                         checked,
                     )
                 }?;
                 crate::proof_kernel::aver_generated::kernel::citations::checkProof(s)?;
-                let __arg10 @ _ = aver_rt::AverList::prepend_owned(l.key, more);
-                __MutualTco1::Walk(rest, __arg10)
+                let __arg11 @ _ = aver_rt::AverList::prepend_owned(l.key, more);
+                __MutualTco1::Walk(rest, __arg11)
             }
         };
     }
@@ -63,18 +65,20 @@ fn __mutual_tco_trampoline_1(
 
 pub fn walk(
     ls @ _: aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Law>,
+    es @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Ending>,
     ss @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Script>,
     group @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Def>,
     path @ _: &aver_rt::AverList<AverStr>,
     checked @ _: aver_rt::AverList<AverStr>,
 ) -> Result<aver_rt::AverList<AverStr>, AverStr> {
-    __mutual_tco_trampoline_1(__MutualTco1::Walk(ls, checked), &ss, &group, &path)
+    __mutual_tco_trampoline_1(__MutualTco1::Walk(ls, checked), &es, &ss, &group, &path)
 }
 
 pub fn checkedThen(
     l @ _: crate::proof_kernel::aver_generated::kernel::proof::Law,
     s @ _: crate::proof_kernel::aver_generated::kernel::proof::Script,
     rest @ _: aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Law>,
+    es @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Ending>,
     ss @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Script>,
     group @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Def>,
     path @ _: &aver_rt::AverList<AverStr>,
@@ -82,6 +86,7 @@ pub fn checkedThen(
 ) -> Result<aver_rt::AverList<AverStr>, AverStr> {
     __mutual_tco_trampoline_1(
         __MutualTco1::CheckedThen(l, s, rest, checked),
+        &es,
         &ss,
         &group,
         &path,
@@ -123,12 +128,9 @@ pub fn check(
             crate::proof_kernel::aver_generated::kernel::citations::definitions(&__arg6, __arg7)
         }
     }?;
-    let group @ _ = crate::proof_kernel::aver_generated::kernel::induct::component(
-        &root.obligation.ends,
-        &ds,
-        &ds,
-    );
-    if (&*root.obligation.ends == "") {
+    let group @ _ =
+        crate::proof_kernel::aver_generated::kernel::induct::component(&root.ends, &ds, &ds);
+    if (&*root.ends == "") {
         Err(::aver_rt::str_lit!(
             "citation closure requires a termination obligation"
         ))
@@ -143,6 +145,7 @@ pub fn check(
                     let __arg9 @ _ = <aver_rt::AverList<AverStr>>::empty();
                     crate::proof_kernel::aver_generated::kernel::citations::walk(
                         root.laws.clone(),
+                        &root.endings,
                         &scripts,
                         &group,
                         &__arg8,
@@ -338,31 +341,52 @@ pub fn find(
     }
 }
 
+/// The function a cited law says ends, or empty for a plain one.
 #[inline(always)]
-pub fn forbidden(
+pub fn endsOf(
     law @ _: &crate::proof_kernel::aver_generated::kernel::proof::Law,
-    group @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Def>,
-) -> bool {
-    crate::proof_kernel::cancel_checkpoint();
-    {
-        let __list_subject = group;
-        match aver_rt::list_uncons(__list_subject) {
-            Some((d, rest)) => {
-                (((law.ends == d.name)
-                    || law.key.starts_with(&*aver_rt::AverStr::from({
-                        let mut __b = {
-                            let mut __b = aver_rt::Buffer::with_capacity(17usize);
-                            __b.push_display(&(d.name));
-                            __b
-                        };
-                        __b.push_str(&::aver_rt::str_lit!("."));
-                        __b
-                    })))
-                    || crate::proof_kernel::aver_generated::kernel::citations::forbidden(
-                        law, &rest,
-                    ))
+    es @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Ending>,
+) -> AverStr {
+    let mut __hold1: aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Ending> =
+        <aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Ending>>::empty();
+    let mut es @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Ending> =
+        es;
+    loop {
+        crate::proof_kernel::cancel_checkpoint();
+        {
+            let __list_subject = es;
+            match aver_rt::list_uncons_lent_head(__list_subject) {
+                Some((e, rest)) => {
+                    if (e.law.key == law.key) {
+                        return e.f.clone();
+                    } else {
+                        {
+                            let __tco1 = rest;
+                            match __tco1 {
+                                aver_rt::ListRest::Lent(__rest) => {
+                                    es = __rest;
+                                }
+                                aver_rt::ListRest::Owned(__rest) => {
+                                    __hold1 = __rest;
+                                    es = &__hold1;
+                                }
+                                aver_rt::ListRest::Next => {
+                                    if ::core::ptr::eq(es, &__hold1) {
+                                        aver_rt::list_step_rest(&mut __hold1);
+                                    } else {
+                                        __hold1 = aver_rt::list_rest(es);
+                                    }
+                                    es = &__hold1;
+                                }
+                            }
+                            continue;
+                        }
+                    }
+                }
+                None => {
+                    return ::aver_rt::str_lit!("");
+                }
             }
-            None => false,
         }
     }
 }
@@ -415,6 +439,7 @@ pub fn joint(
             let __arg11 @ _ = <aver_rt::AverList<AverStr>>::empty();
             crate::proof_kernel::aver_generated::kernel::citations::walk(
                 s.laws.clone(),
+                &s.endings,
                 &evidence,
                 &group,
                 &__arg10,

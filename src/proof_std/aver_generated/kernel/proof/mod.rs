@@ -2765,7 +2765,6 @@ impl aver_rt::AverDisplay for FnSig {
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Law {
     pub key: AverStr,
-    pub ends: AverStr,
     pub givens: aver_rt::AverList<crate::proof_std::aver_generated::kernel::term::TypedVar>,
     pub premise: aver_rt::AverList<crate::proof_std::aver_generated::kernel::term::Term>,
     pub lhs: crate::proof_std::aver_generated::kernel::term::Term,
@@ -2781,7 +2780,6 @@ impl PartialOrd for Law {
 impl Ord for Law {
     fn cmp(&self, other: &Self) -> std::cmp::Ordering {
         std::cmp::Ordering::Equal
-            .then_with(|| self.ends.cmp(&other.ends))
             .then_with(|| self.givens.cmp(&other.givens))
             .then_with(|| self.key.cmp(&other.key))
             .then_with(|| self.lhs.cmp(&other.lhs))
@@ -2796,11 +2794,46 @@ impl aver_rt::AverDisplay for Law {
             "Law({})",
             vec![
                 format!("key: {}", self.key.aver_display_inner()),
-                format!("ends: {}", self.ends.aver_display_inner()),
                 format!("givens: {}", self.givens.aver_display_inner()),
                 format!("premise: {}", self.premise.aver_display_inner()),
                 format!("lhs: {}", self.lhs.aver_display_inner()),
                 format!("rhs: {}", self.rhs.aver_display_inner())
+            ]
+            .join(", ")
+        )
+    }
+    fn aver_display_inner(&self) -> String {
+        self.aver_display()
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct Ending {
+    pub f: AverStr,
+    pub law: Law,
+}
+
+impl PartialOrd for Ending {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for Ending {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        std::cmp::Ordering::Equal
+            .then_with(|| self.f.cmp(&other.f))
+            .then_with(|| self.law.cmp(&other.law))
+    }
+}
+
+impl aver_rt::AverDisplay for Ending {
+    fn aver_display(&self) -> String {
+        format!(
+            "Ending({})",
+            vec![
+                format!("f: {}", self.f.aver_display_inner()),
+                format!("law: {}", self.law.aver_display_inner())
             ]
             .join(", ")
         )
@@ -2932,6 +2965,8 @@ pub type Script = Box<Script__Fields>;
 
 #[derive(Clone, Debug, Eq)]
 pub struct Script__Fields {
+    pub ends: AverStr,
+    pub endings: aver_rt::AverList<Ending>,
     pub obligation: Law,
     pub defs: aver_rt::AverList<Def>,
     pub consts: aver_rt::AverList<Const>,
@@ -2946,7 +2981,9 @@ pub struct Script__Fields {
 
 impl Script__Fields {
     fn aver_fast_eq(&self, other: &Self) -> bool {
-        self.obligation == other.obligation
+        self.ends == other.ends
+            && self.endings == other.endings
+            && self.obligation == other.obligation
             && self.defs == other.defs
             && self.consts == other.consts
             && self.sums == other.sums
@@ -2970,7 +3007,9 @@ impl PartialEq for Script__Fields {
 
 impl aver_rt::WalkEq for Script__Fields {
     fn walk_eq<'v>(&'v self, other: &'v Self, walk: aver_rt::Walk<'_, 'v>) -> bool {
-        self.obligation == other.obligation
+        self.ends == other.ends
+            && self.endings == other.endings
+            && self.obligation == other.obligation
             && self.defs == other.defs
             && self.consts == other.consts
             && self.sums == other.sums
@@ -2997,6 +3036,8 @@ impl aver_rt::WalkHash for Script__Fields {
             return 0;
         }
         let left = left - 1;
+        std::hash::Hash::hash(&self.ends, state);
+        std::hash::Hash::hash(&self.endings, state);
         std::hash::Hash::hash(&self.obligation, state);
         std::hash::Hash::hash(&self.defs, state);
         std::hash::Hash::hash(&self.consts, state);
@@ -3017,6 +3058,8 @@ impl aver_rt::WalkHash for Script__Fields {
 
     fn walk_hash(&self, walk: aver_rt::HashWalk<'_>) -> u64 {
         let h = &mut aver_rt::shared_hash::node_hasher();
+        std::hash::Hash::hash(&self.ends, h);
+        std::hash::Hash::hash(&self.endings, h);
         std::hash::Hash::hash(&self.obligation, h);
         std::hash::Hash::hash(&self.defs, h);
         std::hash::Hash::hash(&self.consts, h);
@@ -3047,6 +3090,8 @@ impl Ord for Script__Fields {
         std::cmp::Ordering::Equal
             .then_with(|| self.consts.cmp(&other.consts))
             .then_with(|| self.defs.cmp(&other.defs))
+            .then_with(|| self.endings.cmp(&other.endings))
+            .then_with(|| self.ends.cmp(&other.ends))
             .then_with(|| self.facts.cmp(&other.facts))
             .then_with(|| self.laws.cmp(&other.laws))
             .then_with(|| self.obligation.cmp(&other.obligation))
@@ -3063,6 +3108,8 @@ impl aver_rt::AverDisplay for Script__Fields {
         format!(
             "Script({})",
             vec![
+                format!("ends: {}", self.ends.aver_display_inner()),
+                format!("endings: {}", self.endings.aver_display_inner()),
                 format!("obligation: {}", self.obligation.aver_display_inner()),
                 format!("defs: {}", self.defs.aver_display_inner()),
                 format!("consts: {}", self.consts.aver_display_inner()),
