@@ -1013,9 +1013,50 @@ impl Env<'_> {
         (cur == b).then_some(steps)
     }
 
+    /// Join the two residual terms by single cited law instances beneath
+    /// matching non-binding heads. Recursion follows the finite term tree;
+    /// no result is fed back into a rewrite search.
+    pub(crate) fn cited_bridge(&mut self, a: &Term, b: &Term) -> Option<Vec<(Proof, Term)>> {
+        let (a, b) = (canon(a), canon(b));
+        if a == b {
+            return Some(Vec::new());
+        }
+        if let Some(proof) = self.direct_equal(&a, &b) {
+            return Some(vec![(proof, b)]);
+        }
+        if !head_eq(&a, &b) || matches!(a.node, ResolvedExpr::Match { .. }) {
+            return None;
+        }
+        let n = term::children(&a).len();
+        if n == 0 || n != term::children(&b).len() {
+            return None;
+        }
+        let mut steps = Vec::new();
+        let mut cur = a;
+        for i in 0..n {
+            let (x, y) = (
+                term::children(&cur)[i].clone(),
+                term::children(&b)[i].clone(),
+            );
+            for (proof, to) in self.cited_bridge(&x, &y)? {
+                let ctx = term::context_at(&cur, &[i]);
+                let next = canon(&term::plug(&ctx, &to));
+                steps.push((
+                    Proof::Congr {
+                        ctx,
+                        inner: Box::new(proof),
+                    },
+                    next.clone(),
+                ));
+                cur = next;
+            }
+        }
+        (cur == b).then_some(steps)
+    }
+
     /// `x = y` by one instance of a cited law, either way round: one side
-    /// of the law matches its side of the equation, which fixes every
-    /// given, and the other side of the instance is the other side of the
+    /// of the law, or both sides together, fixes every given, and the
+    /// other side of the instance is the other side of the
     /// equation up to Int parts that are the same polynomial. Its `when`
     /// is discharged as any premise is. Commutativity applies this way
     /// too, since nothing is rewritten again.
@@ -1028,7 +1069,18 @@ impl Env<'_> {
                 } else {
                     (&law.lhs, &law.rhs)
                 };
-                // Either side may fix the givens; the other is bridged.
+                // Match both sides together first: f(word, one) = f(word,
+                // two) cannot determine both lists from either side alone.
+                // This is one checked law application, never a rewrite loop.
+                let mut candidates = Vec::new();
+                let mut both = Vec::new();
+                if matches(pl, &x, &law.givens, &mut both)
+                    && matches(pr, &y, &law.givens, &mut both)
+                    && let Some(subst) = ordered(&law.givens, both)
+                {
+                    candidates.push(subst);
+                }
+                // Either side may also fix all givens; the other is bridged.
                 for (anchor, target) in [(pl, &x), (pr, &y)] {
                     let mut found = Vec::new();
                     if !matches(anchor, target, &law.givens, &mut found) {
@@ -1037,6 +1089,11 @@ impl Env<'_> {
                     let Some(subst) = ordered(&law.givens, found) else {
                         continue;
                     };
+                    if !candidates.contains(&subst) {
+                        candidates.push(subst);
+                    }
+                }
+                for subst in candidates {
                     let (Ok(il), Ok(ir)) = (term::subst(pl, &subst), term::subst(pr, &subst))
                     else {
                         continue;

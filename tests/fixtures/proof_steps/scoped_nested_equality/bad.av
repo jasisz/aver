@@ -1,0 +1,10 @@
+module Bad
+    intent = "An unrelated same-named type with non-reflexive floating equality."
+    exposes [Tree, Entry]
+
+type Tree
+    Leaf(Float)
+    Branch(Vector<Tree>)
+
+record Entry
+    tree: Tree

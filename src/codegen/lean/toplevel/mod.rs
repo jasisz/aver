@@ -15,7 +15,7 @@ pub(super) use fuel::{emit_native_lifted_component, law_fuel_simp_names, law_str
 pub(super) use int_phase::emit_native_int_phase_group;
 pub use type_def::{
     cert_model_deriving, emit_inhabited_instance, emit_recursive_decidable_eq,
-    emit_recursive_measure, emit_type_def_in_scope,
+    emit_recursive_measure, emit_type_def_in_scope, has_structural_decidable_eq,
 };
 pub(crate) use verify::law_as_lemma_statement;
 pub(crate) use verify::law_theorem_base;

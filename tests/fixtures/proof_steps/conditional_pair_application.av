@@ -1,0 +1,52 @@
+module ConditionalPairApplication
+    intent = "Use a conditional equality once, binding its givens from both goal sides."
+
+fn query(word: Int, inputs: List<Int>) -> Bool
+    match inputs
+        [] -> false
+        [head, ..tail] -> Bool.or(word == head, query(word, tail))
+
+verify query law isContains
+    given word: Int = [0, 1]
+    given inputs: List<Int> = [[], [0], [1, 0]]
+    induction inputs
+    using []
+    query(word, inputs) => List.contains(inputs, word)
+
+fn agrees(word: Int, one: List<Int>, two: List<Int>) -> Bool
+    List.contains(one, word) == List.contains(two, word)
+
+verify agrees law answers
+    given word: Int = [0, 1]
+    given one: List<Int> = [[], [0]]
+    given two: List<Int> = [[], [0]]
+    when agrees(word, one, two)
+    using [query.isContains]
+    query(word, one) => query(word, two)
+
+fn boxed(word: Int, inputs: List<Int>) -> Option<Bool>
+    Option.Some(query(word, inputs))
+
+verify boxed law agreed
+    given word: Int = [0, 1]
+    given one: List<Int> = [[], [0]]
+    given two: List<Int> = [[], [0]]
+    when agrees(word, one, two)
+    using [agrees.answers]
+    boxed(word, one) => boxed(word, two)
+
+verify boxed law missingGuard
+    given word: Int = [0]
+    given one: List<Int> = [[]]
+    given two: List<Int> = [[]]
+    using [agrees.answers]
+    boxed(word, one) => boxed(word, two)
+
+verify boxed law changedWord
+    given word: Int = [0]
+    given other: Int = [0]
+    given one: List<Int> = [[]]
+    given two: List<Int> = [[]]
+    when agrees(word, one, two)
+    using [agrees.answers]
+    boxed(word, one) => boxed(other, two)

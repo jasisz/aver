@@ -4394,6 +4394,19 @@ impl Env<'_> {
             }
             return Ok(Ok(meet(nl, nr)));
         }
+        // A cited equality may bind its parameters from both goal sides.
+        // Apply it once, also beneath a common constructor, without admitting
+        // the self-reapplying law as an unrestricted rewrite.
+        if !has_refined_record(nl.cur(), self.inputs)
+            && !has_refined_record(nr.cur(), self.inputs)
+            && let Some(steps) = self.cited_bridge(nl.cur(), nr.cur())
+            && !steps.is_empty()
+        {
+            for (proof, to) in steps {
+                nl.push(proof, to);
+            }
+            return Ok(Ok(meet(nl, nr)));
+        }
         // The same, where linear arithmetic shows such parts equal.
         if !has_refined_record(nl.cur(), self.inputs)
             && !has_refined_record(nr.cur(), self.inputs)

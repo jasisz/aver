@@ -1,0 +1,21 @@
+module ScopedNestedEquality
+    intent = "Resolve nested equality fields by declaration owner, without borrowing another module's equality."
+    depends [Good, Bad]
+
+fn good(left: Vector<Good.Entry>, right: Vector<Good.Entry>) -> Bool
+    left == right
+
+verify good law reflect
+    given left: Vector<Good.Entry> = [Vector.fromList([])]
+    given right: Vector<Good.Entry> = [Vector.fromList([])]
+    when good(left, right)
+    using []
+    left => right
+
+fn bad(left: Vector<Bad.Entry>) -> Bool
+    left == left
+
+verify bad law reflexive
+    given left: Vector<Bad.Entry> = [Vector.fromList([])]
+    using []
+    bad(left) holds

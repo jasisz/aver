@@ -1,4 +1,5 @@
 mod equality;
+mod nested_equality;
 
 use std::collections::{HashMap, HashSet};
 
@@ -8,6 +9,14 @@ use super::types::{EMPTY_BYTES, type_annotation_to_lean};
 use super::{is_recursive_product, is_recursive_type};
 use crate::ast::*;
 use crate::codegen::CodegenContext;
+
+pub fn has_structural_decidable_eq(
+    td: &TypeDef,
+    ctx: &CodegenContext,
+    scope: Option<&str>,
+) -> bool {
+    nested_equality::supported(td, ctx, scope)
+}
 
 /// Module-scoped emit: `scope` carries the prefix of the module
 /// whose typedefs we're currently rendering (or `None` for entry
@@ -502,7 +511,17 @@ fn emit_sum_type(
             .iter()
             .all(|field| field_is_inhabitable(field, ctx, scope, &mut Vec::new()))
     });
-    // #14: Recursive types cannot derive DecidableEq automatically
+    if variants.iter().any(|v| {
+        v.fields.iter().any(|f| {
+            nested_equality::sequence_self(&crate::types::parse_type_str(f), name, ctx, scope)
+        })
+    }) && equality::reflects_equality(&Type::named(name), ctx, scope)
+    {
+        lines.push(derives_line(inhabited, false, false));
+        lines.push(nested_equality::emit(name, variants, ctx, scope));
+        return lines.join("\n");
+    }
+    // Other recursive types cannot derive DecidableEq automatically.
     lines.extend(equality_lines(
         name,
         variants

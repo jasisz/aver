@@ -132,6 +132,7 @@ fn equality(shape: String) -> Bool
         "Option" -> true
         "Result" -> true
         "tuple" -> true
+        "Vector" -> true
         "_" -> true
         _ -> false
 
