@@ -34,11 +34,10 @@ fn reaches(from: FnId, target: FnId, defs: &[Def]) -> bool {
     false
 }
 
-pub(super) fn attempt(
-    inputs: &ProofLowerInputs,
-    ir: &ProofIR,
-    i: usize,
-) -> Option<(Vec<usize>, Result<Vec<Script>, String>)> {
+/// The laws of one loop, and their scripts or why there are none.
+type JointAttempt = (Vec<usize>, Result<Vec<Script>, String>);
+
+pub(super) fn attempt(inputs: &ProofLowerInputs, ir: &ProofIR, i: usize) -> Option<JointAttempt> {
     let t = &ir.law_theorems[i];
     t.termination.as_ref()?;
     let mut defs = Vec::new();

@@ -1610,6 +1610,9 @@ fn build_verify_vm_plans(
     plans
 }
 
+/// Line, whether the result is wrapped, and the body as `Debug` prints it.
+type HelperBucket = (usize, bool, String);
+
 /// Share code for repeated sample expressions, never their evaluated values.
 /// Cartesian samples and `because` blocks often repeat a guard or a result
 /// thousands of times. Giving each copy a function can exhaust the VM's
@@ -1619,7 +1622,7 @@ struct VerifyHelpers {
     // Keep locations and type annotations in the key: equal-looking source
     // at a different location must retain its own diagnostics. Debug is a
     // conservative bucket key; AST equality also checks every reuse.
-    by_body: HashMap<(usize, bool, String), Vec<(Spanned<Expr>, String)>>,
+    by_body: HashMap<HelperBucket, Vec<(Spanned<Expr>, String)>>,
 }
 
 impl VerifyHelpers {

@@ -90,10 +90,10 @@ fn recursive(id: FnId, ds: &[Def]) -> bool {
         if n == id {
             return true;
         }
-        if seen.insert(n) {
-            if let Some(d) = ds.iter().find(|d| d.fn_id == n) {
-                todo.extend(calls(d));
-            }
+        if seen.insert(n)
+            && let Some(d) = ds.iter().find(|d| d.fn_id == n)
+        {
+            todo.extend(calls(d));
         }
     }
     false
@@ -277,16 +277,17 @@ impl Export<'_> {
             .unwrap_or_else(|| Ok("True".into()))
     }
     fn atomic(t: &Term, h: &str, pad: &str) -> String {
-        if let ResolvedExpr::Call(ResolvedCallee::Builtin(b), args) = &t.node {
-            if b == "Bool.and" && args.len() == 2 {
-                let a = format!("{h}_left");
-                let z = format!("{h}_right");
-                return format!(
-                    "{pad}have {a} := {h}.1\n{pad}have {z} := {h}.2\n{}{}",
-                    Self::atomic(&args[0], &a, pad),
-                    Self::atomic(&args[1], &z, pad)
-                );
-            }
+        if let ResolvedExpr::Call(ResolvedCallee::Builtin(b), args) = &t.node
+            && b == "Bool.and"
+            && args.len() == 2
+        {
+            let a = format!("{h}_left");
+            let z = format!("{h}_right");
+            return format!(
+                "{pad}have {a} := {h}.1\n{pad}have {z} := {h}.2\n{}{}",
+                Self::atomic(&args[0], &a, pad),
+                Self::atomic(&args[1], &z, pad)
+            );
         }
         String::new()
     }
@@ -530,85 +531,85 @@ impl Export<'_> {
                 this.arguments(&t, k + 1, &scope, pad, mode, done)
             });
         }
-        if let ResolvedExpr::Call(ResolvedCallee::Fn(id), args) = &t.node {
-            if self.group.iter().any(|d| d.fn_id == *id) {
-                let d = self.def(*id)?.clone();
-                let h = self.fresh();
-                let r = self.fresh();
-                let values = args
-                    .iter()
-                    .map(|a| self.expr(a, e))
-                    .collect::<Result<Vec<_>, _>>()?;
-                let at: Env = d
-                    .params
-                    .iter()
-                    .cloned()
-                    .zip(values.iter().cloned())
-                    .collect();
-                let guard = self.guard(&d, &at)?;
-                let args = values.join(" ");
-                let target = format!("({} {args})", self.ctor(&d));
-                let mut out = format!("{pad}have {h} : {guard} := by {}\n", self.tactic());
-                let guard_prop = self.guard_prop(&d, &at)?;
-                out.push_str(&format!(
-                    "{pad}have {h}_known : {guard_prop} := by simpa using {h}\n"
-                ));
-                if let Some(guard) = &self.spec(*id).guard {
-                    out.push_str(&Self::atomic(guard, &format!("{h}_known"), pad));
-                }
-                let value = match mode {
-                    Mode::Step => format!("{r}_value"),
-                    Mode::Law => format!("({} {args})", self.function(d.fn_id)),
-                };
-                let predicate = self.post(&d, &at, &value)?;
-                match mode {
-                    Mode::Step => {
-                        let arity = self.spec(*id).entries.len();
-                        out.push_str(&format!("{pad}let {r} := rec ⟨{target}, {h}⟩ (by dsimp [Rel, rank, Prod.lex, Nat.lt_wfRel, measure, invImage, InvImage]; {} <;> ({}))\n",self.simplify_tactic(),self.decrease(arity)));
-                        out.push_str(&format!("{pad}let {value} : {} := {r}.val\n{pad}have {value}_eq : {value} = {r}.val := rfl\n{pad}have {r}_post : {predicate} := {r}.property\n{pad}clear_value {value}\n",ty(&d.ret, self.ctx)?));
-                    }
-                    Mode::Law => {
-                        out.push_str(&format!(
-                            "{pad}have {r}_post : {predicate} := {} {args} {h}\n",
-                            name(&format!("{}.post", d.name))
-                        ));
-                    }
-                }
-                let selected: Vec<_> = self
-                    .results
-                    .iter()
-                    .filter(|l| owns(&l.key, &d.name))
-                    .collect();
-                for (i, law) in selected.iter().enumerate() {
-                    // A stronger premise need not hold at this call. Retain
-                    // its implication in r_post for simp/omega; do not ask
-                    // term elaboration to manufacture an optional proof.
-                    if law.premise.is_some() && law.premise != self.spec(*id).guard {
-                        continue;
-                    }
-                    let projection = if selected.len() == 1 {
-                        String::new()
-                    } else {
-                        format!(
-                            "{}{}",
-                            ".2".repeat(i),
-                            if i + 1 < selected.len() { ".1" } else { "" }
-                        )
-                    };
-                    let conditional = law.premise.is_some();
-                    let premise = if conditional {
-                        format!(" (by {})", self.tactic())
-                    } else {
-                        String::new()
-                    };
-                    out.push_str(&format!(
-                        "{pad}have {r}_bound{i} := ({r}_post{projection}){premise}\n"
-                    ));
-                    out.push_str(&Self::atomic(&law.lhs, &format!("{r}_bound{i}"), pad));
-                }
-                out.push_str(&done(self, value, pad)?);
-                return Ok(out);
+        if let ResolvedExpr::Call(ResolvedCallee::Fn(id), args) = &t.node
+            && self.group.iter().any(|d| d.fn_id == *id)
+        {
+            let d = self.def(*id)?.clone();
+            let h = self.fresh();
+            let r = self.fresh();
+            let values = args
+                .iter()
+                .map(|a| self.expr(a, e))
+                .collect::<Result<Vec<_>, _>>()?;
+            let at: Env = d
+                .params
+                .iter()
+                .cloned()
+                .zip(values.iter().cloned())
+                .collect();
+            let guard = self.guard(&d, &at)?;
+            let args = values.join(" ");
+            let target = format!("({} {args})", self.ctor(&d));
+            let mut out = format!("{pad}have {h} : {guard} := by {}\n", self.tactic());
+            let guard_prop = self.guard_prop(&d, &at)?;
+            out.push_str(&format!(
+                "{pad}have {h}_known : {guard_prop} := by simpa using {h}\n"
+            ));
+            if let Some(guard) = &self.spec(*id).guard {
+                out.push_str(&Self::atomic(guard, &format!("{h}_known"), pad));
             }
+            let value = match mode {
+                Mode::Step => format!("{r}_value"),
+                Mode::Law => format!("({} {args})", self.function(d.fn_id)),
+            };
+            let predicate = self.post(&d, &at, &value)?;
+            match mode {
+                Mode::Step => {
+                    let arity = self.spec(*id).entries.len();
+                    out.push_str(&format!("{pad}let {r} := rec ⟨{target}, {h}⟩ (by dsimp [Rel, rank, Prod.lex, Nat.lt_wfRel, measure, invImage, InvImage]; {} <;> ({}))\n",self.simplify_tactic(),self.decrease(arity)));
+                    out.push_str(&format!("{pad}let {value} : {} := {r}.val\n{pad}have {value}_eq : {value} = {r}.val := rfl\n{pad}have {r}_post : {predicate} := {r}.property\n{pad}clear_value {value}\n",ty(&d.ret, self.ctx)?));
+                }
+                Mode::Law => {
+                    out.push_str(&format!(
+                        "{pad}have {r}_post : {predicate} := {} {args} {h}\n",
+                        name(&format!("{}.post", d.name))
+                    ));
+                }
+            }
+            let selected: Vec<_> = self
+                .results
+                .iter()
+                .filter(|l| owns(&l.key, &d.name))
+                .collect();
+            for (i, law) in selected.iter().enumerate() {
+                // A stronger premise need not hold at this call. Retain
+                // its implication in r_post for simp/omega; do not ask
+                // term elaboration to manufacture an optional proof.
+                if law.premise.is_some() && law.premise != self.spec(*id).guard {
+                    continue;
+                }
+                let projection = if selected.len() == 1 {
+                    String::new()
+                } else {
+                    format!(
+                        "{}{}",
+                        ".2".repeat(i),
+                        if i + 1 < selected.len() { ".1" } else { "" }
+                    )
+                };
+                let conditional = law.premise.is_some();
+                let premise = if conditional {
+                    format!(" (by {})", self.tactic())
+                } else {
+                    String::new()
+                };
+                out.push_str(&format!(
+                    "{pad}have {r}_bound{i} := ({r}_post{projection}){premise}\n"
+                ));
+                out.push_str(&Self::atomic(&law.lhs, &format!("{r}_bound{i}"), pad));
+            }
+            out.push_str(&done(self, value, pad)?);
+            return Ok(out);
         }
         done(self, self.expr(t, e)?, pad)
     }

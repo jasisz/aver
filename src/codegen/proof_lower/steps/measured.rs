@@ -37,7 +37,7 @@ pub(crate) struct MeasureIh {
     pub ends: Option<(String, Term)>,
     /// The calls looked at, the hypotheses in scope then, and whether the
     /// measure is smaller there.
-    pub smaller: Vec<(Term, Vec<(String, Eqn)>, bool)>,
+    pub smaller: Vec<CallLookedAt>,
     /// While a premise is being proved no call is looked at inside.
     pub busy: bool,
     /// The facts cut in on the way to this case, and in how many rounds.
@@ -51,6 +51,8 @@ pub(crate) struct MeasureIh {
     /// condition it was read under.
     pub facts: Option<EndingFacts>,
 }
+
+type CallLookedAt = (Term, Vec<(String, Eqn)>, bool);
 
 type EndingFacts = (
     Vec<(String, Eqn)>,
@@ -1390,8 +1392,8 @@ impl Env<'_> {
                 continue;
             }
             let (Ok(ctx), Ok(fact)) = (
-                term::subst(&known.lhs, &vec![(x.to_string(), hole.clone())]),
-                term::subst(&known.lhs, &vec![(x.to_string(), canon(&e.rhs))]),
+                term::subst(&known.lhs, &[(x.to_string(), hole.clone())]),
+                term::subst(&known.lhs, &[(x.to_string(), canon(&e.rhs))]),
             ) else {
                 continue;
             };
