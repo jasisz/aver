@@ -136,6 +136,39 @@ const INSIDE: (&str, &[&str], &[&str]) = (
     &["grow.wrong"],
 );
 
+/// Two loops that go round together, in one claim.
+const TWO_LOOPS: (&str, &[&str], &[&str]) = (
+    "two_loops",
+    &[
+        "grow.ends",
+        "grown.ends",
+        "grownSeen.agrees",
+        "grownSeen.ends",
+        "joined.ends",
+        "joinedSeen.agrees",
+        "joinedSeen.ends",
+        "seen.agrees",
+        "seen.ends",
+    ],
+    &["seen.wrong"],
+);
+
+/// A function with a termination law that a proof leaves closed, beside one
+/// it calls that has a termination law too.
+const LEFT_CLOSED: (&str, &[&str], &[&str]) = (
+    "closed_helper",
+    &[
+        "copied.empty",
+        "copied.ends",
+        "count.ends",
+        "count.zero",
+        "follow.empty",
+        "follow.ends",
+        "wrapped.empty",
+    ],
+    &[],
+);
+
 /// What `aver proof` says of each law, by the law's name.
 fn verdicts(file: &str, more: &[&str]) -> Vec<(String, bool)> {
     let out = std::env::temp_dir().join(format!(
@@ -220,6 +253,16 @@ fn the_call_of_the_claim_is_followed_inside_an_argument() {
 }
 
 #[test]
+fn two_loops_in_one_claim_are_followed_together() {
+    check(TWO_LOOPS, &["--backend", "aver"]);
+}
+
+#[test]
+fn a_script_carries_only_the_contracts_its_proof_opens() {
+    check(LEFT_CLOSED, &["--backend", "aver"]);
+}
+
+#[test]
 fn lean_accepts_the_same_proofs() {
     if !lean_required::lake_available() {
         return;
@@ -234,4 +277,6 @@ fn lean_accepts_the_same_proofs() {
     check(PLAIN, &["--check"]);
     check(MEMBERS, &["--check"]);
     check(INSIDE, &["--check"]);
+    check(TWO_LOOPS, &["--check"]);
+    check(LEFT_CLOSED, &["--check"]);
 }

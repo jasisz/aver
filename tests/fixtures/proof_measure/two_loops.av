@@ -154,3 +154,12 @@ verify joinedSeen law agrees
     when ready(todo, value, all)
     using [seen.agrees]
     agree(joinedSeen(todo, more, value, changed, all), joined(todo, more, value, changed, all), joinedSeen(todo, more, value, changed, all)) holds
+
+verify seen law wrong
+    given todo: List<Int> = [[], [1, 2]]
+    given value: Int = [2, 3]
+    given changed: Bool = [false, true]
+    given all: List<Int> = [[], [2], [9]]
+    when small(todo, value)
+    using []
+    agree(seen(todo, value, changed, all), grow(todo, value, changed, all), seen(todo, value, changed, all)) holds
