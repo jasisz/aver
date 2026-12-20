@@ -15,6 +15,9 @@ const MAX_INSTANCES: usize = 12;
 /// Most rounds of such facts on one path: a fact may hold a call that only
 /// the next round reads, and a claim that reads its own result never ends.
 const MAX_ROUNDS: usize = 2;
+/// Most rounds of hypotheses opened on one path: each case of a given opens
+/// what its hypotheses say of it once.
+const MAX_OPENED: usize = 8;
 
 /// One claim at smaller measures: its law, and the call of the claim its
 /// measure was read at, over the law's own givens.
@@ -27,9 +30,11 @@ pub(crate) struct SmallerLaw {
 #[derive(Debug, Clone)]
 pub(crate) struct MeasureIh {
     pub laws: Vec<SmallerLaw>,
-    /// The hypothesis stating the termination condition at the current
-    /// arguments, when its guard holds there.
-    pub ends: Option<String>,
+    /// The termination condition at the current arguments, when its guard
+    /// holds there, and the name the whole proof has it under. It is read
+    /// case by case and kept out of the hypotheses: it says something of
+    /// every call of the body, and every search would go through it all.
+    pub ends: Option<(String, Term)>,
     /// The calls looked at, the hypotheses in scope then, and whether the
     /// measure is smaller there.
     pub smaller: Vec<(Term, Vec<(String, Eqn)>, bool)>,
@@ -38,6 +43,10 @@ pub(crate) struct MeasureIh {
     /// The facts cut in on the way to this case, and in how many rounds.
     pub cut: Vec<String>,
     pub rounds: usize,
+    /// How many rounds of opened hypotheses are in scope.
+    pub opened: usize,
+    /// The hypotheses those rounds read.
+    pub read: Vec<(String, Eqn)>,
 }
 
 type Subst = Vec<(String, Term)>;
@@ -125,17 +134,31 @@ impl Env<'_> {
             .collect()
     }
 
+    /// The termination condition read with givens replaced, as a case that
+    /// replaces them everywhere has it; what it was before.
+    pub(crate) fn measure_at(
+        &mut self,
+        at: &[(String, Term)],
+    ) -> Result<Option<(String, Term)>, String> {
+        let Some(ih) = self.measure_ih.as_mut() else {
+            return Ok(None);
+        };
+        let before = ih.ends.clone();
+        if let Some((_, t)) = ih.ends.as_mut() {
+            *t = canon(&term::subst(t, at)?);
+        }
+        Ok(before)
+    }
+
     /// What the termination condition gives in this case: its conjuncts
     /// down the arms the hypotheses choose, each with its proof.
     fn ending_facts(&mut self) -> Vec<(Term, Proof)> {
-        let Some(name) = self.measure_ih.as_ref().and_then(|ih| ih.ends.clone()) else {
-            return Vec::new();
-        };
-        let Some((_, eqn)) = self.hyps.iter().rev().find(|(h, _)| *h == name).cloned() else {
+        let Some((name, condition)) = self.measure_ih.as_ref().and_then(|ih| ih.ends.clone())
+        else {
             return Vec::new();
         };
         let mut todo = Vec::new();
-        super::split_and(&eqn.lhs, Proof::Hyp(name), &mut todo);
+        super::split_and(&condition, Proof::Hyp(name), &mut todo);
         let mut out = Vec::new();
         let mut steps = 0;
         while let Some((t, proof)) = todo.pop() {
@@ -185,12 +208,14 @@ impl Env<'_> {
     }
 
     fn measure_fact(&mut self, goal: &Term) -> Option<Proof> {
-        if let Some(p) = self.discharge(goal) {
-            return Some(p);
-        }
+        // The condition says it outright more often than not, and reading it
+        // costs less than a search.
         let facts = self.ending_facts();
         if let Some((_, p)) = facts.iter().find(|(t, _)| term::canon_eq(t, goal)) {
             return Some(p.clone());
+        }
+        if let Some(p) = self.discharge(goal) {
+            return Some(p);
         }
         // The same comparison may be written over other forms of the
         // arguments: then it follows from those facts.
@@ -251,7 +276,10 @@ impl Env<'_> {
         if let Some((_, _, known)) = ih
             .smaller
             .iter()
-            .find(|(c, hs, _)| *c == t && *hs == self.hyps)
+            // What holds under some hypotheses holds under more of them.
+            .find(|(c, hs, yes)| {
+                *c == t && (*hs == self.hyps || (*yes && self.hyps.starts_with(hs)))
+            })
         {
             return *known;
         }
@@ -318,6 +346,26 @@ impl Env<'_> {
             premise: Some(Box::new(proof)),
         };
         Some((subst, law))
+    }
+
+    /// `t = true` by a claim that says it outright: a premise of a cited law
+    /// may be what another law of the induction proves.
+    pub(crate) fn measure_premise(&mut self, t: &Term) -> Option<Proof> {
+        let ih = self.measure_ih.as_ref()?;
+        if ih.busy {
+            return None;
+        }
+        let t = canon(t);
+        for l in ih.laws.clone() {
+            let mut found = Vec::new();
+            if term::bool_value(&l.law.rhs) == Some(true)
+                && rewrite::matches(&l.law.lhs, &t, &l.law.givens, &mut found)
+                && let Some((_, proof)) = self.measure_instance(&l, found)
+            {
+                return Some(proof);
+            }
+        }
+        None
     }
 
     /// A claim whose left side is the call `t` itself, as a rewrite there.
@@ -414,6 +462,9 @@ impl Env<'_> {
         if self.measure_ih.as_ref()?.busy {
             return None;
         }
+        if let Some(out) = self.open_hypotheses(lhs, rhs, depth) {
+            return Some(out);
+        }
         if let Some(out) = self.cut_in_measured(lhs, rhs, depth) {
             return Some(out);
         }
@@ -448,7 +499,7 @@ impl Env<'_> {
                 && matches!(st.on.node, ResolvedExpr::Ident(_))
                 && matches!(st.on.ty(), Some(Type::Named { .. }))
             {
-                return Some(self.split_on(st, lhs, rhs, depth));
+                return Some(self.split_once(st, lhs, rhs, depth, true));
             }
         }
         None
@@ -588,22 +639,34 @@ impl Env<'_> {
         if cuts.is_empty() {
             return None;
         }
+        if let Some(ih) = self.measure_ih.as_mut() {
+            ih.cut.extend(cuts.iter().map(|(name, _, _)| name.clone()));
+            ih.rounds += 1;
+        }
+        let out = self.under_facts(cuts, lhs, rhs, depth);
+        if let Some(ih) = self.measure_ih.as_mut() {
+            ih.cut.truncate(cut.len());
+            ih.rounds -= 1;
+        }
+        Some(out)
+    }
+
+    /// `lhs = rhs` with each true fact of `cuts` in scope under its name.
+    fn under_facts(
+        &mut self,
+        cuts: Vec<(String, Term, Proof)>,
+        lhs: &Term,
+        rhs: &Term,
+        depth: usize,
+    ) -> Result<Proof, String> {
         let level = self.hyps.len();
         for (name, fact, _) in &cuts {
             self.hyps
                 .push((name.clone(), Eqn::new(fact.clone(), term::boolean(true))));
         }
-        if let Some(ih) = self.measure_ih.as_mut() {
-            ih.cut.extend(cuts.iter().map(|(name, _, _)| name.clone()));
-            ih.rounds += 1;
-        }
         let out = self.prove_by_evaluation(lhs, rhs, depth);
-        if let Some(ih) = self.measure_ih.as_mut() {
-            ih.cut.truncate(cut.len());
-            ih.rounds -= 1;
-        }
         self.hyps.truncate(level);
-        Some(out.map(|body| {
+        out.map(|body| {
             cuts.into_iter()
                 .rev()
                 .fold(body, |body, (name, fact, from)| {
@@ -617,6 +680,81 @@ impl Env<'_> {
                         body: Box::new(body),
                     }
                 })
-        }))
+        })
+    }
+
+    /// `lhs = rhs` with each call the hypotheses say is true opened as far
+    /// as it goes: `good(Not(x))` says `good(x)`, which is what the premise
+    /// of a claim asks for. `None` when that says nothing new.
+    pub(crate) fn open_hypotheses(
+        &mut self,
+        lhs: &Term,
+        rhs: &Term,
+        depth: usize,
+    ) -> Option<Result<Proof, String>> {
+        let ih = self.measure_ih.as_ref()?;
+        if ih.busy || ih.opened >= MAX_OPENED {
+            return None;
+        }
+        let before = ih.read.len();
+        let unread: Vec<(String, Eqn)> = self
+            .hyps
+            .iter()
+            .filter(|h| !ih.read.contains(h))
+            .cloned()
+            .collect();
+        if let Some(ih) = self.measure_ih.as_mut() {
+            ih.read.extend(unread.iter().cloned());
+        }
+        let mut cuts: Vec<(String, Term, Proof)> = Vec::new();
+        for (name, e) in unread {
+            if term::bool_value(&e.rhs) != Some(true)
+                || !matches!(
+                    &e.lhs.node,
+                    ResolvedExpr::Call(ResolvedCallee::Fn(_), _) | ResolvedExpr::Match { .. }
+                )
+            {
+                continue;
+            }
+            // Under what the cases say of the givens alone: the facts say the
+            // call itself is true, and would close it before it opens.
+            let t = canon(&e.lhs);
+            let hidden = self.hyps.clone();
+            self.hyps
+                .retain(|(_, e)| term::bool_value(&e.rhs).is_none());
+            let ev = self.whnf(&t);
+            self.hyps = hidden;
+            let Ok(ev) = ev else {
+                continue;
+            };
+            let next = ev.chain.cur().clone();
+            if term::canon_eq(&next, &t) || term::bool_value(&next) == Some(true) {
+                continue;
+            }
+            let proof = Proof::Trans {
+                terms: vec![next.clone(), t, term::boolean(true)],
+                steps: vec![Proof::Symm(Box::new(ev.chain.finish().1)), Proof::Hyp(name)],
+            };
+            let mut parts = Vec::new();
+            super::split_and(&next, proof, &mut parts);
+            for (fact, proof) in parts {
+                let fact = canon(&fact);
+                if self.hyp_for(&fact).is_none() && !cuts.iter().any(|(_, f, _)| *f == fact) {
+                    cuts.push((self.fresh_hyp(), fact, proof));
+                }
+            }
+        }
+        if cuts.is_empty() {
+            return None;
+        }
+        if let Some(ih) = self.measure_ih.as_mut() {
+            ih.opened += 1;
+        }
+        let out = self.under_facts(cuts, lhs, rhs, depth);
+        if let Some(ih) = self.measure_ih.as_mut() {
+            ih.opened -= 1;
+            ih.read.truncate(before);
+        }
+        Some(out)
     }
 }

@@ -326,10 +326,8 @@ impl Env<'_> {
         };
         let saved = self.hyps.clone();
         // Generalise an exact computed view in the hypotheses as well as in
-        // the claim. Boolean facts that vary with the list are carried by
-        // ordinary list induction: each use at the tail must prove them
-        // again. Non-fact equalities are not induction premises.
-        self.hyps = self
+        // the claim.
+        let general: Vec<(String, Eqn)> = self
             .hyps
             .iter()
             .map(|(n, e)| {
@@ -342,18 +340,43 @@ impl Env<'_> {
                 ))
             })
             .collect::<Option<Vec<_>>>()?;
-        self.hyps.retain(|(_, e)| {
+        let general_fact = term::replace(&fact, on, &alias).ok()?;
+        // Boolean facts that vary with the list are carried by ordinary list
+        // induction, and each use at the tail must prove them again: a fact
+        // the claim does not need then costs the proof. So the claim alone
+        // first, then with them. Other equalities are not induction premises.
+        let varies = |e: &Eqn| {
             let mut vars = Vec::new();
             term::free_vars(&e.lhs, &mut vars);
             term::free_vars(&e.rhs, &mut vars);
-            !vars.contains(&v) || term::bool_value(&e.rhs) == Some(true)
-        });
-        let general_fact = term::replace(&fact, on, &alias).ok()?;
-        self.hyps
-            .push((name.clone(), Eqn::new(general_fact, term::boolean(true))));
-        self.length_ih.as_mut()?.nested_lists.push(v.clone());
-        let out = self.list_induction_over(&v, &[], &[], &ob, depth);
-        self.length_ih.as_mut()?.nested_lists.pop();
+            vars.contains(&v)
+        };
+        let carried = general
+            .iter()
+            .any(|(_, e)| varies(e) && term::bool_value(&e.rhs) == Some(true));
+        let mut out = Err(String::new());
+        for carry in [false, true] {
+            if carry && !carried {
+                break;
+            }
+            let mark = self.mark();
+            self.hyps = general
+                .iter()
+                .filter(|(_, e)| !varies(e) || (carry && term::bool_value(&e.rhs) == Some(true)))
+                .cloned()
+                .collect();
+            self.hyps.push((
+                name.clone(),
+                Eqn::new(general_fact.clone(), term::boolean(true)),
+            ));
+            self.length_ih.as_mut()?.nested_lists.push(v.clone());
+            out = self.list_induction_over(&v, &[], &[], &ob, depth);
+            self.length_ih.as_mut()?.nested_lists.pop();
+            if out.is_ok() {
+                break;
+            }
+            self.rewind(mark);
+        }
         self.hyps = saved;
         out.ok().and_then(|body| {
             let Proof::InductList {

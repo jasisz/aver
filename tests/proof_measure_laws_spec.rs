@@ -29,6 +29,22 @@ const TOGETHER: (&str, &[&str], &[&str]) = (
     &["down.wrong", "up.wrong"],
 );
 
+/// Children in a `Vector`, and a function outside the loop it calls into.
+const TREES: (&str, &[&str], &[&str]) = (
+    "trees",
+    &[
+        "mirror.ends",
+        "mirror.good",
+        "mirror.stillGood",
+        "mirrorAll.asMirrored",
+        "mirrorAll.ends",
+        "mirrorAll.good",
+        "mirrored.ends",
+        "mirrored.stillGood",
+    ],
+    &["mirror.wrong", "mirrorAll.wrong"],
+);
+
 /// What `aver proof` says of each law, by the law's name.
 fn verdicts(file: &str, more: &[&str]) -> Vec<(String, bool)> {
     let out = std::env::temp_dir().join(format!(
@@ -76,10 +92,16 @@ fn laws_that_need_each_other_are_proved_together_or_not_at_all() {
 }
 
 #[test]
+fn laws_about_trees_with_children_in_a_vector_are_proved_together() {
+    check(TREES, &["--backend", "aver"]);
+}
+
+#[test]
 fn lean_accepts_the_same_proofs() {
     if !lean_required::lake_available() {
         return;
     }
     check(WALK, &["--check"]);
     check(TOGETHER, &["--check"]);
+    check(TREES, &["--check"]);
 }

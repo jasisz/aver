@@ -4592,6 +4592,12 @@ impl Env<'_> {
         {
             return Ok(Ok(proof));
         }
+        // What a cited law left may be a claim proved by the same measure.
+        if let Some(proof) = self.measure_equality(nl.cur(), nr.cur()) {
+            let rc = nr.cur().clone();
+            nl.push(proof, rc);
+            return Ok(Ok(meet(nl, nr)));
+        }
         // Then rewriting both sides to a normal form with the cited laws
         // and the builtin list facts.
         if let Some(proof) = self.meet_by_rewriting(&nl, &nr)? {
@@ -4899,6 +4905,9 @@ impl Env<'_> {
             .or_else(|| self.measure_equality(lhs, rhs))
         {
             return Ok(proof);
+        }
+        if let Some(out) = self.open_hypotheses(lhs, rhs, depth) {
+            return out;
         }
         if let Some(proof) = self.cited_before_unfold(lhs, rhs) {
             return Ok(proof);

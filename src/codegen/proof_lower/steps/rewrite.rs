@@ -311,6 +311,10 @@ impl Env<'_> {
 
     /// Prove `t = true`, for a Bool `t`.
     pub(crate) fn discharge(&mut self, t: &Term) -> Option<Proof> {
+        self.discharge_here(t).or_else(|| self.measure_premise(t))
+    }
+
+    fn discharge_here(&mut self, t: &Term) -> Option<Proof> {
         let t = canon(t);
         if let Some(v) = term::eval_closed(&t)
             && term::bool_value(&v) == Some(true)

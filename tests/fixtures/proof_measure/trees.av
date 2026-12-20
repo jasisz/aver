@@ -1,0 +1,149 @@
+module Trees
+    intent = "Laws about trees whose children are kept in a vector."
+    exposes [mirror]
+    effects []
+
+type Tree
+    Leaf(Int)
+    Not(Tree)
+    And(Tree, Tree)
+    Many(Vector<Tree>)
+
+fn mass(tree: Tree) -> Int
+    ? "How big it is."
+    match tree
+        Tree.Leaf(_) -> 1
+        Tree.Not(inner) -> 1 + mass(inner)
+        Tree.And(one, two) -> 1 + mass(one) + mass(two)
+        Tree.Many(all) -> 2 + massAll(List.fromVector(all))
+
+fn massAll(trees: List<Tree>) -> Int
+    ? "How big they are together."
+    match trees
+        [] -> 0
+        [first, ..rest] -> mass(first) + massAll(rest)
+
+verify mass law positive
+    given tree: Tree = [Tree.Leaf(1)]
+    induction tree
+    using []
+    mass(tree) >= 1 holds
+
+verify massAll law nonnegative
+    given trees: List<Tree> = [[]]
+    induction trees
+    using [mass.positive]
+    massAll(trees) >= 0 holds
+
+fn good(tree: Tree) -> Bool
+    ? "Every leaf is positive."
+    match tree
+        Tree.Leaf(n) -> n > 0
+        Tree.Not(inner) -> good(inner)
+        Tree.And(one, two) -> Bool.and(good(one), good(two))
+        Tree.Many(all) -> goodAll(List.fromVector(all))
+
+fn goodAll(trees: List<Tree>) -> Bool
+    ? "All of them."
+    match trees
+        [] -> true
+        [first, ..rest] -> Bool.and(good(first), goodAll(rest))
+
+fn mirror(tree: Tree, up: Int) -> Tree
+    ? "Both sides swapped, leaves raised."
+    match tree
+        Tree.Leaf(n) -> Tree.Leaf(n + 1)
+        Tree.Not(inner) -> Tree.Not(mirror(inner, up))
+        Tree.And(one, two) -> Tree.And(mirror(two, up), mirror(one, up))
+        Tree.Many(all) -> Tree.Many(Vector.fromList(mirrorAll(List.fromVector(all), up)))
+
+fn mirrorAll(trees: List<Tree>, up: Int) -> List<Tree>
+    ? "Each of them."
+    match trees
+        [] -> []
+        [first, ..rest] -> List.prepend(mirror(first, up), mirrorAll(rest, up))
+
+verify mirror law ends
+    given tree: Tree = [Tree.Leaf(1)]
+    given up: Int = [1]
+    using [mass.positive, massAll.nonnegative]
+    shrinks
+        mass(tree)
+        0
+        0
+
+verify mirrorAll law ends
+    given trees: List<Tree> = [[]]
+    given up: Int = [1]
+    using [mass.positive, massAll.nonnegative]
+    shrinks
+        massAll(trees) + 1
+        List.len(trees)
+        0
+
+verify mirror law good
+    given tree: Tree = [Tree.Leaf(1)]
+    given up: Int = [1]
+    when good(tree)
+    using [mirrorAll.good]
+    good(mirror(tree, up)) holds
+
+verify mirrorAll law good
+    given trees: List<Tree> = [[]]
+    given up: Int = [1]
+    when goodAll(trees)
+    using [mirror.good]
+    goodAll(mirrorAll(trees, up)) holds
+
+verify mirror law wrong
+    given tree: Tree = [Tree.Leaf(1)]
+    given up: Int = [0]
+    using [mirrorAll.wrong]
+    good(mirror(tree, up)) holds
+
+verify mirrorAll law wrong
+    given trees: List<Tree> = [[]]
+    given up: Int = [0]
+    using [mirror.wrong]
+    goodAll(mirrorAll(trees, up)) holds
+
+verify good law above
+    given n: Int = [1]
+    when n > 0
+    good(Tree.Leaf(n + 1)) holds
+
+fn mirrored(trees: List<Tree>, up: Int) -> List<Tree>
+    ? "The same list, from outside the loop of mirror and mirrorAll."
+    match trees
+        [] -> []
+        [first, ..rest] -> List.prepend(mirror(first, up), mirrored(rest, up))
+
+verify mirrorAll law asMirrored
+    given trees: List<Tree> = [[]]
+    given up: Int = [1]
+    induction trees
+    using []
+    mirrorAll(trees, up) => mirrored(trees, up)
+
+verify mirrored law ends
+    given trees: List<Tree> = [[]]
+    given up: Int = [1]
+    using [mass.positive, massAll.nonnegative]
+    shrinks
+        massAll(trees) + 1
+        List.len(trees)
+        0
+
+verify mirror law stillGood
+    given tree: Tree = [Tree.Leaf(1)]
+    given up: Int = [1]
+    when good(tree)
+    using [mirrorAll.asMirrored, mirrored.stillGood, mass.positive, massAll.nonnegative]
+    good(mirror(tree, up)) holds
+
+verify mirrored law stillGood
+    given trees: List<Tree> = [[]]
+    given up: Int = [1]
+    when goodAll(trees)
+    using [mirror.stillGood, mass.positive, massAll.nonnegative]
+    goodAll(mirrored(trees, up)) holds

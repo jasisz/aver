@@ -643,7 +643,9 @@ impl Env<'_> {
         })
     }
 
-    fn split_once(
+    /// With `replace_given`, `st.on` is a given and each case states the
+    /// claim about its constructor, as a law about that form is stated.
+    pub(super) fn split_once(
         &mut self,
         st: Stuck,
         lhs: &Term,
@@ -764,10 +766,15 @@ impl Env<'_> {
             let attempt = self.mark();
             let transported = if replace_given {
                 let ResolvedExpr::Ident(var) = &st.on.node else {
-                    return Err("a tuple given split needs a variable".into());
+                    return Err("only a given is replaced by its cases".into());
                 };
-                let value = case.value().ok_or("a tuple split needs its constructor")?;
-                if let ResolvedExpr::Tuple(vars) = &value.node {
+                let value = case
+                    .value()
+                    .ok_or("a case without a value replaces nothing")?;
+                if let ResolvedExpr::Ctor(_, vars)
+                | ResolvedExpr::Call(_, vars)
+                | ResolvedExpr::Tuple(vars) = &value.node
+                {
                     for (v, (_, ty)) in vars.iter().zip(&fields) {
                         if let Some(ty) = ty {
                             v.set_ty(ty.clone());
@@ -1293,6 +1300,7 @@ impl Env<'_> {
                 })
                 .collect();
             env.hyps = scoped?;
+            let condition = env.measure_at(&at)?;
             let marks = env.split_binders.len();
             if head_too {
                 env.split_binders.push(head.clone());
@@ -1305,6 +1313,9 @@ impl Env<'_> {
             })();
             env.split_binders.truncate(marks);
             env.hyps = saved;
+            if let Some(ih) = env.measure_ih.as_mut() {
+                ih.ends = condition;
+            }
             out
         };
         // A case that does not close leaves the script as it was, for what

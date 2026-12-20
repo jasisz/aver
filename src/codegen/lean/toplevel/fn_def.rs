@@ -487,7 +487,12 @@ fn explicit_shrinks_decreasing(
             let args = fd
                 .params
                 .iter()
-                .map(|(n, _)| aver_name_to_lean(n))
+                .map(|(n, _)| {
+                    format!(
+                        "(by first | exact {} | exact default)",
+                        aver_name_to_lean(n)
+                    )
+                })
                 .collect::<Vec<_>>()
                 .join(" ");
             let guard =
@@ -497,9 +502,10 @@ fn explicit_shrinks_decreasing(
             } else {
                 ""
             };
-            // Lean may omit fixed parameters absent from a decreasing goal.
-            // In that case this instance is unavailable; the existing tactics
-            // must prove the smaller goal themselves or the build fails.
+            // Lean omits a fixed parameter that the decreasing goal does not
+            // read, and then any value of its type gives the same condition.
+            // Where the type has none to offer, the tactics below must prove
+            // the smaller goal themselves or the build fails.
             format!("{indent}    try have h_aver_decrease := {name} {args}{when}")
         });
     let mut lines = vec![
@@ -510,8 +516,12 @@ fn explicit_shrinks_decreasing(
     lines.extend(evidence);
     lines.extend([
         format!("{indent}    {simplify}"),
-        format!("{indent}    repeat first | apply Prod.Lex.right | apply Prod.Lex.left"),
-        format!("{indent}    omega"),
+        format!("{indent}    first"),
+        format!(
+            "{indent}    | ((repeat first | apply Prod.Lex.right | apply Prod.Lex.left); omega)"
+        ),
+        // Which entry gets smaller may depend on the values.
+        format!("{indent}    | (simp only [Prod.lex_def, sizeOf_nat]; omega)"),
     ]);
     lines
 }

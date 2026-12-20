@@ -3,6 +3,7 @@
 //! smaller measure. The kernel states those hypotheses and checks them
 //! again; this search only offers a measure and the proofs.
 use super::*;
+use crate::ir::FnId;
 use crate::ir::hir::{ResolvedCallee, ResolvedExpr};
 use crate::ir::proof_steps::{MeasureClaim, sexpr};
 
@@ -314,7 +315,9 @@ fn prove_claim(
         .map(|c| (c.name.clone(), chain::eqn_true(&c.fact)))
         .collect();
     let mut refusal = String::new();
-    for open_nested in [false, true] {
+    // The functions such a claim is about often recurse through a container,
+    // which only the search that opens nested recursion reads.
+    for open_nested in [true, false] {
         let mut env = fresh_env(inputs, &ob, &known, using, &[], endings);
         env.open_nested = open_nested;
         env.fuel = env::FUEL;
@@ -322,7 +325,9 @@ fn prove_claim(
         let ResolvedExpr::Call(ResolvedCallee::Fn(f), args) = &g.call.node else {
             return Err("the measure is not read at a call".into());
         };
-        if let Some(law) = endings.iter().find(|l| l.ends == Some(*f)) {
+        if let Some(law) = endings.iter().find(|l| l.ends == Some(*f))
+            && !calls_another_ending(&env, *f, endings)
+        {
             let subst: Vec<_> = law
                 .givens
                 .iter()
@@ -342,17 +347,20 @@ fn prove_claim(
                     subst,
                     premise,
                 };
-                env.hyps.push(("ends_here".into(), chain::eqn_true(&fact)));
                 ending = Some((fact, proof, law.clone()));
             }
         }
         env.measure_ih = Some(measured::MeasureIh {
             laws: smaller.clone(),
-            ends: ending.as_ref().map(|_| "ends_here".to_string()),
+            ends: ending
+                .as_ref()
+                .map(|(fact, ..)| ("ends_here".to_string(), fact.clone())),
             smaller: Vec::new(),
             busy: false,
             cut: Vec::new(),
             rounds: 0,
+            opened: 0,
+            read: Vec::new(),
         });
         match env.prove_by_evaluation(&ob.lhs, &ob.rhs, SPLIT_DEPTH) {
             Ok(mut proof) => {
@@ -390,11 +398,34 @@ fn prove_claim(
                     consts: env.used_consts(),
                 });
             }
-            Err(why) if refusal.is_empty() => refusal = why,
-            Err(_) => {}
+            Err(why) => {
+                if std::env::var_os("AVER_STEPS_DEBUG").is_some() {
+                    eprintln!("measure: search (nested {open_nested}): {why}");
+                }
+                if refusal.is_empty() {
+                    refusal = why;
+                }
+            }
         }
     }
     Err(refusal)
+}
+
+/// Whether `f` calls a function outside its own recursion that has a
+/// termination law too. The kernel derives a condition from every contract
+/// of a script, so with both cited it would ask the condition of `f` about
+/// calls that its law says nothing of. What `f` gives its measure is then
+/// proved without its law.
+fn calls_another_ending(env: &Env, f: FnId, endings: &[LawRef]) -> bool {
+    let Some(d) = env.raw_def(f) else {
+        return false;
+    };
+    crate::ir::proof_steps::induct::def_callees(&d)
+        .into_iter()
+        .any(|g| {
+            endings.iter().any(|l| l.ends == Some(g))
+                && !env.reachable_defs(g).iter().any(|d| d.fn_id == f)
+        })
 }
 
 /// For each claim, the statement its proof must prove and the claims that
