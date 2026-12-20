@@ -1292,6 +1292,12 @@ impl Env<'_> {
         }
         let mut cuts: Vec<(String, Term, Proof)> = Vec::new();
         for (name, e) in unread {
+            // A given this case knows is said so in what speaks of a call
+            // at it: the premise of a claim is read at the value.
+            if let (ResolvedExpr::Ident(x), Some(_)) = (&e.lhs.node, term::bool_value(&e.rhs)) {
+                self.said_at_the_value(&name, x, &e, &mut cuts);
+                continue;
+            }
             if term::bool_value(&e.rhs) != Some(true)
                 || !(matches!(
                     &e.lhs.node,
@@ -1357,5 +1363,59 @@ impl Env<'_> {
             ih.read.truncate(before);
         }
         Some(out)
+    }
+
+    /// Each fact about a call that names the given `x`, with the value the
+    /// hypothesis `split` says it has.
+    fn said_at_the_value(
+        &mut self,
+        split: &str,
+        x: &str,
+        e: &Eqn,
+        cuts: &mut Vec<(String, Term, Proof)>,
+    ) {
+        let hole = term::hole();
+        if let Some(ty) = e.lhs.ty() {
+            hole.set_ty(ty.clone());
+        }
+        for (name, known) in self.hyps.clone() {
+            let ResolvedExpr::Call(ResolvedCallee::Fn(_), args) = &known.lhs.node else {
+                continue;
+            };
+            if term::bool_value(&known.rhs) != Some(true)
+                || !args
+                    .iter()
+                    .any(|a| matches!(&a.node, ResolvedExpr::Ident(n) if n == x))
+            {
+                continue;
+            }
+            let (Ok(ctx), Ok(fact)) = (
+                term::subst(&known.lhs, &vec![(x.to_string(), hole.clone())]),
+                term::subst(&known.lhs, &vec![(x.to_string(), canon(&e.rhs))]),
+            ) else {
+                continue;
+            };
+            let fact = canon(&fact);
+            if self.hyp_for(&fact).is_some() || cuts.iter().any(|(_, f, _)| *f == fact) {
+                continue;
+            }
+            let proof = Proof::Trans {
+                terms: vec![fact.clone(), canon(&known.lhs), term::boolean(true)],
+                steps: vec![
+                    Proof::Symm(Box::new(Proof::Congr {
+                        ctx,
+                        inner: Box::new(Proof::Hyp(split.to_string())),
+                    })),
+                    Proof::Hyp(name),
+                ],
+            };
+            let said = self.fresh_hyp();
+            // Its parts are in scope already.
+            if let Some(ih) = self.measure_ih.as_mut() {
+                ih.read
+                    .push((said.clone(), Eqn::new(fact.clone(), term::boolean(true))));
+            }
+            cuts.push((said, fact, proof));
+        }
     }
 }
