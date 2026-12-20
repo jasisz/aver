@@ -1,0 +1,128 @@
+module PlainReads
+    exposes [lineValue]
+    depends []
+    effects []
+
+type Word
+    Known(Bool)
+    Line(Int)
+    And(Word, Word)
+    Or(Word, Word)
+
+fn mass(word: Word) -> Int
+    ? "The size of the word."
+    match word
+        Word.And(one, two) -> 1 + mass(one) + mass(two)
+        Word.Or(one, two) -> 1 + mass(one) + mass(two)
+        Word.Known(_) -> 1
+        Word.Line(_) -> 1
+
+verify mass law positive
+    given word: Word = [Word.Known(false), Word.Line(0), Word.And(Word.Line(0), Word.Line(1))]
+    induction word
+    using []
+    mass(word) > 0 holds
+
+verify mass law leftBound
+    given one: Word = [Word.Known(false), Word.Line(0)]
+    given two: Word = [Word.Known(false), Word.Line(0)]
+    given bound: Int = [1, 3]
+    when 1 + mass(one) + mass(two) == bound
+    using [mass.positive]
+    mass(one) < bound holds
+
+verify mass law rightBound
+    given one: Word = [Word.Known(false), Word.Line(0)]
+    given two: Word = [Word.Known(false), Word.Line(0)]
+    given bound: Int = [1, 3]
+    when 1 + mass(one) + mass(two) == bound
+    using [mass.positive]
+    mass(two) < bound holds
+
+fn lineValue(word: Word, values: Vector<Bool>, looked: List<Int>) -> Tuple<Bool, List<Int>>
+    ? "Read a word and keep the references it actually used."
+    match word
+        Word.Known(answer) -> (answer, looked)
+        Word.Line(one) -> (Option.withDefault(Vector.get(values, one), false), List.prepend(one, looked))
+        Word.And(one, two) -> bothSides(lineValue(one, values, looked), two, values, false)
+        Word.Or(one, two) -> bothSides(lineValue(one, values, looked), two, values, true)
+
+fn bothSides(first: Tuple<Bool, List<Int>>, two: Word, values: Vector<Bool>, enough: Bool) -> Tuple<Bool, List<Int>>
+    ? "Read the second side only when the first did not decide."
+    match first
+        (answer, looked) -> match answer == enough
+            true -> (answer, looked)
+            false -> lineValue(two, values, looked)
+
+verify lineValue law ends
+    using [mass.positive, mass.leftBound, mass.rightBound]
+    shrinks
+        0
+        0
+        0
+        0
+        0
+        0
+        mass(word)
+        2
+
+verify bothSides law ends
+    using [mass.positive, mass.leftBound, mass.rightBound]
+    shrinks
+        0
+        0
+        0
+        0
+        0
+        0
+        mass(two)
+        3
+
+fn lineReads(word: Word, values: Vector<Bool>) -> List<Int>
+    ? "Which lines a line looks at: the second side only when the first does not decide."
+    match word
+        Word.Line(one) -> [one]
+        Word.And(one, two) -> match lineAnswer(one, values)
+            true -> List.concat(lineReads(two, values), lineReads(one, values))
+            false -> lineReads(one, values)
+        Word.Or(one, two) -> match lineAnswer(one, values)
+            true -> lineReads(one, values)
+            false -> List.concat(lineReads(two, values), lineReads(one, values))
+        Word.Known(_) -> []
+
+fn lineAnswer(word: Word, values: Vector<Bool>) -> Bool
+    ? "The answer of a line, with no word of what was looked at."
+    match word
+        Word.Line(one) -> Option.withDefault(Vector.get(values, one), false)
+        Word.And(one, two) -> Bool.and(lineAnswer(one, values), lineAnswer(two, values))
+        Word.Or(one, two) -> Bool.or(lineAnswer(one, values), lineAnswer(two, values))
+        Word.Known(answer) -> answer
+
+fn bothPlain(first: Tuple<Bool, List<Int>>, two: Word, values: Vector<Bool>, enough: Bool) -> Tuple<Bool, List<Int>>
+    ? "The second side said plainly, after a first side already read."
+    match first
+        (answer, looked) -> match answer == enough
+            true -> (answer, looked)
+            false -> (lineAnswer(two, values), List.concat(lineReads(two, values), looked))
+
+verify lineValue law asPlain
+    given word: Word = [Word.Known(false), Word.Line(0), Word.And(Word.Line(0), Word.Line(1)), Word.Or(Word.Line(0), Word.Line(1))]
+    given values: Vector<Bool> = [Vector.fromList([false, true]), Vector.fromList([true, false])]
+    given looked: List<Int> = [[], [0], [1]]
+    using [bothSides.asPlain, mass.positive, mass.leftBound, mass.rightBound]
+    lineValue(word, values, looked) => (lineAnswer(word, values), List.concat(lineReads(word, values), looked))
+
+verify bothSides law asPlain
+    given first: Tuple<Bool, List<Int>> = [(false, []), (true, [0]), (false, [1])]
+    given two: Word = [Word.Known(false), Word.Line(0), Word.And(Word.Line(0), Word.Line(1)), Word.Or(Word.Line(0), Word.Line(1))]
+    given values: Vector<Bool> = [Vector.fromList([false, true]), Vector.fromList([true, false])]
+    given enough: Bool = [false, true]
+    using [lineValue.asPlain, mass.positive, mass.leftBound, mass.rightBound]
+    bothSides(first, two, values, enough) => bothPlain(first, two, values, enough)
+
+verify lineValue law wrong
+    given word: Word = [Word.Known(false), Word.Line(0), Word.And(Word.Line(0), Word.Line(1)), Word.Or(Word.Line(0), Word.Line(1))]
+    given values: Vector<Bool> = [Vector.fromList([false, true]), Vector.fromList([true, false])]
+    given looked: List<Int> = [[], [0], [1]]
+    using [bothSides.asPlain, mass.positive, mass.leftBound, mass.rightBound]
+    lineValue(word, values, looked) => (lineAnswer(word, values), List.concat(looked, lineReads(word, values)))

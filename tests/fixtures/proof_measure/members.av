@@ -1,0 +1,78 @@
+module Members
+    exposes [readsBelow, readsIn]
+    depends []
+    effects []
+
+fn bitBelow(one: Int, values: Vector<Bool>, bound: Vector<Bool>) -> Bool
+    ? "A yes at this position is also yes in the bound."
+    Bool.or(Bool.not(Option.withDefault(Vector.get(values, one), false)), Option.withDefault(Vector.get(bound, one), false))
+
+fn readsBelow(looked: List<Int>, values: Vector<Bool>, bound: Vector<Bool>) -> Bool
+    ? "Every reference actually read respects the bound."
+    match looked
+        [] -> true
+        [one, ..rest] -> Bool.and(bitBelow(one, values, bound), readsBelow(rest, values, bound))
+
+fn readsIn(looked: List<Int>, scope: List<Int>) -> Bool
+    ? "Every read belongs to the selected set of line positions."
+    match looked
+        [] -> true
+        [one, ..rest] -> Bool.and(List.contains(scope, one), readsIn(rest, scope))
+
+verify bitBelow law sameLine
+    given head: Int = [0, 1]
+    given one: Int = [0, 1]
+    given values: Vector<Bool> = [Vector.fromList([false, true])]
+    given bound: Vector<Bool> = [Vector.fromList([false, true]), Vector.fromList([true, true])]
+    when head == one
+    using []
+    bitBelow(one, values, bound) => bitBelow(head, values, bound)
+
+verify readsBelow law implied
+    given scope: List<Int> = [[], [0], [1, 0]]
+    given one: Int = [0, 1]
+    given values: Vector<Bool> = [Vector.fromList([false, true])]
+    given bound: Vector<Bool> = [Vector.fromList([false, true]), Vector.fromList([true, true])]
+    induction scope
+    using []
+    Bool.or(Bool.not(readsBelow(scope, values, bound)), Bool.or(Bool.not(List.contains(scope, one)), bitBelow(one, values, bound))) holds
+
+verify readsBelow law member
+    given scope: List<Int> = [[], [0], [1, 0]]
+    given one: Int = [0, 1]
+    given values: Vector<Bool> = [Vector.fromList([false, true])]
+    given bound: Vector<Bool> = [Vector.fromList([false, true]), Vector.fromList([true, true])]
+    when readsBelow(scope, values, bound)
+    when List.contains(scope, one)
+    because Bool.or(Bool.not(readsBelow(scope, values, bound)), Bool.or(Bool.not(List.contains(scope, one)), bitBelow(one, values, bound)))
+    using [readsBelow.implied]
+    bitBelow(one, values, bound) holds
+
+verify readsBelow law memberOpen
+    given scope: List<Int> = [[], [0], [1, 0]]
+    given one: Int = [0, 1]
+    given values: Vector<Bool> = [Vector.fromList([false, true])]
+    given bound: Vector<Bool> = [Vector.fromList([false, true]), Vector.fromList([true, true])]
+    when readsBelow(scope, values, bound)
+    because Bool.or(Bool.not(readsBelow(scope, values, bound)), Bool.or(Bool.not(List.contains(scope, one)), bitBelow(one, values, bound)))
+    using [readsBelow.implied]
+    Bool.or(Bool.not(List.contains(scope, one)), Bool.or(Bool.not(Option.withDefault(Vector.get(values, one), false)), Option.withDefault(Vector.get(bound, one), false))) holds
+
+verify readsIn law impliesBelow
+    given looked: List<Int> = [[], [0], [1, 0]]
+    given scope: List<Int> = [[], [0], [1, 0]]
+    given values: Vector<Bool> = [Vector.fromList([false, true])]
+    given bound: Vector<Bool> = [Vector.fromList([false, true]), Vector.fromList([true, true])]
+    induction looked
+    using [readsBelow.member, readsBelow.memberOpen]
+    Bool.or(Bool.not(readsBelow(scope, values, bound)), Bool.or(Bool.not(readsIn(looked, scope)), readsBelow(looked, values, bound))) holds
+
+verify readsBelow law wrong
+    given scope: List<Int> = [[], [0], [1, 0]]
+    given one: Int = [0, 1]
+    given values: Vector<Bool> = [Vector.fromList([false, true])]
+    given bound: Vector<Bool> = [Vector.fromList([false, true]), Vector.fromList([true, true])]
+    when readsBelow(scope, values, bound)
+    because Bool.or(Bool.not(readsBelow(scope, values, bound)), bitBelow(one, values, bound))
+    using [readsBelow.implied]
+    bitBelow(one, values, bound) holds

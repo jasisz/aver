@@ -1,0 +1,97 @@
+module KeptReference
+    exposes [read, resume, Word]
+    depends []
+    effects []
+
+type Word
+    Known(Bool)
+    And(Word, Word)
+
+fn mass(word: Word) -> Int
+    ? "The size of the word."
+    match word
+        Word.Known(_) -> 1
+        Word.And(one, two) -> 1 + mass(one) + mass(two)
+
+verify mass law positive
+    given word: Word = [Word.Known(false), Word.And(Word.Known(true), Word.Known(false))]
+    induction word
+    using []
+    mass(word) > 0 holds
+
+verify mass law leftBound
+    given one: Word = [Word.Known(false)]
+    given two: Word = [Word.Known(true)]
+    given bound: Int = [1, 3]
+    when 1 + mass(one) + mass(two) == bound
+    using [mass.positive]
+    mass(one) < bound holds
+
+verify mass law rightBound
+    given one: Word = [Word.Known(false)]
+    given two: Word = [Word.Known(true)]
+    given bound: Int = [1, 3]
+    when 1 + mass(one) + mass(two) == bound
+    using [mass.positive]
+    mass(two) < bound holds
+
+fn read(word: Word, looked: List<Int>) -> Tuple<Bool, List<Int>>
+    ? "Read a Boolean expression without changing its reference accumulator."
+    match word
+        Word.Known(answer) -> (answer, looked)
+        Word.And(one, two) -> resume(read(one, looked), two)
+
+fn resume(first: Tuple<Bool, List<Int>>, two: Word) -> Tuple<Bool, List<Int>>
+    ? "Continue after a true first answer."
+    match first
+        (answer, looked) -> match answer
+            false -> (false, looked)
+            true -> read(two, looked)
+
+verify read law ends
+    using [mass.positive, mass.leftBound, mass.rightBound]
+    shrinks
+        mass(word)
+        2
+
+verify resume law ends
+    using [mass.positive, mass.leftBound, mass.rightBound]
+    shrinks
+        mass(two)
+        3
+
+fn refs(got: Tuple<Bool, List<Int>>) -> List<Int>
+    ? "Project the accumulator from the result."
+    match got
+        (_, looked) -> looked
+
+verify refs law tupleProjection
+    given got: Tuple<Bool, List<Int>> = [(false, []), (true, [0]), (false, [1])]
+    given answer: Bool = [false, true]
+    given looked: List<Int> = [[], [0], [1]]
+    when got == (answer, looked)
+    using []
+    refs(got) => looked
+
+verify read law keepsReference
+    given word: Word = [Word.Known(false), Word.And(Word.Known(true), Word.Known(false))]
+    given looked: List<Int> = [[], [0], [1, 0]]
+    given reference: Int = [0, 1]
+    when List.contains(looked, reference)
+    using [resume.keepsReference, refs.tupleProjection, mass.positive, mass.leftBound, mass.rightBound]
+    List.contains(refs(read(word, looked)), reference) holds
+
+verify resume law keepsReference
+    given first: Tuple<Bool, List<Int>> = [(false, []), (true, [0]), (false, [1])]
+    given two: Word = [Word.Known(false), Word.And(Word.Known(true), Word.Known(false))]
+    given reference: Int = [0, 1]
+    when List.contains(refs(first), reference)
+    using [read.keepsReference, refs.tupleProjection, mass.positive, mass.leftBound, mass.rightBound]
+    List.contains(refs(resume(first, two)), reference) holds
+
+verify read law wrong
+    given word: Word = [Word.Known(false), Word.And(Word.Known(true), Word.Known(false))]
+    given looked: List<Int> = [[], [0], [1, 0]]
+    given reference: Int = [0, 1]
+    using [resume.keepsReference, refs.tupleProjection, mass.positive, mass.leftBound, mass.rightBound]
+    List.contains(refs(read(word, looked)), reference) holds

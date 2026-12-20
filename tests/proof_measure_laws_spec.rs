@@ -58,6 +58,84 @@ const GUARDED_BY_FUNCTION: (&str, &[&str], &[&str]) = (
     &["steps.wrong"],
 );
 
+/// A `match` on a value that may be a negative number.
+const NEGATIVE: (&str, &[&str], &[&str]) = (
+    "negative_match",
+    &["walk.byCost", "walk.byTable", "walk.oneMore"],
+    &["walk.wrong"],
+);
+
+/// Measures of eight entries, compared entry by entry. Not checked by Lean,
+/// which is given `agrees` and `agreeAll` with fuel, and cannot open those.
+const EIGHT: (&str, &[&str], &[&str]) = (
+    "eight_entries",
+    &[
+        "answer.ends",
+        "answer.sameStores",
+        "answerAll.ends",
+        "answerAll.sameStores",
+        "mass.positive",
+        "masses.headSmaller",
+        "masses.nonnegative",
+        "masses.tailSmaller",
+        "resumed.ends",
+        "resumed.sameStores",
+    ],
+    &["answer.wrong"],
+);
+
+/// A fact about a call read with the value the case knows the call has.
+const KEPT: (&str, &[&str], &[&str]) = (
+    "kept_reference",
+    &[
+        "mass.leftBound",
+        "mass.positive",
+        "mass.rightBound",
+        "read.ends",
+        "read.keepsReference",
+        "refs.tupleProjection",
+        "resume.ends",
+        "resume.keepsReference",
+    ],
+    &["read.wrong"],
+);
+
+/// A recursion with an accumulator said as two that have none.
+const PLAIN: (&str, &[&str], &[&str]) = (
+    "plain_reads",
+    &[
+        "bothSides.asPlain",
+        "bothSides.ends",
+        "lineValue.asPlain",
+        "lineValue.ends",
+        "mass.leftBound",
+        "mass.positive",
+        "mass.rightBound",
+    ],
+    &["lineValue.wrong"],
+);
+
+/// Two names known to be equal, and a statement a goal makes twice.
+const MEMBERS: (&str, &[&str], &[&str]) = (
+    "members",
+    &[
+        "bitBelow.sameLine",
+        "readsBelow.implied",
+        "readsBelow.member",
+        "readsBelow.memberOpen",
+        "readsIn.impliesBelow",
+    ],
+    &["readsBelow.wrong"],
+);
+
+/// The loop of the claim inside an argument of another recursive call, and
+/// its condition inside a wider one.
+const INSIDE: (&str, &[&str], &[&str]) = (
+    "inside_a_list_walk",
+    &["grow.ends", "grow.staysSmall"],
+    &["grow.wrong"],
+);
+
 /// What `aver proof` says of each law, by the law's name.
 fn verdicts(file: &str, more: &[&str]) -> Vec<(String, bool)> {
     let out = std::env::temp_dir().join(format!(
@@ -116,6 +194,32 @@ fn a_function_opens_where_the_condition_of_its_shrinks_law_is_stated() {
 }
 
 #[test]
+fn a_negative_number_is_one_value_however_it_is_written() {
+    check(NEGATIVE, &["--backend", "aver"]);
+}
+
+#[test]
+fn measures_of_many_entries_are_compared_entry_by_entry() {
+    check(EIGHT, &["--backend", "aver"]);
+}
+
+#[test]
+fn a_fact_is_read_with_the_value_the_case_knows() {
+    check(KEPT, &["--backend", "aver"]);
+    check(PLAIN, &["--backend", "aver"]);
+}
+
+#[test]
+fn equal_names_and_repeated_statements_settle_a_case() {
+    check(MEMBERS, &["--backend", "aver"]);
+}
+
+#[test]
+fn the_call_of_the_claim_is_followed_inside_an_argument() {
+    check(INSIDE, &["--backend", "aver"]);
+}
+
+#[test]
 fn lean_accepts_the_same_proofs() {
     if !lean_required::lake_available() {
         return;
@@ -125,4 +229,9 @@ fn lean_accepts_the_same_proofs() {
     check(TREES, &["--check"]);
     check(GUARDED, &["--check"]);
     check(GUARDED_BY_FUNCTION, &["--check"]);
+    check(NEGATIVE, &["--check"]);
+    check(KEPT, &["--check"]);
+    check(PLAIN, &["--check"]);
+    check(MEMBERS, &["--check"]);
+    check(INSIDE, &["--check"]);
 }

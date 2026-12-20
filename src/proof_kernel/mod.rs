@@ -43,12 +43,6 @@ pub fn verdict(script: &str) -> Result<String, String> {
         let (time, calls) = s.get();
         s.set((time + started.elapsed(), calls + 1));
     });
-    // TMPDUMP
-    if let Some(p) = std::env::var_os("AVER_KERNEL_REFUSED")
-        && matches!(&out, Ok(Err(_)))
-    {
-        let _ = std::fs::write(p, script);
-    }
     out?
 }
 

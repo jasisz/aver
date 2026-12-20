@@ -1996,6 +1996,40 @@ impl Renderer<'_> {
                 // premise, the function's type is unified with the stated
                 // equation before a `match` on either side is elaborated,
                 // and Lean then takes the premise for that `match`.
+                // The last arm takes what no literal before it is, by the
+                // hypotheses that say so of each.
+                let ruled_out: Vec<String> = match binders.as_slice() {
+                    [v] if crate::ir::proof_steps::claim::is_catch_all(pat) => arms
+                        [..*arm as usize - 1]
+                        .iter()
+                        .filter(|a| !crate::ir::proof_steps::claim::excludes(&a.pattern, v))
+                        .filter_map(|a| {
+                            let ResolvedPattern::Literal(l) = &a.pattern else {
+                                return None;
+                            };
+                            let k = Spanned::bare(ResolvedExpr::Literal(l.clone()));
+                            let lhs = term::canon(&crate::ir::proof_steps::unequal(v, &k).lhs);
+                            hyps.iter()
+                                .rev()
+                                .find(|(_, h)| {
+                                    term::canon(&h.lhs) == lhs
+                                        && term::bool_value(&h.rhs) == Some(false)
+                                })
+                                .map(|(h, _)| self.hyp_name(h))
+                        })
+                        .collect(),
+                    _ => Vec::new(),
+                };
+                if !ruled_out.is_empty() {
+                    let refuted = ruled_out
+                        .iter()
+                        .map(|h| {
+                            format!("(rename_i h_is; have h_no := {h}; rw [h_is] at h_no; exact absurd h_no (by decide))")
+                        })
+                        .collect::<Vec<_>>()
+                        .join(" | ");
+                    return Ok(format!("(by split <;> first | rfl | {refuted})"));
+                }
                 let tactic = arm_tactic(pat, subject, "h_arm")?;
                 format!(
                     "(have h_arm := {}; by {tactic})",
