@@ -294,7 +294,7 @@ fn produce_group(
                 started.elapsed().as_secs_f64()
             );
         }
-        let mut p = super::compact::compact(part.proof);
+        let mut p = super::compact::compact(part.proof, &guarded(ir));
         for (j, (t, q)) in parts.into_iter().enumerate().rev() {
             p = Proof::Have {
                 name: format!("joint_when{j}"),

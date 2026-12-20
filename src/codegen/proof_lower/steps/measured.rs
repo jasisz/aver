@@ -47,7 +47,16 @@ pub(crate) struct MeasureIh {
     pub opened: usize,
     /// The hypotheses those rounds read.
     pub read: Vec<(String, Eqn)>,
+    /// What the termination condition gives, and the hypotheses and the
+    /// condition it was read under.
+    pub facts: Option<EndingFacts>,
 }
+
+type EndingFacts = (
+    Vec<(String, Eqn)>,
+    Option<(String, Term)>,
+    Vec<(Term, Proof)>,
+);
 
 type Subst = Vec<(String, Term)>;
 
@@ -92,6 +101,28 @@ fn spine(t: &Term) -> Vec<Term> {
     out
 }
 
+/// What the calls of the body give, the termination condition without the
+/// bounds of the measure it begins with: a fact of its own, so that citing a
+/// part of it does not repeat those.
+pub(crate) const ENDS_CALLS: &str = "ends_calls";
+
+/// The bounds a termination condition begins with, each with what follows
+/// it, and what follows them all.
+pub(crate) fn condition_parts(condition: &Term) -> (Vec<(Term, Term)>, Term) {
+    let mut bounds = Vec::new();
+    let mut t = canon(condition);
+    while let ResolvedExpr::Call(ResolvedCallee::Builtin(b), args) = &t.node
+        && b == "Bool.and"
+        && args.len() == 2
+        && matches!(args[0].node, ResolvedExpr::BinOp(BinOp::Lte, ..))
+    {
+        let rest = canon(&args[1]);
+        bounds.push((canon(&args[0]), rest.clone()));
+        t = rest;
+    }
+    (bounds, t)
+}
+
 fn position(t: &Term, name: &str, path: &mut Vec<usize>) -> bool {
     if matches!(&t.node, ResolvedExpr::Ident(n) if n == name) {
         return true;
@@ -106,8 +137,81 @@ fn position(t: &Term, name: &str, path: &mut Vec<usize>) -> bool {
     false
 }
 
-fn has_equality(ty: Option<&Type>) -> bool {
-    matches!(ty, Some(Type::Int | Type::Bool | Type::Str))
+/// Whether `t` is a builtin over a call that takes a value apart, as
+/// `List.contains(refs((answer, seen)), x)` is.
+fn reads_a_value(t: &Term) -> bool {
+    matches!(&t.node, ResolvedExpr::Call(ResolvedCallee::Builtin(_), args)
+        if args.iter().any(|a| matches!(&a.node, ResolvedExpr::Call(ResolvedCallee::Fn(_), xs)
+            if xs.iter().any(|x| matches!(x.node, ResolvedExpr::Tuple(_) | ResolvedExpr::Ctor(..))))))
+}
+
+/// The statements that occur more than once in `sides`.
+fn said_again(sides: &[&Term]) -> Vec<Term> {
+    let mut atoms = Vec::new();
+    sides.iter().for_each(|side| said_in(side, &mut atoms));
+    (0..atoms.len())
+        .filter(|&i| atoms[i + 1..].contains(&atoms[i]))
+        .map(|i| atoms[i].clone())
+        .collect()
+}
+
+/// The statements `t` joins by `Bool.and`, `Bool.or` and `Bool.not`.
+fn said_in(t: &Term, out: &mut Vec<Term>) {
+    match &t.node {
+        ResolvedExpr::Call(ResolvedCallee::Builtin(b), args)
+            if matches!(b.as_str(), "Bool.and" | "Bool.or" | "Bool.not") =>
+        {
+            args.iter().for_each(|a| said_in(a, out));
+        }
+        _ if term::bool_value(t).is_none() && t.ty() == Some(&Type::Bool) => out.push(canon(t)),
+        _ => {}
+    }
+}
+
+/// Whether `t` compares a measure with itself, entry by entry.
+fn compares_the_same(t: &Term) -> bool {
+    match &t.node {
+        ResolvedExpr::BinOp(BinOp::Lt, a, b) => term::canon_eq(a, b),
+        ResolvedExpr::Call(ResolvedCallee::Builtin(b), args) if b == "Bool.or" => {
+            args.iter().all(compares_the_same)
+        }
+        ResolvedExpr::Call(ResolvedCallee::Builtin(b), args) if b == "Bool.and" => {
+            args.last().is_some_and(compares_the_same)
+        }
+        _ => term::bool_value(t) == Some(false),
+    }
+}
+
+/// The path to `part` in `t`.
+fn place(t: &Term, part: &Term, path: &mut Vec<usize>) -> bool {
+    if *term::canon_ref(t) == *part {
+        return true;
+    }
+    for (i, c) in term::children(t).into_iter().enumerate() {
+        path.push(i);
+        if place(c, part, path) {
+            return true;
+        }
+        path.pop();
+    }
+    false
+}
+
+/// Whether `part` occurs in `t`.
+fn mentions(t: &Term, part: &Term) -> bool {
+    *term::canon_ref(t) == *part || term::children(t).into_iter().any(|c| mentions(c, part))
+}
+
+/// `value == __measure_k`: one entry of the current measure under its name.
+pub(crate) fn names_the_measure(t: &Term) -> bool {
+    matches!(&t.node, ResolvedExpr::BinOp(BinOp::Eq, _, name)
+        if matches!(&name.node, ResolvedExpr::Ident(n) if n.starts_with("__measure_")))
+}
+
+/// Whether `t` is a `Bool.and` or a `Bool.or` of two.
+fn connective(t: &Term) -> bool {
+    matches!(&t.node, ResolvedExpr::Call(ResolvedCallee::Builtin(b), args)
+        if matches!(b.as_str(), "Bool.and" | "Bool.or") && args.len() == 2)
 }
 
 impl Env<'_> {
@@ -151,14 +255,45 @@ impl Env<'_> {
     }
 
     /// What the termination condition gives in this case: its conjuncts
-    /// down the arms the hypotheses choose, each with its proof.
+    /// down the arms the hypotheses choose, each with its proof. Every line
+    /// of a premise asks, so they are read once per case.
     fn ending_facts(&mut self) -> Vec<(Term, Proof)> {
+        let Some(ih) = self.measure_ih.as_ref() else {
+            return Vec::new();
+        };
+        if let Some((hyps, ends, facts)) = &ih.facts
+            && *hyps == self.hyps
+            && *ends == ih.ends
+        {
+            return facts.clone();
+        }
+        let ends = ih.ends.clone();
+        let facts = self.read_ending();
+        let hyps = self.hyps.clone();
+        if let Some(ih) = self.measure_ih.as_mut() {
+            ih.facts = Some((hyps, ends, facts.clone()));
+        }
+        facts
+    }
+
+    fn read_ending(&mut self) -> Vec<(Term, Proof)> {
         let Some((name, condition)) = self.measure_ih.as_ref().and_then(|ih| ih.ends.clone())
         else {
             return Vec::new();
         };
+        let (bounds, calls) = condition_parts(&condition);
         let mut todo = Vec::new();
-        super::split_and(&condition, Proof::Hyp(name), &mut todo);
+        super::split_and(&calls, Proof::Hyp(ENDS_CALLS.into()), &mut todo);
+        let mut proof = Proof::Hyp(name);
+        for (bound, rest) in bounds {
+            let side = |rule: WallRule, proof: Proof| Proof::Rule {
+                rule,
+                subst: vec![("a".into(), bound.clone()), ("b".into(), rest.clone())],
+                premises: vec![proof],
+            };
+            todo.push((bound.clone(), side(WallRule::AndElimL, proof.clone())));
+            proof = side(WallRule::AndElimR, proof);
+        }
         let mut out = Vec::new();
         let mut steps = 0;
         while let Some((t, proof)) = todo.pop() {
@@ -185,6 +320,28 @@ impl Env<'_> {
 
     /// One line of a claim's premise at an instance.
     fn measure_line(&mut self, line: &Term) -> Option<Proof> {
+        // Read as the termination condition is, the line is often one of the
+        // facts it gives.
+        if connective(line) {
+            let fuel = self.fuel;
+            let read = self.whnf(line);
+            self.fuel = fuel;
+            if let Ok(ev) = read
+                && !ev.chain.is_empty()
+            {
+                let (form, from) = ev.chain.finish();
+                let said = self
+                    .ending_facts()
+                    .into_iter()
+                    .find(|(t, _)| term::canon_eq(t, &form));
+                if let Some((_, proof)) = said {
+                    return Some(Proof::Trans {
+                        terms: vec![canon(line), form, term::boolean(true)],
+                        steps: vec![from, proof],
+                    });
+                }
+            }
+        }
         // The names of the current measure read as what they equal.
         let mut chain = super::chain::Chain::new(line);
         for (name, value, hyp) in self.measure_names() {
@@ -208,13 +365,34 @@ impl Env<'_> {
     }
 
     fn measure_fact(&mut self, goal: &Term) -> Option<Proof> {
+        // The call the claim is about, met again: no case makes it smaller.
+        if compares_the_same(goal) {
+            return None;
+        }
+        // A bound (`0 <= …`) is short to prove, and long to take out of the
+        // condition, which says it after the bounds before it.
+        if !connective(goal)
+            && let Some(p) = self.entries(goal, false).or_else(|| {
+                self.a_law_says(goal)
+                    .then(|| self.discharge(goal))
+                    .flatten()
+            })
+        {
+            return Some(p);
+        }
         // The condition says it outright more often than not, and reading it
         // costs less than a search.
         let facts = self.ending_facts();
         if let Some((_, p)) = facts.iter().find(|(t, _)| term::canon_eq(t, goal)) {
             return Some(p.clone());
         }
-        if let Some(p) = self.discharge(goal) {
+        // Entry by entry, so the search does not grow with their number.
+        if let Some(p) = self.entries(goal, false) {
+            return Some(p);
+        }
+        if (!connective(goal) || self.a_law_says(goal))
+            && let Some(p) = self.discharge(goal)
+        {
             return Some(p);
         }
         // The same comparison may be written over other forms of the
@@ -231,7 +409,7 @@ impl Env<'_> {
         }
         let fuel = self.fuel;
         let found = self
-            .discharge(goal)
+            .entries(goal, true)
             .or_else(|| self.prove_by_evaluation(goal, &term::boolean(true), 3).ok());
         self.fuel = fuel;
         self.hyps.truncate(level);
@@ -250,6 +428,72 @@ impl Env<'_> {
                     }
                 }),
         )
+    }
+
+    /// Whether a cited law states `t` outright.
+    fn a_law_says(&self, t: &Term) -> bool {
+        self.cited_all.iter().any(|l| {
+            term::bool_value(&l.rhs) == Some(true)
+                && rewrite::matches(&l.lhs, t, &l.givens, &mut Vec::new())
+        })
+    }
+
+    /// `t = true` for a comparison of two measures, read entry by entry: the
+    /// first entry that is smaller, the ones before it equal. `search` also
+    /// looks for an entry's proof by evaluation, not by arithmetic alone.
+    fn entries(&mut self, t: &Term, search: bool) -> Option<Proof> {
+        let truth = term::boolean(true);
+        if let ResolvedExpr::Call(ResolvedCallee::Builtin(b), args) = &t.node
+            && args.len() == 2
+            && connective(t)
+        {
+            let (a, rest) = (canon(&args[0]), canon(&args[1]));
+            if b == "Bool.and" {
+                let first = self.entries(&a, search)?;
+                let then = self.entries(&rest, search)?;
+                return Some(rewrite::both(&canon(t), &rest, first, then));
+            }
+            let (side, hole, next, rule, subst) = match self.entries(&a, search) {
+                Some(p) => (
+                    p,
+                    term::bool_or(term::hole(), rest.clone()),
+                    term::bool_or(truth.clone(), rest.clone()),
+                    WallRule::OrTrueL,
+                    vec![("b".to_string(), rest)],
+                ),
+                None => (
+                    self.entries(&rest, search)?,
+                    term::bool_or(a.clone(), term::hole()),
+                    term::bool_or(a.clone(), truth.clone()),
+                    WallRule::OrTrueR,
+                    vec![("a".to_string(), a)],
+                ),
+            };
+            return Some(Proof::Trans {
+                terms: vec![canon(t), canon(&next), truth],
+                steps: vec![
+                    Proof::Congr {
+                        ctx: hole,
+                        inner: Box::new(side),
+                    },
+                    Proof::Rule {
+                        rule,
+                        subst,
+                        premises: Vec::new(),
+                    },
+                ],
+            });
+        }
+        if let Some(v) = term::eval_closed(t) {
+            return (term::bool_value(&v) == Some(true)).then(|| Proof::Compute {
+                lhs: canon(t),
+                rhs: truth,
+            });
+        }
+        if let Some((proof, value)) = self.decide_linearly(t) {
+            return (term::bool_value(&value) == Some(true)).then_some(proof);
+        }
+        if search { self.discharge(t) } else { None }
     }
 
     /// Whether the measure is smaller at the call `t`, so some claim may be
@@ -365,7 +609,33 @@ impl Env<'_> {
                 return Some(proof);
             }
         }
-        None
+        // `a == b` where a claim says `a` is `b`.
+        let ResolvedExpr::BinOp(BinOp::Eq, a, b) = &t.node else {
+            return None;
+        };
+        if !self.has_equality(b.ty()) {
+            return None;
+        }
+        let proof = self.measure_equality(a, b)?;
+        let b = (**b).clone();
+        Some(Proof::Trans {
+            terms: vec![
+                t.clone(),
+                canon(&term::binop(BinOp::Eq, b.clone(), b.clone())),
+                term::boolean(true),
+            ],
+            steps: vec![
+                Proof::Congr {
+                    ctx: term::binop(BinOp::Eq, term::hole(), b.clone()),
+                    inner: Box::new(proof),
+                },
+                Proof::Rule {
+                    rule: WallRule::BeqRefl,
+                    subst: vec![("a".into(), b)],
+                    premises: Vec::new(),
+                },
+            ],
+        })
     }
 
     /// A claim whose left side is the call `t` itself, as a rewrite there.
@@ -462,6 +732,19 @@ impl Env<'_> {
         if self.measure_ih.as_ref()?.busy {
             return None;
         }
+        if let Some(out) = self.one_name(lhs, rhs, depth, false) {
+            return Some(out);
+        }
+        // A pair opens into its parts: one case, so nothing is lost by it.
+        for side in [lhs, rhs] {
+            if depth > 0
+                && let Some(st) = self.stuck_subject(side, true)
+                && matches!(st.on.node, ResolvedExpr::Ident(_))
+                && matches!(st.on.ty(), Some(Type::Tuple(_)))
+            {
+                return Some(self.split_once(st, lhs, rhs, depth, true));
+            }
+        }
         if let Some(out) = self.open_hypotheses(lhs, rhs, depth) {
             return Some(out);
         }
@@ -483,6 +766,11 @@ impl Env<'_> {
         if depth == 0 {
             return None;
         }
+        // The call the induction follows goes on inside an argument, before
+        // anything else there is split.
+        if let Some(out) = self.follow_the_call(lhs, rhs, depth) {
+            return Some(out);
+        }
         for side in [lhs, rhs] {
             if let Some(st) = self.stuck_subject(side, true)
                 && matches!(st.on.node, ResolvedExpr::Ident(_))
@@ -502,7 +790,174 @@ impl Env<'_> {
                 return Some(self.split_once(st, lhs, rhs, depth, true));
             }
         }
+        self.said_twice(lhs, rhs, depth).map(Ok)
+    }
+
+    /// `lhs = rhs` with a call inside of a function some claim is about, where
+    /// no claim applies yet, read one opening further, or by the Bool its
+    /// body waits for.
+    fn follow_the_call(
+        &mut self,
+        lhs: &Term,
+        rhs: &Term,
+        depth: usize,
+    ) -> Option<Result<Proof, String>> {
+        for side in [lhs, rhs] {
+            let mut found = Vec::new();
+            calls(side, &mut Vec::new(), &mut found);
+            for call in found {
+                let ResolvedExpr::Call(ResolvedCallee::Fn(id), args) = &call.node else {
+                    continue;
+                };
+                if call == *term::canon_ref(side)
+                    || self.termination_guard(*id, args).is_none()
+                    || self.measure_covers(&call)
+                {
+                    continue;
+                }
+                let fuel = self.fuel;
+                let Ok(ev) = self.whnf(&call) else {
+                    self.fuel = fuel;
+                    continue;
+                };
+                let reads = match &ev.chain.cur().node {
+                    ResolvedExpr::Match { subject, .. } if subject.ty() == Some(&Type::Bool) => {
+                        Some(canon(subject))
+                    }
+                    _ => None,
+                };
+                let waits = ev
+                    .blocked
+                    .clone()
+                    .or(reads)
+                    .filter(|g| self.hyp_for(g).is_none());
+                if let Some(on) = waits
+                    && matches!(on.node, ResolvedExpr::Ident(_))
+                {
+                    self.fuel = fuel;
+                    return Some(
+                        self.split_or_undo(&on, lhs, rhs, depth)
+                            .ok_or_else(|| self.stopped_at(lhs, rhs)),
+                    );
+                }
+                if ev.chain.is_empty() || matches!(ev.chain.cur().node, ResolvedExpr::Match { .. })
+                {
+                    self.fuel = fuel;
+                    continue;
+                }
+                let (to, step) = ev.chain.finish();
+                let mut sides = Vec::new();
+                for t in [lhs, rhs] {
+                    let mut chain = super::chain::Chain::new(t);
+                    let mut path = Vec::new();
+                    while place(chain.cur(), &call, &mut path) {
+                        chain.push_at(&path, step.clone(), &to);
+                        path.clear();
+                    }
+                    sides.push(chain);
+                }
+                let right = sides.pop()?;
+                let mut left = sides.pop()?;
+                return Some(
+                    self.prove_by_evaluation(left.cur(), right.cur(), depth)
+                        .map(|proof| {
+                            left.push(proof, right.cur().clone());
+                            super::chain::meet(left, right)
+                        }),
+                );
+            }
+        }
         None
+    }
+
+    /// A statement that says one thing more than once is settled by what
+    /// that is, whatever it means.
+    pub(crate) fn said_twice(&mut self, lhs: &Term, rhs: &Term, depth: usize) -> Option<Proof> {
+        let on = said_again(&[lhs, rhs])
+            .into_iter()
+            .find(|on| self.hyp_for(on).is_none())?;
+        self.split_or_undo(&on, lhs, rhs, depth)
+    }
+
+    /// `lhs = rhs` where a hypothesis says two names are equal: the first
+    /// is read as the second on both sides, as evaluation reads it. With
+    /// `only_to_repeat`, only where a statement then occurs twice.
+    pub(crate) fn one_name(
+        &mut self,
+        lhs: &Term,
+        rhs: &Term,
+        depth: usize,
+        only_to_repeat: bool,
+    ) -> Option<Result<Proof, String>> {
+        let (from, to, equal) = self.hyps.iter().find_map(|(h, e)| {
+            let ResolvedExpr::BinOp(BinOp::Eq, a, b) = &e.lhs.node else {
+                return None;
+            };
+            let (ResolvedExpr::Ident(x), ResolvedExpr::Ident(y)) = (&a.node, &b.node) else {
+                return None;
+            };
+            let read = |t: &Term| position(t, x, &mut Vec::new());
+            if term::bool_value(&e.rhs) != Some(true)
+                || x == y
+                || y.starts_with("__measure_")
+                || !self.has_equality(a.ty().or(b.ty()))
+                || !(read(lhs) || read(rhs))
+            {
+                return None;
+            }
+            let equal = Proof::Rule {
+                rule: WallRule::EqOfBeq,
+                subst: vec![("a".into(), canon(a)), ("b".into(), canon(b))],
+                premises: vec![Proof::Hyp(h.clone())],
+            };
+            Some((x.clone(), canon(b), equal))
+        })?;
+        let mut sides = Vec::new();
+        for side in [lhs, rhs] {
+            let mut chain = super::chain::Chain::new(side);
+            let mut path = Vec::new();
+            while position(chain.cur(), &from, &mut path) {
+                chain.push_at(&path, equal.clone(), &to);
+                path.clear();
+            }
+            sides.push(chain.finish());
+        }
+        let (right, from_right) = sides.pop()?;
+        let (left, from_left) = sides.pop()?;
+        if only_to_repeat && said_again(&[&left, &right]).is_empty() {
+            return None;
+        }
+        // What is known of the first is known of the second.
+        let mut cuts = Vec::new();
+        for (h, e) in self.hyps.clone() {
+            if term::bool_value(&e.rhs) != Some(true)
+                || matches!(e.lhs.node, ResolvedExpr::BinOp(BinOp::Eq, ..))
+                || !position(&e.lhs, &from, &mut Vec::new())
+            {
+                continue;
+            }
+            let mut path = Vec::new();
+            let mut chain = super::chain::Chain::new(&e.lhs);
+            while position(chain.cur(), &from, &mut path) {
+                chain.push_at(&path, equal.clone(), &to);
+                path.clear();
+            }
+            let (fact, read) = chain.finish();
+            if self.hyp_for(&fact).is_none() && !cuts.iter().any(|(_, f, _)| *f == fact) {
+                let proof = Proof::Trans {
+                    terms: vec![fact.clone(), canon(&e.lhs), term::boolean(true)],
+                    steps: vec![Proof::Symm(Box::new(read)), Proof::Hyp(h)],
+                };
+                cuts.push((self.fresh_hyp(), fact, proof));
+            }
+        }
+        Some(
+            self.under_facts(cuts, &left, &right, depth)
+                .map(|same| Proof::Trans {
+                    terms: vec![canon(lhs), left, right, canon(rhs)],
+                    steps: vec![from_left, same, Proof::Symm(Box::new(from_right))],
+                }),
+        )
     }
 
     /// `a <= b` and `a >= b` from `a = b`, both sides evaluated as far as
@@ -530,6 +985,21 @@ impl Env<'_> {
             out.push((fact, chain.finish().1));
         }
         out
+    }
+
+    /// Whether `fact` is what a `shrinks` law asks of a call of its
+    /// function. The kernel opens the call where that stands among the
+    /// hypotheses, which no step of the proof names.
+    pub(crate) fn opens_a_call(&self, fact: &Term) -> bool {
+        self.termination_laws_used().iter().any(|l| {
+            l.when()
+                .is_some_and(|w| rewrite::matches(w, fact, &l.givens, &mut Vec::new()))
+        })
+    }
+
+    /// Whether `==` at `ty` says the two are equal.
+    fn has_equality(&self, ty: Option<&Type>) -> bool {
+        ty.is_some_and(|ty| self.inputs.symbol_table.beq_is_equality(ty))
     }
 
     /// The claims at the smaller calls `lhs` and `rhs` hold, cut in as
@@ -614,7 +1084,7 @@ impl Env<'_> {
                 }
                 let (fact, proof) = if term::bool_value(&b) == Some(true) {
                     (a, proof)
-                } else if a != b && has_equality(l.law.lhs.ty().or(l.law.rhs.ty())) {
+                } else if a != b && self.has_equality(l.law.lhs.ty().or(l.law.rhs.ty())) {
                     let fact = term::binop(BinOp::Eq, a, b.clone());
                     let mut chain = super::chain::Chain::new(&fact);
                     chain.push_at(&[0], proof, &b);
@@ -636,6 +1106,7 @@ impl Env<'_> {
                 cuts.push((self.fresh_hyp(), fact, proof));
             }
         }
+        self.read_in_this_case(&mut cuts);
         if cuts.is_empty() {
             return None;
         }
@@ -649,6 +1120,49 @@ impl Env<'_> {
             ih.rounds -= 1;
         }
         Some(out)
+    }
+
+    /// A fact that speaks of a call whose value this case knows, read with
+    /// that value too.
+    fn read_in_this_case(&mut self, cuts: &mut Vec<(String, Term, Proof)>) {
+        let values: Vec<Term> = self
+            .hyps
+            .iter()
+            .filter(|(_, e)| {
+                matches!(
+                    e.rhs.node,
+                    ResolvedExpr::Tuple(_) | ResolvedExpr::Ctor(..) | ResolvedExpr::List(_)
+                ) && matches!(e.lhs.node, ResolvedExpr::Call(..))
+            })
+            .map(|(_, e)| canon(&e.lhs))
+            .collect();
+        if values.is_empty() {
+            return;
+        }
+        for (name, fact, _) in cuts.clone() {
+            if !values.iter().any(|v| mentions(&fact, v)) {
+                continue;
+            }
+            let fuel = self.fuel;
+            let read = self.normalize(&fact, 8);
+            self.fuel = fuel;
+            let Ok(chain) = read else {
+                continue;
+            };
+            let (form, from) = chain.finish();
+            if term::bool_value(&form).is_some()
+                || form == fact
+                || self.hyp_for(&form).is_some()
+                || cuts.iter().any(|(_, f, _)| *f == form)
+            {
+                continue;
+            }
+            let proof = Proof::Trans {
+                terms: vec![form.clone(), fact, term::boolean(true)],
+                steps: vec![Proof::Symm(Box::new(from)), Proof::Hyp(name)],
+            };
+            cuts.push((self.fresh_hyp(), form, proof));
+        }
     }
 
     /// `lhs = rhs` with each true fact of `cuts` in scope under its name.
@@ -670,7 +1184,7 @@ impl Env<'_> {
             cuts.into_iter()
                 .rev()
                 .fold(body, |body, (name, fact, from)| {
-                    if !super::uses_hyp(&body, &name) {
+                    if !super::uses_hyp(&body, &name) && !self.opens_a_call(&fact) {
                         return body;
                     }
                     Proof::Have {
@@ -709,10 +1223,10 @@ impl Env<'_> {
         let mut cuts: Vec<(String, Term, Proof)> = Vec::new();
         for (name, e) in unread {
             if term::bool_value(&e.rhs) != Some(true)
-                || !matches!(
+                || !(matches!(
                     &e.lhs.node,
                     ResolvedExpr::Call(ResolvedCallee::Fn(_), _) | ResolvedExpr::Match { .. }
-                )
+                ) || reads_a_value(&e.lhs))
             {
                 continue;
             }
@@ -731,11 +1245,28 @@ impl Env<'_> {
             if term::canon_eq(&next, &t) || term::bool_value(&next) == Some(true) {
                 continue;
             }
+            let mut parts = Vec::new();
+            // A line that lets a call open is kept whole too: evaluated, it
+            // falls into its own lines.
+            if let ResolvedExpr::Call(ResolvedCallee::Fn(id), _) = &t.node
+                && let Some((unfold, body)) = self.wrapper_unfold(&t)
+            {
+                let proof = Proof::Trans {
+                    terms: vec![body.clone(), t.clone(), term::boolean(true)],
+                    steps: vec![Proof::Symm(Box::new(unfold)), Proof::Hyp(name.clone())],
+                };
+                let mut lines = Vec::new();
+                super::split_and(&body, proof, &mut lines);
+                lines.retain(|(line, _)| self.opens_a_call(line));
+                if !lines.is_empty() {
+                    self.mark_used(*id);
+                    parts.extend(lines);
+                }
+            }
             let proof = Proof::Trans {
                 terms: vec![next.clone(), t, term::boolean(true)],
                 steps: vec![Proof::Symm(Box::new(ev.chain.finish().1)), Proof::Hyp(name)],
             };
-            let mut parts = Vec::new();
             super::split_and(&next, proof, &mut parts);
             for (fact, proof) in parts {
                 let fact = canon(&fact);

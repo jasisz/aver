@@ -1165,6 +1165,11 @@ impl Env<'_> {
     fn equalities_as_orders(&self, equations: bool) -> Vec<(Term, Proof)> {
         let mut out = Vec::new();
         for (name, e) in &self.hyps {
+            // What the current measure is called is read by name there, and
+            // says nothing of anything else.
+            if super::measured::names_the_measure(&e.lhs) {
+                continue;
+            }
             let (a, b, equal) = match &e.lhs.node {
                 _ if term::bool_value(&e.rhs).is_none() => {
                     if !(equations && is_int(&e.lhs) && is_int(&e.rhs)) {
@@ -1492,7 +1497,7 @@ impl Env<'_> {
     /// The whole-body equation of `a`, a call of a definition whose body is
     /// not a `match` and that does not recurse, with that body at `a`'s
     /// arguments; `None` otherwise.
-    fn wrapper_unfold(&mut self, a: &Term) -> Option<(Proof, Term)> {
+    pub(crate) fn wrapper_unfold(&mut self, a: &Term) -> Option<(Proof, Term)> {
         self.wrapper_unfold_to(a, None)
     }
 
@@ -3157,29 +3162,46 @@ impl Env<'_> {
     /// `t = true` from a hypothesis `Bool.and(…) = true` that holds `t` as
     /// one of its conjuncts, taken apart by `bool.and.elim_l` and `_r`.
     fn conjunct_of_hyp(&self, t: &Term) -> Option<Proof> {
-        fn find(t: &Term, part: &Term, proof: Proof) -> Option<Proof> {
+        /// Where `t` is among the conjuncts of `part`, from the outside in,
+        /// with the sides of each conjunction on the way.
+        fn find<'a>(t: &Term, part: &'a Term, way: &mut Vec<(usize, &'a [Term])>) -> bool {
             if *term::canon_ref(part) == *t {
-                return Some(proof);
+                return true;
             }
             let ResolvedExpr::Call(ResolvedCallee::Builtin(b), args) = &part.node else {
-                return None;
+                return false;
             };
             if b != "Bool.and" || args.len() != 2 {
+                return false;
+            }
+            for side in [0, 1] {
+                way.push((side, args));
+                if find(t, &args[side], way) {
+                    return true;
+                }
+                way.pop();
+            }
+            false
+        }
+        let t = term::canon_ref(t);
+        self.hyps.iter().rev().find_map(|(name, e)| {
+            let mut way = Vec::new();
+            if term::bool_value(&e.rhs) != Some(true) || !find(&t, &e.lhs, &mut way) {
                 return None;
             }
-            let elim = |rule: WallRule| Proof::Rule {
-                rule,
-                subst: vec![("a".into(), args[0].clone()), ("b".into(), args[1].clone())],
-                premises: vec![proof.clone()],
-            };
-            find(t, &args[0], elim(WallRule::AndElimL))
-                .or_else(|| find(t, &args[1], elim(WallRule::AndElimR)))
-        }
-        let t = canon(t);
-        self.hyps.iter().rev().find_map(|(name, e)| {
-            (term::bool_value(&e.rhs) == Some(true))
-                .then(|| find(&t, &e.lhs, Proof::Hyp(name.clone())))
-                .flatten()
+            Some(
+                way.into_iter()
+                    .fold(Proof::Hyp(name.clone()), |proof, (side, args)| {
+                        Proof::Rule {
+                            rule: [WallRule::AndElimL, WallRule::AndElimR][side],
+                            subst: vec![
+                                ("a".into(), args[0].clone()),
+                                ("b".into(), args[1].clone()),
+                            ],
+                            premises: vec![proof],
+                        }
+                    }),
+            )
         })
     }
 
@@ -4426,6 +4448,37 @@ impl Env<'_> {
         }
     }
 
+    /// Two tuples evaluated part by part, where a part that is the same on
+    /// both sides already is left as it is.
+    fn normalize_tuples(&mut self, l: &Chain, r: &Chain) -> Result<Option<(Chain, Chain)>, String> {
+        let (ResolvedExpr::Tuple(ls), ResolvedExpr::Tuple(rs)) = (&l.cur().node, &r.cur().node)
+        else {
+            return Ok(None);
+        };
+        let pairs: Vec<(Term, Term)> = ls
+            .iter()
+            .zip(rs)
+            .map(|(a, b)| (canon(a), canon(b)))
+            .collect();
+        if ls.len() != rs.len() || !pairs.iter().any(|(a, b)| a == b) {
+            return Ok(None);
+        }
+        let (mut l, mut r) = (l.clone(), r.clone());
+        for (i, (a, b)) in pairs.into_iter().enumerate() {
+            if a == b {
+                continue;
+            }
+            for (side, part) in [(&mut l, a), (&mut r, b)] {
+                let sub = self.normalize(&part, 7)?;
+                if !sub.is_empty() {
+                    let (to, proof) = sub.finish();
+                    side.push_at(&[i], proof, &to);
+                }
+            }
+        }
+        Ok(Some((l, r)))
+    }
+
     /// Where evaluation has no Bool to split on: the parts below the heads,
     /// a ring step, contradicting hypotheses, a disjunction or predicate in
     /// scope; failing those, an undecided Int comparison inside a `Bool.and`,
@@ -4441,8 +4494,13 @@ impl Env<'_> {
         // Nothing to split on: look below the heads, at the parts of a
         // constructor and the arguments of a call evaluation stopped at,
         // going on from where evaluating the sides stopped.
-        let mut nl = self.normalize_below(l.chain.clone(), 8)?;
-        let nr = self.normalize_below(r.chain.clone(), 8)?;
+        let (mut nl, nr) = match self.normalize_tuples(&l.chain, &r.chain)? {
+            Some(sides) => sides,
+            None => (
+                self.normalize_below(l.chain.clone(), 8)?,
+                self.normalize_below(r.chain.clone(), 8)?,
+            ),
+        };
         if term::canon_eq(nl.cur(), nr.cur()) {
             return Ok(Ok(meet(nl, nr)));
         }
@@ -4534,6 +4592,23 @@ impl Env<'_> {
         // lengths of the lists they state (see [`super::hypotheses`]).
         if let Some(proof) = self.refute_case(lhs, rhs) {
             return Ok(Ok(proof));
+        }
+        // A statement the goal makes twice, perhaps of two names known to be
+        // equal: settled by that statement, before any case is made.
+        // Two statements compared wait for the attempts below.
+        if is_bool_value(nl.cur()) || is_bool_value(nr.cur()) {
+            if let Some(proof) = self.said_twice(nl.cur(), nr.cur(), depth) {
+                nl.push(proof, nr.cur().clone());
+                return Ok(Ok(meet(nl, nr)));
+            }
+            let fuel = self.fuel;
+            match self.one_name(nl.cur(), nr.cur(), depth, true) {
+                Some(Ok(proof)) => {
+                    nl.push(proof, nr.cur().clone());
+                    return Ok(Ok(meet(nl, nr)));
+                }
+                _ => self.fuel = fuel,
+            }
         }
         // A disjunction in scope: split on its left side, and where
         // that is false, its right side holds.
@@ -4652,6 +4727,16 @@ impl Env<'_> {
             && let Some(proof) = self.open_comparison_calls(lhs, rhs, depth, true)?
         {
             return Ok(Ok(proof));
+        }
+        // Last, two names known to be equal read as one: evaluation does
+        // not look inside an argument it does not need.
+        if let Some(Ok(proof)) = self.one_name(nl.cur(), nr.cur(), depth, false) {
+            nl.push(proof, nr.cur().clone());
+            return Ok(Ok(meet(nl, nr)));
+        }
+        if let Some(proof) = self.said_twice(nl.cur(), nr.cur(), depth) {
+            nl.push(proof, nr.cur().clone());
+            return Ok(Ok(meet(nl, nr)));
         }
         Err(self.stopped_at(nl.cur(), nr.cur()))
     }
@@ -4855,7 +4940,14 @@ impl Env<'_> {
     /// `lc = rc` by cases on `g`, each branch evaluated on from `lc` and
     /// `rc`; `None`, with the fuel, the cited laws and the hypothesis
     /// names as they were, where a branch does not close.
-    fn split_or_undo(&mut self, g: &Term, lc: &Term, rc: &Term, depth: usize) -> Option<Proof> {
+    pub(crate) fn split_or_undo(
+        &mut self,
+        g: &Term,
+        lc: &Term,
+        rc: &Term,
+        depth: usize,
+    ) -> Option<Proof> {
+        let g = &undenied(g.clone());
         if depth == 0 || is_bool_value(g) || self.hyp_for(g).is_some() {
             return None;
         }
@@ -4976,6 +5068,15 @@ impl Env<'_> {
                 return self.split_on(st, lhs, rhs, depth);
             }
         }
+        // A statement the goal makes twice is settled by that statement, not
+        // by what evaluating it waits for.
+        if (is_bool_value(l.chain.cur()) || is_bool_value(r.chain.cur()))
+            && let Some(proof) = self.said_twice(l.chain.cur(), r.chain.cur(), depth)
+        {
+            let mut left = l.chain;
+            left.push(proof, r.chain.cur().clone());
+            return Ok(meet(left, r.chain));
+        }
         let g = match l.blocked.clone().or(r.blocked.clone()) {
             Some(g) => g,
             None => match self.nothing_to_split(lhs, rhs, &l, &r, depth)? {
@@ -4983,6 +5084,8 @@ impl Env<'_> {
                 Err(g) => g,
             },
         };
+        // By cases on what is denied, so that each case states a fact.
+        let g = undenied(g);
         if depth == 0 || is_bool_value(&g) || self.hyp_for(&g).is_some() {
             let stopped = [l.chain.cur(), r.chain.cur(), &g];
             if let Some(proof) = self.prove_with_evaluated_hypotheses(lhs, rhs, &stopped, depth) {
@@ -5001,6 +5104,13 @@ impl Env<'_> {
                 ),
             ];
             if let Some(proof) = self.close_by_table(l.chain.cur(), r.chain.cur(), &before) {
+                let mut left = l.chain;
+                left.push(proof, r.chain.cur().clone());
+                return Ok(meet(left, r.chain));
+            }
+            // Last, two names known to be equal read as one: evaluation
+            // does not look inside an argument it does not need.
+            if let Some(Ok(proof)) = self.one_name(l.chain.cur(), r.chain.cur(), depth, false) {
                 let mut left = l.chain;
                 left.push(proof, r.chain.cur().clone());
                 return Ok(meet(left, r.chain));
@@ -5031,6 +5141,30 @@ impl Env<'_> {
             rc,
         );
         Ok(meet(left, r.chain))
+    }
+}
+
+/// Whether `t` joins statements, so that its value alone says little.
+fn is_connective(t: &Term) -> bool {
+    matches!(&t.node, ResolvedExpr::Call(ResolvedCallee::Builtin(b), _)
+        if matches!(b.as_str(), "Bool.and" | "Bool.or"))
+}
+
+/// `x` of `Bool.not(x)` and of `x == false`, as deep as that goes.
+fn undenied(g: Term) -> Term {
+    match &g.node {
+        ResolvedExpr::Call(ResolvedCallee::Builtin(b), args)
+            if b == "Bool.not" && args.len() == 1 && !is_connective(&args[0]) =>
+        {
+            undenied(args[0].clone())
+        }
+        // What is compared with a given Bool.
+        ResolvedExpr::BinOp(BinOp::Eq | BinOp::Neq, x, y)
+            if is_bool_value(y) && !is_bool_value(x) && !is_connective(x) =>
+        {
+            undenied(canon(x))
+        }
+        _ => g,
     }
 }
 
@@ -5194,11 +5328,46 @@ impl Env<'_> {
             }
             let on = self.fresh_hyp();
             let right = self.fresh_hyp();
+            // `Bool.or(Bool.not(x), q)` is split on `x`, so that the case
+            // where `q` holds has the fact `x` to go with it.
+            let denied = match &p.node {
+                ResolvedExpr::Call(ResolvedCallee::Builtin(b), args)
+                    if b == "Bool.not"
+                        && args.len() == 1
+                        && !is_connective(&args[0])
+                        && self.hyp_for(&args[0]).is_none() =>
+                {
+                    Some(canon(&args[0]))
+                }
+                _ => None,
+            };
+            let (about, yes) = match &denied {
+                Some(x) => (x.clone(), false),
+                None => (p.clone(), true),
+            };
             self.hyps
-                .push((on.clone(), Eqn::new(p.clone(), term::boolean(true))));
-            let if_true = self.prove_by_evaluation(lhs, rhs, depth - 1);
+                .push((on.clone(), Eqn::new(about.clone(), term::boolean(yes))));
+            let if_left = self.prove_by_evaluation(lhs, rhs, depth - 1);
             self.hyps.pop();
-            let if_true = if_true?;
+            let if_left = if_left?;
+            let p_fails = if denied.is_some() {
+                let computed = canon(&term::bool_not(term::boolean(true)));
+                Proof::Trans {
+                    terms: vec![p.clone(), computed.clone(), term::boolean(false)],
+                    steps: vec![
+                        Proof::Congr {
+                            ctx: term::bool_not(term::hole()),
+                            inner: Box::new(Proof::Hyp(on.clone())),
+                        },
+                        Proof::Compute {
+                            lhs: computed,
+                            rhs: term::boolean(false),
+                        },
+                    ],
+                }
+            } else {
+                Proof::Hyp(on.clone())
+            };
             // `q = Bool.or(false, q) = Bool.or(p, q) = true`.
             let or_false = canon(&term::bool_or(term::boolean(false), q.clone()));
             let q_holds = Proof::Trans {
@@ -5211,29 +5380,34 @@ impl Env<'_> {
                     })),
                     Proof::Symm(Box::new(Proof::Congr {
                         ctx: term::bool_or(term::hole(), q.clone()),
-                        inner: Box::new(Proof::Hyp(on.clone())),
+                        inner: Box::new(p_fails),
                     })),
                     from,
                 ],
             };
             self.hyps
-                .push((on.clone(), Eqn::new(p.clone(), term::boolean(false))));
+                .push((on.clone(), Eqn::new(about.clone(), term::boolean(!yes))));
             self.hyps
                 .push((right.clone(), Eqn::new(q.clone(), term::boolean(true))));
-            let if_false = self.prove_by_evaluation(lhs, rhs, depth - 1);
+            let if_right = self.prove_by_evaluation(lhs, rhs, depth - 1);
             self.hyps.pop();
             self.hyps.pop();
-            let if_false = if_false?;
+            let if_right = Proof::Have {
+                name: right,
+                fact: q,
+                proof: Box::new(q_holds),
+                body: Box::new(if_right?),
+            };
+            let (if_true, if_false) = if yes {
+                (if_left, if_right)
+            } else {
+                (if_right, if_left)
+            };
             return Ok(Some(Proof::Cases {
-                on: p,
+                on: about,
                 hyp: on,
                 if_true: Box::new(if_true),
-                if_false: Box::new(Proof::Have {
-                    name: right,
-                    fact: q,
-                    proof: Box::new(q_holds),
-                    body: Box::new(if_false),
-                }),
+                if_false: Box::new(if_false),
             }));
         }
         Ok(None)

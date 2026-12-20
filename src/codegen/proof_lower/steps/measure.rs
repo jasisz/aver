@@ -7,6 +7,10 @@ use crate::ir::FnId;
 use crate::ir::hir::{ResolvedCallee, ResolvedExpr};
 use crate::ir::proof_steps::{MeasureClaim, sexpr};
 
+/// The evaluation steps of one claim: every constructor of what it recurses
+/// through is a case of one proof here.
+const MEASURE_FUEL: usize = 4 * env::FUEL;
+
 /// Most measures one claim is tried with.
 const MAX_MEASURES: usize = 4;
 
@@ -218,6 +222,7 @@ fn produce_all(
             endings.push(law_ref(inputs, ir, l)?);
         }
     }
+    let guarded = guarded(ir);
     let mut proofs = Vec::new();
     for (g, (stated, smaller)) in goals.iter().zip(statements) {
         let t = &ir.law_theorems[g.law];
@@ -244,7 +249,7 @@ fn produce_all(
         }
         let part = part.map_err(|why| format!("by the measure of its recursion: {why}"))?;
         merge_into(&mut script, &part);
-        proofs.push(super::compact::compact(part.proof));
+        proofs.push(super::compact::compact(part.proof, &guarded));
     }
     if let Proof::Measure { claims } = &mut script.proof {
         for (c, p) in claims.iter_mut().zip(proofs) {
@@ -320,7 +325,11 @@ fn prove_claim(
     for open_nested in [true, false] {
         let mut env = fresh_env(inputs, &ob, &known, using, &[], endings);
         env.open_nested = open_nested;
-        env.fuel = env::FUEL;
+        env.fuel = MEASURE_FUEL;
+        // Its lines are in scope each on its own.
+        if !cuts.is_empty() {
+            env.hyps.retain(|(name, _)| name != "when");
+        }
         let mut ending = None;
         let ResolvedExpr::Call(ResolvedCallee::Fn(f), args) = &g.call.node else {
             return Err("the measure is not read at a call".into());
@@ -361,23 +370,47 @@ fn prove_claim(
             rounds: 0,
             opened: 0,
             read: Vec::new(),
+            facts: None,
         });
         match env.prove_by_evaluation(&ob.lhs, &ob.rhs, SPLIT_DEPTH) {
             Ok(mut proof) => {
                 env.measure_ih = None;
-                let mut cited_ending = None;
-                if let Some((fact, from, law)) = ending
-                    && uses_hyp(&proof, "ends_here")
+                // That the function ends is what lets its body open, so the
+                // law is cited whether or not its condition was read.
+                let cited_ending = ending.as_ref().map(|(.., law)| law.clone());
+                if let Some((fact, from, _)) = ending
+                    && (uses_hyp(&proof, "ends_here") || uses_hyp(&proof, measured::ENDS_CALLS))
                 {
+                    if uses_hyp(&proof, measured::ENDS_CALLS) {
+                        let (bounds, calls) = measured::condition_parts(&fact);
+                        let part = bounds.into_iter().fold(
+                            Proof::Hyp("ends_here".into()),
+                            |proof, (a, b)| Proof::Rule {
+                                rule: WallRule::AndElimR,
+                                subst: vec![("a".into(), a), ("b".into(), b)],
+                                premises: vec![proof],
+                            },
+                        );
+                        proof = Proof::Have {
+                            name: measured::ENDS_CALLS.into(),
+                            fact: calls,
+                            proof: Box::new(part),
+                            body: Box::new(proof),
+                        };
+                    }
                     proof = Proof::Have {
                         name: "ends_here".into(),
                         fact,
                         proof: Box::new(from),
                         body: Box::new(proof),
                     };
-                    cited_ending = Some(law);
                 }
-                let proof = under_cuts(&cuts, proof, true);
+                let opens: Vec<String> = cuts
+                    .iter()
+                    .filter(|c| env.opens_a_call(&c.fact))
+                    .map(|c| c.name.clone())
+                    .collect();
+                let proof = under_cuts_keeping(&cuts, proof, true, &opens);
                 let mut split = Vec::new();
                 split_calls(&proof, &mut split);
                 for id in split {

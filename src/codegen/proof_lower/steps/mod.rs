@@ -692,6 +692,15 @@ fn cuts_used(p: &Proof) -> bool {
     (1..=64).any(|k| uses_hyp(p, &format!("when_value{k}")))
 }
 
+/// The functions with a `shrinks` law, which open under its condition only.
+fn guarded(ir: &ProofIR) -> Vec<crate::ir::FnId> {
+    ir.law_theorems
+        .iter()
+        .filter(|t| t.termination.is_some())
+        .map(|t| t.fn_id)
+        .collect()
+}
+
 /// Calls `f` on each proof directly inside `p`.
 fn each_part<'a>(p: &'a Proof, f: &mut dyn FnMut(&'a Proof)) {
     match p {
@@ -1510,13 +1519,18 @@ fn termination_data(
 /// hypothesis `h_reason<k-1>` (`with_proofs` false) or proved by its own
 /// proof; any other cut only when something after it reads it.
 fn under_cuts(cuts: &[Cut], body: Proof, with_proofs: bool) -> Proof {
+    under_cuts_keeping(cuts, body, with_proofs, &[])
+}
+
+/// [`under_cuts`], with the cuts named in `kept` in scope read or not.
+fn under_cuts_keeping(cuts: &[Cut], body: Proof, with_proofs: bool, kept: &[String]) -> Proof {
     let mut proof = body;
     for c in cuts.iter().rev() {
         let from = match (c.reason, with_proofs) {
             (Some(k), false) => Proof::Hyp(format!("h_reason{}", k - 1)),
             _ => c.proof.clone().expect("a cut in scope has its proof"),
         };
-        if c.reason.is_some() || uses_hyp(&proof, &c.name) {
+        if c.reason.is_some() || kept.contains(&c.name) || uses_hyp(&proof, &c.name) {
             proof = Proof::Have {
                 name: c.name.clone(),
                 fact: c.fact.clone(),

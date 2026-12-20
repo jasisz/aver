@@ -269,7 +269,15 @@ pub(crate) struct Table {
 fn head(t: &Term) -> (String, bool) {
     use ResolvedExpr as E;
     if let Some(i) = term::int_value(t) {
-        return (format!("i{i}"), false);
+        // A negative number has three spellings, which the kernel reads as
+        // three terms: the entries are apart, joined by computing
+        // (`Table::add_canon`).
+        let spelled = match &t.node {
+            E::Neg(_) => "n",
+            E::Literal(_) if i.sign() == num_bigint::Sign::Minus => "l",
+            _ => "",
+        };
+        return (format!("i{i}{spelled}"), false);
     }
     match &t.node {
         E::Literal(l) => (format!("l{l:?}"), false),
@@ -642,6 +650,20 @@ impl Table {
             Some(m) if self.signature(m) == s => self.pending.push((id, m, Why::Congr)),
             _ => {
                 self.sig.insert(s, id);
+            }
+        }
+        if let Some(value) = term::int_value(t) {
+            let written = term::int(&value);
+            if head(&written).0 != head(t).0 {
+                let other = self.add_canon(&written)?;
+                self.pending.push((
+                    id,
+                    other,
+                    Why::given(Proof::Compute {
+                        lhs: t.clone(),
+                        rhs: written,
+                    }),
+                ));
             }
         }
         Some(id)

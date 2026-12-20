@@ -87,7 +87,7 @@ fn shared_split_prefix_is_written_once_and_replays() {
     let before = checked(&s);
     let step = sexpr::proof(&compute, &Names).unwrap();
     assert_eq!(before.matches(&step).count(), 2);
-    s.proof = compact(s.proof);
+    s.proof = compact(s.proof, &[]);
     let Proof::Trans { steps, .. } = &s.proof else {
         panic!("the prefix must precede the split: {:?}", s.proof);
     };
@@ -109,7 +109,7 @@ fn split_hypothesis_is_read_only_inside_its_case() {
     });
     let mut s = script(xs.clone(), xs, p);
     checked(&s);
-    s.proof = compact(s.proof);
+    s.proof = compact(s.proof, &[]);
     let Proof::Split { cases, .. } = &s.proof else {
         panic!("a case hypothesis escaped the split: {:?}", s.proof);
     };
@@ -151,7 +151,7 @@ fn identical_prefix_reading_a_case_hypothesis_stays_inside() {
     s.obligation.lists.clear();
     s.obligation.ints = vec!["n".into()];
     checked(&s);
-    s.proof = compact(s.proof);
+    s.proof = compact(s.proof, &[]);
     assert!(matches!(s.proof, Proof::Cases { .. }));
     checked(&s);
 }

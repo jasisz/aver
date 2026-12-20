@@ -10,22 +10,31 @@
 //! other proof.
 
 use super::uses_hyp;
+use crate::ir::FnId;
 use crate::ir::proof_steps::{Proof, Term, term};
 
 #[cfg(test)]
 #[path = "compact_tests.rs"]
 mod tests;
 
-/// `p` with fewer repeated terms.
-pub(super) fn compact(p: Proof) -> Proof {
-    runs(starts(p))
+/// `p` with fewer repeated terms. A function in `guarded` opens only where
+/// its `shrinks` condition stands among the hypotheses, so a step that opens
+/// one stays under what the proof states before it.
+pub(super) fn compact(p: Proof, guarded: &[FnId]) -> Proof {
+    runs(starts(p, guarded))
+}
+
+fn opens(p: &Proof, guarded: &[FnId]) -> bool {
+    let mut found = matches!(p, Proof::Unfold { fn_id, .. } if guarded.contains(fn_id));
+    super::each_part(p, &mut |q| found = found || opens(q, guarded));
+    found
 }
 
 /// `p` with the steps all cases of a split start with taken before it.
-fn starts(mut p: Proof) -> Proof {
+fn starts(mut p: Proof, guarded: &[FnId]) -> Proof {
     each_part_mut(&mut p, &mut |q| {
         let inner = std::mem::replace(q, Proof::Hyp(String::new()));
-        *q = starts(inner);
+        *q = starts(inner, guarded);
     });
     match p {
         Proof::Trans { terms, steps } => {
@@ -39,7 +48,11 @@ fn starts(mut p: Proof) -> Proof {
             body,
         } => {
             let mut bodies = vec![*body];
-            let start = common_start(&mut bodies, &|q| uses_hyp(q, &name), &[]);
+            let start = common_start(
+                &mut bodies,
+                &|q| uses_hyp(q, &name) || opens(q, guarded),
+                &[],
+            );
             let body = Box::new(bodies.remove(0));
             then(
                 start,
@@ -58,7 +71,11 @@ fn starts(mut p: Proof) -> Proof {
             if_false,
         } => {
             let mut bodies = vec![*if_true, *if_false];
-            let start = common_start(&mut bodies, &|q| uses_hyp(q, &hyp), &[]);
+            let start = common_start(
+                &mut bodies,
+                &|q| uses_hyp(q, &hyp) || opens(q, guarded),
+                &[],
+            );
             let if_false = Box::new(bodies.remove(1));
             let if_true = Box::new(bodies.remove(0));
             then(
@@ -80,7 +97,9 @@ fn starts(mut p: Proof) -> Proof {
             let start = common_start(
                 &mut bodies,
                 // A literal split names its last hypotheses by the binders.
-                &|q| uses_hyp(q, &hyp) || binders.iter().any(|b| uses_hyp(q, b)),
+                &|q| {
+                    uses_hyp(q, &hyp) || binders.iter().any(|b| uses_hyp(q, b)) || opens(q, guarded)
+                },
                 &binders,
             );
             for (case, body) in cases.iter_mut().zip(bodies) {
