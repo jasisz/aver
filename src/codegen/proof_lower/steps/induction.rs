@@ -1180,6 +1180,9 @@ impl Env<'_> {
                         carry.push(Vec::new());
                     }
                 }
+                // What a hypothesis at other values may be premised on: it is
+                // proved before the case's own proof, so outside its cuts.
+                let before_cuts = self.hyps.clone();
                 self.hyps.extend(taken_ihs);
                 for (name, fact, _) in &at_start {
                     self.hyps
@@ -1272,6 +1275,7 @@ impl Env<'_> {
                         if self.rewrites_forever(&e) {
                             continue;
                         }
+                        self.hyps = before_cuts.clone();
                         let mut proofs = Vec::new();
                         for (_, c) in &carried {
                             let at = (term::subst(&c.lhs, &inst)?, term::subst(&c.rhs, &inst)?);
