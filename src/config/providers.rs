@@ -269,6 +269,24 @@ impl MarkedCapabilities {
         facts
     }
 
+    /// Whether the modules declaring `names`, all of them dependencies, are
+    /// lowered the same under both. The entry is only ever compared with the
+    /// name of the module being lowered, so which one it is, or that it is
+    /// not known yet, matters to a module of that name alone.
+    pub fn same_for_dependencies<'n>(
+        &self,
+        other: &Self,
+        names: impl IntoIterator<Item = &'n str>,
+    ) -> bool {
+        self.names == other.names
+            && self.run.answers == other.run.answers
+            && self.run.job_kinds == other.run.job_kinds
+            && (self.run.entry == other.run.entry
+                || names
+                    .into_iter()
+                    .all(|name| name != self.run.entry && name != other.run.entry))
+    }
+
     /// The same facts for a module that is not the program's entry, checked
     /// or lowered as its own unit. The loop belongs to the entry, so it is
     /// bound away from this module: a yielding function of a dependency stays
