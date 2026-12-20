@@ -1545,6 +1545,7 @@ fn build_verify_vm_plans(
     verify_blocks: &[VerifyBlock],
 ) -> Vec<VmVerifyPlan> {
     let mut plans = Vec::with_capacity(verify_blocks.len());
+    let mut helpers = VerifyHelpers::default();
 
     for (block_idx, block) in verify_blocks.iter().enumerate() {
         let mut case_plans = Vec::with_capacity(block.cases.len());
@@ -1555,25 +1556,25 @@ fn build_verify_vm_plans(
 
         for (case_idx, (left_expr, right_expr)) in block.cases.iter().cloned().enumerate() {
             let prefix = format!("__verify_{}_{}_{}", block.fn_name, block_idx, case_idx);
-            let left_name = format!("{}_left", prefix);
-            let right_name = format!("{}_right", prefix);
             let left_expr = if block.trace {
                 strip_trace_projection(left_expr)
             } else {
                 left_expr
             };
-            items.push(make_verify_helper(
-                left_name.clone(),
+            let left_name = helpers.add(
+                items,
+                format!("{}_left", prefix),
                 block.line,
                 left_expr,
                 true,
-            ));
-            items.push(make_verify_helper(
-                right_name.clone(),
+            );
+            let right_name = helpers.add(
+                items,
+                format!("{}_right", prefix),
                 block.line,
                 right_expr,
                 true,
-            ));
+            );
 
             // Guard generation. For hostile-profile cases, regenerate
             // the guard from `law.when` with effect-given names rebound
@@ -1584,14 +1585,13 @@ fn build_verify_vm_plans(
             let guard_expr = guard_for_case(block, case_idx)
                 .or_else(|| sample_guards.and_then(|gs| gs.get(case_idx)).cloned());
             let guard_name = guard_expr.map(|guard_expr| {
-                let name = format!("{}_guard", prefix);
-                items.push(make_verify_helper(
-                    name.clone(),
+                helpers.add(
+                    items,
+                    format!("{}_guard", prefix),
                     block.line,
                     guard_expr,
                     false,
-                ));
-                name
+                )
             });
 
             case_plans.push(VmVerifyCaseFns {
@@ -1610,6 +1610,40 @@ fn build_verify_vm_plans(
     plans
 }
 
+/// Share code for repeated sample expressions, never their evaluated values.
+/// Cartesian samples and `because` blocks often repeat a guard or a result
+/// thousands of times. Giving each copy a function can exhaust the VM's
+/// function operands even though the program itself is small.
+#[derive(Default)]
+struct VerifyHelpers {
+    // Keep locations and type annotations in the key: equal-looking source
+    // at a different location must retain its own diagnostics. Debug is a
+    // conservative bucket key; AST equality also checks every reuse.
+    by_body: HashMap<(usize, bool, String), Vec<(Spanned<Expr>, String)>>,
+}
+
+impl VerifyHelpers {
+    fn add(
+        &mut self,
+        items: &mut Vec<TopLevel>,
+        name: String,
+        line: usize,
+        expr: Spanned<Expr>,
+        wrap_result: bool,
+    ) -> String {
+        let bucket = self
+            .by_body
+            .entry((line, wrap_result, format!("{expr:?}")))
+            .or_default();
+        if let Some((_, name)) = bucket.iter().find(|(body, _)| body == &expr) {
+            return name.clone();
+        }
+        bucket.push((expr.clone(), name.clone()));
+        items.push(make_verify_helper(name.clone(), line, expr, wrap_result));
+        name
+    }
+}
+
 /// Lower the checked verify program with the stages `aver run` applies
 /// after the front door, the case helpers from [`build_verify_vm_plans`]
 /// included, so a case runs the code `aver run` would run for the same
@@ -1618,7 +1652,7 @@ fn build_verify_vm_plans(
 /// The `last_use` + alias facts are what this buys the VM: with them a
 /// `Map.set` / `Vector.set` on a dead, unshared local changes the
 /// container in place instead of copying it. That is sound across cases
-/// because each case half and guard is its own function, called afresh
+/// because each case half and guard calls its helper function afresh
 /// on the shared base VM: a value one case builds is never a local of
 /// another, and anything both can reach (a constant, a global, a value
 /// read out of another container) is aliased or not dead, which is
@@ -2840,6 +2874,30 @@ mod tests {
         let tokens = lexer.tokenize().expect("lex");
         let mut parser = crate::parser::Parser::new(tokens);
         parser.parse().expect("parse")
+    }
+
+    #[test]
+    fn repeated_verify_helpers_preserve_wrappers_and_source_locations() {
+        let mut helpers = VerifyHelpers::default();
+        let mut items = Vec::new();
+        let expr = Spanned::new(Expr::Literal(Literal::Bool(true)), 7);
+        assert_eq!(
+            helpers.add(&mut items, "first".into(), 7, expr.clone(), true),
+            "first"
+        );
+        assert_eq!(
+            helpers.add(&mut items, "again".into(), 7, expr.clone(), true),
+            "first"
+        );
+        assert_eq!(
+            helpers.add(&mut items, "guard".into(), 7, expr.clone(), false),
+            "guard"
+        );
+        assert_eq!(
+            helpers.add(&mut items, "elsewhere".into(), 8, expr, true),
+            "elsewhere"
+        );
+        assert_eq!(items.len(), 3);
     }
 
     #[test]

@@ -1,0 +1,29 @@
+module CitedParentFactApplied
+    intent = "A Boolean implication recovers its missing suffix argument from a parent premise."
+
+fn allPositive(xs: List<Int>) -> Bool
+    match xs
+        [] -> true
+        [first, ..rest] -> Bool.and(0 <= first, allPositive(rest))
+
+verify allPositive law appended
+    given xs: List<Int> = [[], [1], [-1, 2]]
+    given extra: List<Int> = [[], [2], [-1]]
+    induction xs
+    using []
+    allPositive(List.concat(xs, extra)) => Bool.and(allPositive(xs), allPositive(extra))
+
+verify allPositive law first
+    given xs: List<Int> = [[], [1], [-1, 2]]
+    given extra: List<Int> = [[], [2], [-1]]
+    when allPositive(List.concat(xs, extra))
+    because Bool.and(allPositive(xs), allPositive(extra))
+    using [allPositive.appended]
+    allPositive(xs) holds
+
+verify allPositive law selected
+    given xs: List<Int> = [[], [1], [-1, 2]]
+    given extra: List<Int> = [[], [2], [-1]]
+    when allPositive(List.concat(xs, extra))
+    using [allPositive.first]
+    allPositive(xs) holds

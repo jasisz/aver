@@ -12,6 +12,10 @@
 use super::uses_hyp;
 use crate::ir::proof_steps::{Proof, Term, term};
 
+#[cfg(test)]
+#[path = "compact_tests.rs"]
+mod tests;
+
 /// `p` with fewer repeated terms.
 pub(super) fn compact(p: Proof) -> Proof {
     runs(starts(p))
