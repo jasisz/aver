@@ -751,6 +751,9 @@ impl Env<'_> {
         if let Some(out) = self.cut_in_measured(lhs, rhs, depth) {
             return Some(out);
         }
+        if let Some(proof) = self.meets_a_claim(lhs, rhs) {
+            return Some(Ok(proof));
+        }
         if lhs.ty().or(rhs.ty()) == Some(&Type::Int) {
             let equal = canon(&term::binop(BinOp::Eq, lhs.clone(), rhs.clone()));
             if let Some((proof, value)) = self.decide_linearly(&equal)
@@ -793,6 +796,73 @@ impl Env<'_> {
         self.said_twice(lhs, rhs, depth).map(Ok)
     }
 
+    /// `lhs = true` where a hypothesis says the same of other arguments, and
+    /// those that differ are calls which evaluation makes equal: a claim
+    /// about two recursions at once speaks of a call of each, and the goal
+    /// may have gone past one of them.
+    fn meets_a_claim(&mut self, lhs: &Term, rhs: &Term) -> Option<Proof> {
+        if term::bool_value(rhs) != Some(true) {
+            return None;
+        }
+        let goal = canon(lhs);
+        let ResolvedExpr::Call(ResolvedCallee::Fn(f), args) = &goal.node else {
+            return None;
+        };
+        let ends = |id: &crate::ir::identity::FnId| {
+            self.termination_laws.iter().any(|l| l.ends == Some(*id))
+        };
+        let call_of = |t: &Term| match &t.node {
+            ResolvedExpr::Call(ResolvedCallee::Fn(id), _) => Some(*id),
+            _ => None,
+        };
+        let mut found = Vec::new();
+        for (name, e) in self.hyps.iter().rev() {
+            if term::bool_value(&e.rhs) != Some(true) {
+                continue;
+            }
+            let ResolvedExpr::Call(ResolvedCallee::Fn(g), known) = &e.lhs.node else {
+                continue;
+            };
+            if g != f || known.len() != args.len() {
+                continue;
+            }
+            let differ: Vec<(usize, Term, Term)> = args
+                .iter()
+                .zip(known.iter())
+                .enumerate()
+                .filter(|(_, (a, b))| !term::canon_eq(a, b))
+                .map(|(i, (a, b))| (i, a.clone(), b.clone()))
+                .collect();
+            if !differ.is_empty()
+                && differ
+                    .iter()
+                    .all(|(_, _, b)| call_of(b).is_some_and(|id| ends(&id)))
+            {
+                found.push((name.clone(), differ));
+            }
+        }
+        for (name, differ) in found {
+            let (fuel, named) = (self.fuel, self.next_hyp_count());
+            let mut chain = super::chain::Chain::new(&goal);
+            let met = differ
+                .iter()
+                .all(|(i, a, b)| match self.prove_by_evaluation(a, b, 0) {
+                    Ok(proof) => {
+                        chain.push_at(&[*i], proof, b);
+                        true
+                    }
+                    Err(_) => false,
+                });
+            if met {
+                chain.push(Proof::Hyp(name), term::boolean(true));
+                return Some(chain.finish().1);
+            }
+            self.fuel = fuel;
+            self.rewind_hyp_count(named);
+        }
+        None
+    }
+
     /// `lhs = rhs` with a call inside of a function some claim is about, where
     /// no claim applies yet, read one opening further, or by the Bool its
     /// body waits for.
@@ -806,11 +876,11 @@ impl Env<'_> {
             let mut found = Vec::new();
             calls(side, &mut Vec::new(), &mut found);
             for call in found {
-                let ResolvedExpr::Call(ResolvedCallee::Fn(id), args) = &call.node else {
+                let ResolvedExpr::Call(ResolvedCallee::Fn(id), _) = &call.node else {
                     continue;
                 };
                 if call == *term::canon_ref(side)
-                    || self.termination_guard(*id, args).is_none()
+                    || !self.termination_laws.iter().any(|l| l.ends == Some(*id))
                     || self.measure_covers(&call)
                 {
                     continue;

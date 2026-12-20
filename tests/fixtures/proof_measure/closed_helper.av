@@ -1,0 +1,68 @@
+module Mini
+
+fn count(n: Int) -> Int
+    match n <= 0
+        true -> 0
+        false -> count(n - 1)
+
+verify count law ends
+    given n: Int = [0, 1, 2]
+    when n >= 0
+    using [count.zero]
+    shrinks n
+
+verify count law zero
+    given n: Int = [0, 1, 2]
+    when n >= 0
+    using []
+    count(n) == 0 holds
+
+fn follow(n: Int) -> List<Int>
+    match n <= 0
+        true -> []
+        false -> copied(n, count(n))
+
+fn copied(n: Int, got: Int) -> List<Int>
+    follow(n - 1)
+
+verify follow law ends
+    given n: Int = [0, 1, 2]
+    when n >= 0
+    using [count.zero]
+    shrinks
+        n
+        2
+
+verify copied law ends
+    given n: Int = [1, 2]
+    given got: Int = [0, 1]
+    when Bool.and(n > 0, got == 0)
+    using []
+    shrinks
+        n
+        1
+
+verify follow law empty
+    given n: Int = [0, 1, 2]
+    when n >= 0
+    using [copied.empty, count.zero]
+    follow(n) => []
+
+verify copied law empty
+    given n: Int = [1, 2]
+    given got: Int = [0, 1]
+    when Bool.and(n > 0, got == 0)
+    using [follow.empty]
+    copied(n, got) => []
+
+fn wrapped(n: Int) -> List<Int>
+    match count(n) == 0
+        true -> follow(n)
+        false -> []
+
+verify wrapped law empty
+    given n: Int = [0, 1, 2]
+    when n >= 0
+    because count(n) == 0
+    using [follow.empty, count.zero]
+    wrapped(n) => []
