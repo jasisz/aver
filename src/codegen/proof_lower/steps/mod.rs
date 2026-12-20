@@ -43,6 +43,7 @@
 mod accumulator;
 mod by_plan;
 mod chain;
+mod compact;
 mod ctor_eq;
 mod decls;
 mod divisor;
@@ -80,6 +81,11 @@ pub(super) fn raw_def(
 ) -> Option<crate::ir::proof_steps::Def> {
     Env::new(inputs).raw_def(id)
 }
+
+/// How many times the usual fuel the second split of a tuple gets. It runs
+/// only for the body of a function in a joint proof, where one claim holds
+/// every call the function makes and every result it returns.
+const MEMBER_FUEL: usize = 4;
 
 /// Split depth of the evaluation producer: at most 2^6 leaves.
 const SPLIT_DEPTH: usize = 6;
@@ -1185,7 +1191,33 @@ fn prove_part(
             // More unfolding can hide a shape used by a cited law. Keep
             // successful existing proofs; retry failures with nested groups.
             open_nested.set(true);
-            first = search(&fresh, using, ob, induct_on, hints, Resume::default());
+            // The split of a tuple gets the same second try, before the
+            // whole search starts over without it.
+            let mut tuple_env = fresh();
+            tuple_env.fuel = fuel * MEMBER_FUEL;
+            let tuple = tuple_givens
+                .then(|| tuple_env.split_tuple_given(&ob.types, &ob.lhs, &ob.rhs, SPLIT_DEPTH))
+                .flatten();
+            if std::env::var_os("AVER_STEPS_DEBUG").is_some()
+                && let Some(Err(why)) = &tuple
+            {
+                eprintln!("joint: {}: second tuple split: {why}", ob.key);
+            }
+            first = if let Some(Ok(proof)) = tuple {
+                Searched {
+                    found: Some(Closed {
+                        proof,
+                        env: tuple_env,
+                        stage: 1,
+                        by_table: false,
+                    }),
+                    refusal: String::new(),
+                    met_halving: false,
+                    pending_whens: Vec::new(),
+                }
+            } else {
+                search(&fresh, using, ob, induct_on, hints, Resume::default())
+            };
         }
         match first.found {
             // A table may close a part where the attempt that met it, or a

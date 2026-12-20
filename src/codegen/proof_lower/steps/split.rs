@@ -651,6 +651,14 @@ impl Env<'_> {
         depth: usize,
         replace_given: bool,
     ) -> Result<Proof, String> {
+        // The depth bounds the leaves. Opening a tuple makes one case out of
+        // one, so in the second search it costs nothing.
+        let opens_tuple = matches!(st.ctors.as_slice(), [(SplitCtor::Tuple, _)]);
+        let deeper = if self.open_nested && opens_tuple {
+            depth
+        } else {
+            depth - 1
+        };
         let hyp = self.fresh_hyp();
         let mut taken = self.givens.clone();
         for t in [lhs, rhs, &st.on] {
@@ -793,7 +801,7 @@ impl Env<'_> {
                     .flatten()
                 {
                     Some(absurd) => Ok(absurd),
-                    None => self.prove_by_evaluation(goal_lhs, goal_rhs, depth - 1),
+                    None => self.prove_by_evaluation(goal_lhs, goal_rhs, deeper),
                 },
                 Err(e) => Err(e),
             }
@@ -805,7 +813,7 @@ impl Env<'_> {
                 // existing enum step covers them just as it covers parameters.
                 // Keep the ordinary proof first and the same finite-case cap.
                 self.rewind(attempt);
-                self.prove_by_cases(&finite, goal_lhs, goal_rhs, depth - 1)
+                self.prove_by_cases(&finite, goal_lhs, goal_rhs, deeper)
             })
             .map(|body| match transported {
                 Some(((l, lp), (r, rp))) => Proof::Trans {

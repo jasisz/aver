@@ -19,6 +19,7 @@ fn every_joint_body_is_attempted_before_a_group_is_refused() {
         let output = directory.path().join("proof");
         fs::write(&input, text).unwrap();
         let result = Command::new(env!("CARGO_BIN_EXE_aver"))
+            .env("AVER_STEPS_DEBUG", "1")
             .args(["proof", "--backend", "aver"])
             .arg(input)
             .arg("-o")
@@ -26,7 +27,21 @@ fn every_joint_body_is_attempted_before_a_group_is_refused() {
             .output()
             .unwrap();
         let report = String::from_utf8_lossy(&result.stdout);
+        let diagnostics = String::from_utf8_lossy(&result.stderr);
         for owner in ["left", "right"] {
+            assert!(
+                diagnostics.contains(&format!("joint: {owner}.jointBody: search")),
+                "{diagnostics}"
+            );
+            let status = if failures.contains(&owner) {
+                "open"
+            } else {
+                "closed"
+            };
+            assert!(
+                diagnostics.contains(&format!("joint: {owner}.jointBody: {status} after")),
+                "{diagnostics}"
+            );
             for suffix in ["bounded", "ends"] {
                 let law = format!("{owner}.{suffix}");
                 if failures.is_empty() {

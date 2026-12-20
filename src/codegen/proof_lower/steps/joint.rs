@@ -161,6 +161,29 @@ fn produce_group(
         }
         laws.push(law_ref(inputs, ir, t)?);
     }
+    // A cited law that says a helper ends is checked against that helper's own
+    // contract, and the contracts of the functions it recurses with.
+    for ends in laws.iter().filter_map(|l| l.ends) {
+        let contract = |id| {
+            ir.law_theorems
+                .iter()
+                .find(|l| l.fn_id == id && l.termination.is_some())
+                .and_then(|l| l.termination.as_ref())
+        };
+        for id in contract(ends).iter().flat_map(|h| &h.group) {
+            if shrinks.iter().any(|h: &ShrinkSpec| h.fn_id == *id) {
+                continue;
+            }
+            let h = contract(*id).ok_or("a helper of the group has no shrinks contract")?;
+            let d = raw_def(inputs, *id).ok_or("missing helper definition")?;
+            shrinks.push(ShrinkSpec {
+                fn_id: *id,
+                params: d.params.clone(),
+                guard: h.guard.clone(),
+                entries: h.entries.clone(),
+            });
+        }
+    }
     // Include helper definitions transitively, even when they cannot be opened.
     let mut pending = Vec::new();
     for l in &results {
@@ -174,6 +197,7 @@ fn produce_group(
             decls::callees(t, &mut pending);
         }
     }
+    pending.extend(shrinks.iter().map(|h| h.fn_id));
     pending.extend(group.iter().copied());
     let mut seen = Vec::new();
     while let Some(id) = pending.pop() {
@@ -208,10 +232,16 @@ fn produce_group(
     };
     decls::declare_types(inputs, &mut script);
     let texts = crate::proof_kernel::joint_goals(&sexpr::script(&script, symbols)?)?;
+    let debug = std::env::var_os("AVER_STEPS_DEBUG").is_some();
+    let mut used = std::collections::HashSet::new();
     let mut proofs = Vec::new();
     let mut failures = Vec::new();
     for text in texts {
         let ob = read_goal(&script, symbols, &text)?;
+        let started = std::time::Instant::now();
+        if debug {
+            eprintln!("joint: {}: search", ob.key);
+        }
         let parts = when_lines(ob.premise.as_ref().unwrap_or(&term::boolean(true)));
         let known: Vec<_> = parts
             .iter()
@@ -241,6 +271,13 @@ fn produce_group(
         ) {
             Ok(part) => part,
             Err(why) => {
+                if debug {
+                    eprintln!(
+                        "joint: {}: open after {:.3}s",
+                        ob.key,
+                        started.elapsed().as_secs_f64()
+                    );
+                }
                 failures.push(
                 if ob.key.ends_with(".jointGuard") {
                     format!("joint goal {}: result-law premise does not imply the guard: {why}", ob.key)
@@ -250,7 +287,14 @@ fn produce_group(
                 continue;
             }
         };
-        let mut p = part.proof;
+        if debug {
+            eprintln!(
+                "joint: {}: closed after {:.3}s",
+                ob.key,
+                started.elapsed().as_secs_f64()
+            );
+        }
+        let mut p = super::compact::compact(part.proof);
         for (j, (t, q)) in parts.into_iter().enumerate().rev() {
             p = Proof::Have {
                 name: format!("joint_when{j}"),
@@ -260,6 +304,7 @@ fn produce_group(
             };
         }
         for l in part.laws {
+            used.insert(l.key.clone());
             if !script.laws.iter().any(|x| x.key == l.key) {
                 script.laws.push(l);
             }
@@ -282,6 +327,12 @@ fn produce_group(
     if !failures.is_empty() {
         return Err(failures.join("\n"));
     }
+    // A `using` line offers laws to every member. The script carries only those
+    // a proof applies, so that the evidence does not hold proofs nobody reads,
+    // and the laws that say a helper ends, which the kernel looks up itself.
+    script
+        .laws
+        .retain(|l| l.ends.is_some() || used.contains(&l.key));
     let evidence: Vec<_> = crate::proof_kernel::citation_scripts(&script, &ir.law_theorems)
         .into_iter()
         .cloned()
@@ -298,7 +349,11 @@ fn produce_group(
     for &j in selected {
         let mut s = script.clone();
         s.obligation = obligation(inputs, ir, &ir.law_theorems[j])?;
-        crate::proof_kernel::verdict(&sexpr::script(&s, symbols)?)?;
+        if debug {
+            eprintln!("joint: {}: kernel replay", s.obligation.key);
+        }
+        let text = sexpr::script(&s, symbols)?;
+        crate::proof_kernel::verdict(&text)?;
         published.push(s);
     }
     Ok(published)
