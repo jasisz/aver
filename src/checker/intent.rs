@@ -549,7 +549,8 @@ pub fn check_module_intent_with_capabilities_in(
     let mut invalid_verify_fns: std::collections::HashSet<&str> = std::collections::HashSet::new();
     for item in items {
         if let TopLevel::Verify(v) = item {
-            if v.cases.is_empty() {
+            let shrink_law = matches!(&v.kind, VerifyKind::Law(law) if law.shrinks.is_some());
+            if v.cases.is_empty() && !shrink_law {
                 errors.push(CheckFinding {
                     line: v.line,
                     module: module_name.clone(),

@@ -2546,8 +2546,34 @@ fn walk_laws(inputs: &ProofLowerInputs, ir: &mut ProofIR) {
     }
     order.extend((0..ir.law_theorems.len()).filter(|&i| !seen[i]));
     let mut jointly_handled = std::collections::HashSet::new();
+    let place: std::collections::HashMap<usize, usize> =
+        order.iter().enumerate().map(|(k, &i)| (i, k)).collect();
     for i in order {
         if jointly_handled.contains(&i) {
+            continue;
+        }
+        // Laws that cite each other are proved together or not at all, once
+        // the last of them is reached: what they cite is closed by then.
+        let together = measure::cite_each_other(inputs, ir, i);
+        if together.len() > 1
+            && together
+                .iter()
+                .all(|&j| ir.law_theorems[j].termination.is_none())
+        {
+            if together.iter().any(|j| place[j] > place[&i]) {
+                continue;
+            }
+            let outcome = measure::attempt_together(inputs, ir, &together);
+            let (scripts, why) = match outcome {
+                Ok(scripts) => (scripts.into_iter().map(Some).collect(), None),
+                Err(why) => (vec![None; together.len()], Some(why)),
+            };
+            for (&j, script) in together.iter().zip(scripts) {
+                ir.law_theorems[j].steps = script;
+                ir.law_theorems[j].steps_refusal = why.clone();
+                ir.law_theorems[j].obligation_steps.clear();
+            }
+            jointly_handled.extend(together);
             continue;
         }
         if let Some((selected, outcome)) = joint::attempt(inputs, ir, i) {

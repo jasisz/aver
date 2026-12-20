@@ -159,6 +159,41 @@ pub fn dependency_errors<'a>(
         }
         joint_groups.push(selected);
     }
+    // Laws whose `using` lines name each other are proved together, by
+    // induction on the measures the `shrinks` laws of their functions state.
+    let ends = |f: &str| {
+        laws.values()
+            .any(|b| b.fn_name == f && matches!(&b.kind, VerifyKind::Law(l) if l.shrinks.is_some()))
+    };
+    let cited = |key: &str| -> BTreeSet<String> {
+        let mut seen = BTreeSet::new();
+        let mut pending = vec![key.to_string()];
+        while let Some(k) = pending.pop() {
+            if let Some(VerifyKind::Law(l)) = laws.get(&k).map(|b| &b.kind) {
+                for dep in l.using.iter().flatten() {
+                    if seen.insert(dep.clone()) {
+                        pending.push(dep.clone());
+                    }
+                }
+            }
+        }
+        seen
+    };
+    for key in laws.keys() {
+        let together: BTreeSet<String> = cited(key)
+            .into_iter()
+            .filter(|k| cited(k).contains(key))
+            .collect();
+        let by_measure = together.len() > 1
+            && together.iter().all(|k| {
+                laws.get(k).is_some_and(|b| {
+                    ends(&b.fn_name) && matches!(&b.kind, VerifyKind::Law(l) if l.shrinks.is_none())
+                })
+            });
+        if by_measure && !joint_groups.contains(&together) {
+            joint_groups.push(together);
+        }
+    }
     let same_joint = |a: &str, b: &str| joint_groups.iter().any(|g| g.contains(a) && g.contains(b));
     let mut errors = Vec::new();
     for (name, block) in &laws {

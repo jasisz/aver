@@ -12,6 +12,9 @@ use crate::ir::proof_steps::{
 
 /// Most instances of the claims cut in where evaluation stops once.
 const MAX_INSTANCES: usize = 12;
+/// Most rounds of such facts on one path: a fact may hold a call that only
+/// the next round reads, and a claim that reads its own result never ends.
+const MAX_ROUNDS: usize = 2;
 
 /// One claim at smaller measures: its law, and the call of the claim its
 /// measure was read at, over the law's own givens.
@@ -32,6 +35,9 @@ pub(crate) struct MeasureIh {
     pub smaller: Vec<(Term, Vec<(String, Eqn)>, bool)>,
     /// While a premise is being proved no call is looked at inside.
     pub busy: bool,
+    /// The facts cut in on the way to this case, and in how many rounds.
+    pub cut: Vec<String>,
+    pub rounds: usize,
 }
 
 type Subst = Vec<(String, Term)>;
@@ -199,23 +205,26 @@ impl Env<'_> {
             }
         }
         let fuel = self.fuel;
-        let found = self.discharge(goal).or_else(|| {
-            self.prove_by_evaluation(goal, &term::boolean(true), 3)
-                .ok()
-        });
+        let found = self
+            .discharge(goal)
+            .or_else(|| self.prove_by_evaluation(goal, &term::boolean(true), 3).ok());
         self.fuel = fuel;
         self.hyps.truncate(level);
-        Some(cuts.into_iter().rev().fold(found?, |body, (name, fact, from)| {
-            if !super::uses_hyp(&body, &name) {
-                return body;
-            }
-            Proof::Have {
-                name,
-                fact,
-                proof: Box::new(from),
-                body: Box::new(body),
-            }
-        }))
+        Some(
+            cuts.into_iter()
+                .rev()
+                .fold(found?, |body, (name, fact, from)| {
+                    if !super::uses_hyp(&body, &name) {
+                        return body;
+                    }
+                    Proof::Have {
+                        name,
+                        fact,
+                        proof: Box::new(from),
+                        body: Box::new(body),
+                    }
+                }),
+        )
     }
 
     /// Whether the measure is smaller at the call `t`, so some claim may be
@@ -231,8 +240,7 @@ impl Env<'_> {
             .iter()
             .filter_map(|l| {
                 let mut found = Vec::new();
-                rewrite::matches(&l.call, &t, &l.law.givens, &mut found)
-                    .then(|| (l.clone(), found))
+                rewrite::matches(&l.call, &t, &l.law.givens, &mut found).then(|| (l.clone(), found))
             })
             .collect();
         // Nothing a premise needs is behind such a call, so it stays closed
@@ -472,15 +480,16 @@ impl Env<'_> {
         depth: usize,
     ) -> Option<Result<Proof, String>> {
         let ih = self.measure_ih.as_ref()?;
-        if ih.busy {
+        if ih.busy || ih.rounds >= MAX_ROUNDS {
             return None;
         }
         let laws = ih.laws.clone();
+        let cut = ih.cut.clone();
         let mut seen = Vec::new();
         for side in [lhs, rhs] {
             calls(side, &mut Vec::new(), &mut seen);
         }
-        for (_, e) in &self.hyps {
+        for (_, e) in self.hyps.iter().filter(|(h, _)| !cut.contains(h)) {
             calls(&e.lhs, &mut Vec::new(), &mut seen);
         }
         seen.retain(|c| self.measure_covers(c));
@@ -536,8 +545,7 @@ impl Env<'_> {
                     && l.law.lhs.ty().or(l.law.rhs.ty()) == Some(&Type::Int)
                 {
                     for (fact, proof) in self.two_orders(&a, &b, &proof) {
-                        if self.hyp_for(&fact).is_none()
-                            && !cuts.iter().any(|(_, f, _)| *f == fact)
+                        if self.hyp_for(&fact).is_none() && !cuts.iter().any(|(_, f, _)| *f == fact)
                         {
                             cuts.push((self.fresh_hyp(), fact, proof));
                         }
@@ -575,7 +583,15 @@ impl Env<'_> {
             self.hyps
                 .push((name.clone(), Eqn::new(fact.clone(), term::boolean(true))));
         }
+        if let Some(ih) = self.measure_ih.as_mut() {
+            ih.cut.extend(cuts.iter().map(|(name, _, _)| name.clone()));
+            ih.rounds += 1;
+        }
         let out = self.prove_by_evaluation(lhs, rhs, depth);
+        if let Some(ih) = self.measure_ih.as_mut() {
+            ih.cut.truncate(cut.len());
+            ih.rounds -= 1;
+        }
         self.hyps.truncate(level);
         Some(out.map(|body| {
             cuts.into_iter()

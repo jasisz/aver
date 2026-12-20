@@ -20,12 +20,7 @@ struct Goal {
 
 /// Every call in `t` to a function `contracts` has a contract of, with the
 /// entries of that contract at the call's arguments, outermost first.
-fn measures(
-    inputs: &ProofLowerInputs,
-    ir: &ProofIR,
-    t: &Term,
-    out: &mut Vec<(Term, Vec<Term>)>,
-) {
+fn measures(inputs: &ProofLowerInputs, ir: &ProofIR, t: &Term, out: &mut Vec<(Term, Vec<Term>)>) {
     if let ResolvedExpr::Call(ResolvedCallee::Fn(f), args) = &t.node
         && let Some(h) = ir
             .law_theorems
@@ -96,6 +91,93 @@ pub(super) fn attempt(
     first.map(Err)
 }
 
+/// The laws that cite law `i`, directly or through others, and that `i`
+/// cites so, with `i` itself, in the order of the theorems.
+pub(super) fn cite_each_other(inputs: &ProofLowerInputs, ir: &ProofIR, i: usize) -> Vec<usize> {
+    let reached = |from: usize| {
+        let mut seen: Vec<usize> = Vec::new();
+        let mut pending = vec![from];
+        while let Some(j) = pending.pop() {
+            for key in cited_keys(inputs, ir, &ir.law_theorems[j]) {
+                if let Some(k) = ir
+                    .law_theorems
+                    .iter()
+                    .position(|t| is_law_key(inputs, t, &key))
+                    && !seen.contains(&k)
+                {
+                    seen.push(k);
+                    pending.push(k);
+                }
+            }
+        }
+        seen
+    };
+    if ir.law_theorems[i].using.is_none() {
+        return vec![i];
+    }
+    let mut out: Vec<usize> = reached(i)
+        .into_iter()
+        .filter(|&j| j != i && reached(j).contains(&i))
+        .collect();
+    out.push(i);
+    out.sort_unstable();
+    out
+}
+
+/// Prove laws that cite each other, each by the measure of a call in its
+/// claim: of its own function where the claim has one.
+pub(super) fn attempt_together(
+    inputs: &ProofLowerInputs,
+    ir: &ProofIR,
+    laws: &[usize],
+) -> Result<Vec<Script>, String> {
+    let mut choices = Vec::new();
+    for &i in laws {
+        let t = &ir.law_theorems[i];
+        let claim = law_ref(inputs, ir, t)?;
+        if t.by_plan.is_some() || !t.reasons.is_empty() || !claim.refined.is_empty() {
+            return Err(format!(
+                "{} cites laws that cite it, so it is proved by the measure of its recursion \
+                 alone: it cannot have `by` or `because` lines, or a given of a refined type",
+                claim.key
+            ));
+        }
+        let mut found = Vec::new();
+        measures(inputs, ir, &claim.lhs, &mut found);
+        measures(inputs, ir, &claim.rhs, &mut found);
+        let own = |call: &Term| matches!(&call.node, ResolvedExpr::Call(ResolvedCallee::Fn(f), _) if *f == t.fn_id);
+        found.sort_by_key(|(call, _)| !own(call));
+        if found.is_empty() {
+            return Err(format!(
+                "{} cites laws that cite it, and its claim calls no function with a closed \
+                 `shrinks` law",
+                claim.key
+            ));
+        }
+        choices.push((i, claim, found));
+    }
+    let width = choices[0].2[0].1.len();
+    let goals = choices
+        .into_iter()
+        .map(|(law, claim, found)| {
+            let key = claim.key.clone();
+            found
+                .into_iter()
+                .find(|(_, entries)| entries.len() == width)
+                .map(|(call, entries)| Goal {
+                    law,
+                    claim,
+                    call,
+                    entries,
+                })
+                .ok_or_else(|| {
+                    format!("{key} has a measure of another length than the laws it cites")
+                })
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    produce_all(inputs, ir, &goals)
+}
+
 /// One script per goal, each publishing its own law from the same proofs.
 fn produce_all(
     inputs: &ProofLowerInputs,
@@ -140,7 +222,14 @@ fn produce_all(
     for (g, (stated, smaller)) in goals.iter().zip(statements) {
         let t = &ir.law_theorems[g.law];
         let using = match &t.using {
-            Some(names) => Some(cited(inputs, ir, t, names).ok_or("a cited law has no theorem")?),
+            // The laws proved with it are cited at smaller measures only.
+            Some(names) => Some(
+                cited(inputs, ir, t, names)
+                    .ok_or("a cited law has no theorem")?
+                    .into_iter()
+                    .filter(|l| !goals.iter().any(|g| g.claim.key == l.key))
+                    .collect(),
+            ),
             None => None,
         };
         let started = std::time::Instant::now();
@@ -235,7 +324,12 @@ fn prove_claim(
             return Err("the measure is not read at a call".into());
         };
         if let Some(law) = endings.iter().find(|l| l.ends == Some(*f)) {
-            let subst: Vec<_> = law.givens.iter().cloned().zip(args.iter().map(canon)).collect();
+            let subst: Vec<_> = law
+                .givens
+                .iter()
+                .cloned()
+                .zip(args.iter().map(canon))
+                .collect();
             let premise = match &law.premise {
                 None => Some(None),
                 Some(p) => env
@@ -249,8 +343,7 @@ fn prove_claim(
                     subst,
                     premise,
                 };
-                env.hyps
-                    .push(("ends_here".into(), chain::eqn_true(&fact)));
+                env.hyps.push(("ends_here".into(), chain::eqn_true(&fact)));
                 ending = Some((fact, proof, law.clone()));
             }
         }
@@ -259,6 +352,8 @@ fn prove_claim(
             ends: ending.as_ref().map(|_| "ends_here".to_string()),
             smaller: Vec::new(),
             busy: false,
+            cut: Vec::new(),
+            rounds: 0,
         });
         match env.prove_by_evaluation(&ob.lhs, &ob.rhs, SPLIT_DEPTH) {
             Ok(mut proof) => {
@@ -314,6 +409,15 @@ fn statements(
     decls::declare_types(inputs, &mut whole);
     let symbols = inputs.symbol_table;
     let texts = crate::proof_kernel::measure_hypotheses(&sexpr::script(&whole, symbols)?)?;
+    // The reader knows the functions and types the claims are written with.
+    for g in goals {
+        whole.laws.push(g.claim.clone());
+        whole.laws.extend(g.entries.iter().map(|e| LawRef {
+            lhs: e.clone(),
+            rhs: e.clone(),
+            ..g.claim.clone()
+        }));
+    }
     let mut out = Vec::new();
     for (of_claim, own) in texts.iter().zip(goals) {
         let [stated, others @ ..] = of_claim.as_slice() else {

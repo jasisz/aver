@@ -98,6 +98,10 @@ fn collect(inputs: &ProofLowerInputs, script: &Script) -> Decls {
         .iter()
         .chain(script.laws.iter().flat_map(|l| &l.types));
     types.extend(stated.map(|(_, t)| t.clone()));
+    if let crate::ir::proof_steps::Proof::Measure { claims } = &script.proof {
+        let given = claims.iter().flat_map(|c| &c.law.types);
+        types.extend(given.map(|(_, t)| t.clone()));
+    }
     for d in &script.defs {
         types.extend(d.param_types.iter().cloned());
         types.push(d.ret.clone());

@@ -203,9 +203,7 @@ pub enum Proof {
     /// where its `when` holds and its measure is nonnegative and smaller
     /// than the measure being proved. Only a whole script may be one, and
     /// its obligation is one of the claims.
-    Measure {
-        claims: Vec<MeasureClaim>,
-    },
+    Measure { claims: Vec<MeasureClaim> },
     /// `t = t`.
     Refl(Term),
     /// From `a = b`, `b = a`.
