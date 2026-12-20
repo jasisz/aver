@@ -175,6 +175,15 @@ pub struct Const {
     pub value: Term,
 }
 
+/// One claim of [`Proof::Measure`]: the law, under the key its hypothesis is
+/// cited by, the entries of its measure over the law's givens, and its proof.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MeasureClaim {
+    pub law: LawRef,
+    pub entries: Vec<Term>,
+    pub proof: Proof,
+}
+
 /// One proof step. Each variant proves exactly one equation, computable
 /// from the variant's own data plus the definitions, cited laws and
 /// hypotheses in scope; the equation is written out wherever the rule
@@ -188,6 +197,14 @@ pub enum Proof {
         results: Vec<LawRef>,
         goals: Vec<Proof>,
         evidence: Vec<Script>,
+    },
+    /// Induction on a lexicographic Int measure, for every claim at once.
+    /// Each claim's proof may cite every claim, as a law under its own key,
+    /// where its `when` holds and its measure is nonnegative and smaller
+    /// than the measure being proved. Only a whole script may be one, and
+    /// its obligation is one of the claims.
+    Measure {
+        claims: Vec<MeasureClaim>,
     },
     /// `t = t`.
     Refl(Term),
@@ -845,6 +862,7 @@ impl Proof {
                 goals.iter().for_each(|p| p.each_step(f));
                 evidence.iter().for_each(|s| s.proof.each_step(f));
             }
+            Proof::Measure { claims } => claims.iter().for_each(|c| c.proof.each_step(f)),
             Proof::Refl(_)
             | Proof::Proj { .. }
             | Proof::Cell { .. }
@@ -915,6 +933,15 @@ impl Proof {
                 }
                 goals.iter().for_each(|p| p.each_term(f));
                 evidence.iter().for_each(|s| s.proof.each_term(f));
+            }
+            Proof::Measure { claims } => {
+                for c in claims {
+                    f(&c.law.lhs);
+                    f(&c.law.rhs);
+                    c.law.premise.iter().for_each(&mut *f);
+                    c.entries.iter().for_each(&mut *f);
+                    c.proof.each_term(f);
+                }
             }
             Proof::Refl(t) | Proof::Proj { term: t } | Proof::Cell { list: t } => f(t),
             Proof::Subterm {
@@ -1072,6 +1099,7 @@ impl Proof {
                 goals.iter().map(Proof::size).sum::<usize>()
                     + evidence.iter().map(|s| s.proof.size()).sum::<usize>()
             }
+            Proof::Measure { claims } => claims.iter().map(|c| c.proof.size()).sum(),
             Proof::Refl(_)
             | Proof::Proj { .. }
             | Proof::Cell { .. }

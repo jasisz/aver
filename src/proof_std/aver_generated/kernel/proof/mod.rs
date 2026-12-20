@@ -6,32 +6,33 @@ use ::aver_rt::aver_list_match;
     #[derive(Debug)]
     pub Proof / Proof__view / Proof__pair {
         0 PJoint(Proof__PJoint),
-        1 PRefl(Proof__PRefl),
-        2 PSymm(Proof__PSymm),
-        3 PTrans(Proof__PTrans),
-        4 PCongr(Proof__PCongr),
-        5 PUnfold(Proof__PUnfold),
-        6 PConst(Proof__PConst),
-        7 PArm(Proof__PArm),
-        8 PProj(Proof__PProj),
-        9 PCell(Proof__PCell),
-        10 PHyp(Proof__PHyp),
-        11 PRule(Proof__PRule),
-        12 PLaw(Proof__PLaw),
-        13 PCompute(Proof__PCompute),
-        14 PCases(Proof__PCases),
-        15 PSplit(Proof__PSplit),
-        16 PHave(Proof__PHave),
-        17 PEnum(Proof__PEnum),
-        18 PAbsurd(Proof__PAbsurd),
-        19 PInduct(Proof__PInduct),
-        20 PListInduct(Proof__PListInduct),
-        21 PListCases(Proof__PListCases),
-        22 PLenInduct(Proof__PLenInduct),
-        23 PSizeInduct(Proof__PSizeInduct),
-        24 PSubterm(Proof__PSubterm),
-        25 PRing(Proof__PRing),
-        26 PLinear(Proof__PLinear),
+        1 PMeasure(Proof__PMeasure),
+        2 PRefl(Proof__PRefl),
+        3 PSymm(Proof__PSymm),
+        4 PTrans(Proof__PTrans),
+        5 PCongr(Proof__PCongr),
+        6 PUnfold(Proof__PUnfold),
+        7 PConst(Proof__PConst),
+        8 PArm(Proof__PArm),
+        9 PProj(Proof__PProj),
+        10 PCell(Proof__PCell),
+        11 PHyp(Proof__PHyp),
+        12 PRule(Proof__PRule),
+        13 PLaw(Proof__PLaw),
+        14 PCompute(Proof__PCompute),
+        15 PCases(Proof__PCases),
+        16 PSplit(Proof__PSplit),
+        17 PHave(Proof__PHave),
+        18 PEnum(Proof__PEnum),
+        19 PAbsurd(Proof__PAbsurd),
+        20 PInduct(Proof__PInduct),
+        21 PListInduct(Proof__PListInduct),
+        22 PListCases(Proof__PListCases),
+        23 PLenInduct(Proof__PLenInduct),
+        24 PSizeInduct(Proof__PSizeInduct),
+        25 PSubterm(Proof__PSubterm),
+        26 PRing(Proof__PRing),
+        27 PLinear(Proof__PLinear),
     }
 }
 
@@ -72,18 +73,28 @@ impl aver_rt::WalkHash for Proof {
                 );
                 left
             }
-            Proof__view::PRefl(f) => {
+            Proof__view::PMeasure(f) => {
                 std::hash::Hash::hash(&1u32, state);
-                let left = aver_rt::WalkHash::stream(&f.0, state, left);
+                let left = aver_rt::shared_items::stream_items(
+                    f.0.iter(),
+                    state,
+                    left,
+                    |x, state, left| aver_rt::WalkHash::stream(&(*x), state, left),
+                );
                 left
             }
-            Proof__view::PSymm(f) => {
+            Proof__view::PRefl(f) => {
                 std::hash::Hash::hash(&2u32, state);
                 let left = aver_rt::WalkHash::stream(&f.0, state, left);
                 left
             }
-            Proof__view::PTrans(f) => {
+            Proof__view::PSymm(f) => {
                 std::hash::Hash::hash(&3u32, state);
+                let left = aver_rt::WalkHash::stream(&f.0, state, left);
+                left
+            }
+            Proof__view::PTrans(f) => {
+                std::hash::Hash::hash(&4u32, state);
                 if left == 0 {
                     return 0;
                 }
@@ -103,7 +114,7 @@ impl aver_rt::WalkHash for Proof {
                 left
             }
             Proof__view::PCongr(f) => {
-                std::hash::Hash::hash(&4u32, state);
+                std::hash::Hash::hash(&5u32, state);
                 if left == 0 {
                     return 0;
                 }
@@ -113,7 +124,7 @@ impl aver_rt::WalkHash for Proof {
                 left
             }
             Proof__view::PUnfold(f) => {
-                std::hash::Hash::hash(&5u32, state);
+                std::hash::Hash::hash(&6u32, state);
                 if left == 0 {
                     return 0;
                 }
@@ -141,12 +152,12 @@ impl aver_rt::WalkHash for Proof {
                 left
             }
             Proof__view::PConst(f) => {
-                std::hash::Hash::hash(&6u32, state);
+                std::hash::Hash::hash(&7u32, state);
                 std::hash::Hash::hash(&f.0, state);
                 left
             }
             Proof__view::PArm(f) => {
-                std::hash::Hash::hash(&7u32, state);
+                std::hash::Hash::hash(&8u32, state);
                 if left == 0 {
                     return 0;
                 }
@@ -163,33 +174,21 @@ impl aver_rt::WalkHash for Proof {
                 left
             }
             Proof__view::PProj(f) => {
-                std::hash::Hash::hash(&8u32, state);
-                let left = aver_rt::WalkHash::stream(&f.0, state, left);
-                left
-            }
-            Proof__view::PCell(f) => {
                 std::hash::Hash::hash(&9u32, state);
                 let left = aver_rt::WalkHash::stream(&f.0, state, left);
                 left
             }
-            Proof__view::PHyp(f) => {
+            Proof__view::PCell(f) => {
                 std::hash::Hash::hash(&10u32, state);
+                let left = aver_rt::WalkHash::stream(&f.0, state, left);
+                left
+            }
+            Proof__view::PHyp(f) => {
+                std::hash::Hash::hash(&11u32, state);
                 std::hash::Hash::hash(&f.0, state);
                 left
             }
             Proof__view::PRule(f) => {
-                std::hash::Hash::hash(&11u32, state);
-                std::hash::Hash::hash(&f.0, state);
-                std::hash::Hash::hash(&f.1, state);
-                let left = aver_rt::shared_items::stream_items(
-                    f.2.iter(),
-                    state,
-                    left,
-                    |x, state, left| aver_rt::WalkHash::stream(&(*x), state, left),
-                );
-                left
-            }
-            Proof__view::PLaw(f) => {
                 std::hash::Hash::hash(&12u32, state);
                 std::hash::Hash::hash(&f.0, state);
                 std::hash::Hash::hash(&f.1, state);
@@ -201,8 +200,20 @@ impl aver_rt::WalkHash for Proof {
                 );
                 left
             }
-            Proof__view::PCompute(f) => {
+            Proof__view::PLaw(f) => {
                 std::hash::Hash::hash(&13u32, state);
+                std::hash::Hash::hash(&f.0, state);
+                std::hash::Hash::hash(&f.1, state);
+                let left = aver_rt::shared_items::stream_items(
+                    f.2.iter(),
+                    state,
+                    left,
+                    |x, state, left| aver_rt::WalkHash::stream(&(*x), state, left),
+                );
+                left
+            }
+            Proof__view::PCompute(f) => {
+                std::hash::Hash::hash(&14u32, state);
                 if left == 0 {
                     return 0;
                 }
@@ -212,7 +223,7 @@ impl aver_rt::WalkHash for Proof {
                 left
             }
             Proof__view::PCases(f) => {
-                std::hash::Hash::hash(&14u32, state);
+                std::hash::Hash::hash(&15u32, state);
                 if left == 0 {
                     return 0;
                 }
@@ -224,7 +235,7 @@ impl aver_rt::WalkHash for Proof {
                 left
             }
             Proof__view::PSplit(f) => {
-                std::hash::Hash::hash(&15u32, state);
+                std::hash::Hash::hash(&16u32, state);
                 if left == 0 {
                     return 0;
                 }
@@ -246,7 +257,7 @@ impl aver_rt::WalkHash for Proof {
                 left
             }
             Proof__view::PHave(f) => {
-                std::hash::Hash::hash(&16u32, state);
+                std::hash::Hash::hash(&17u32, state);
                 if left == 0 {
                     return 0;
                 }
@@ -258,7 +269,7 @@ impl aver_rt::WalkHash for Proof {
                 left
             }
             Proof__view::PEnum(f) => {
-                std::hash::Hash::hash(&17u32, state);
+                std::hash::Hash::hash(&18u32, state);
                 if left == 0 {
                     return 0;
                 }
@@ -275,7 +286,7 @@ impl aver_rt::WalkHash for Proof {
                 left
             }
             Proof__view::PAbsurd(f) => {
-                std::hash::Hash::hash(&18u32, state);
+                std::hash::Hash::hash(&19u32, state);
                 if left == 0 {
                     return 0;
                 }
@@ -286,7 +297,7 @@ impl aver_rt::WalkHash for Proof {
                 left
             }
             Proof__view::PInduct(f) => {
-                std::hash::Hash::hash(&19u32, state);
+                std::hash::Hash::hash(&20u32, state);
                 if left == 0 {
                     return 0;
                 }
@@ -310,7 +321,7 @@ impl aver_rt::WalkHash for Proof {
                 left
             }
             Proof__view::PListInduct(f) => {
-                std::hash::Hash::hash(&20u32, state);
+                std::hash::Hash::hash(&21u32, state);
                 if left == 0 {
                     return 0;
                 }
@@ -333,7 +344,7 @@ impl aver_rt::WalkHash for Proof {
                 left
             }
             Proof__view::PListCases(f) => {
-                std::hash::Hash::hash(&21u32, state);
+                std::hash::Hash::hash(&22u32, state);
                 if left == 0 {
                     return 0;
                 }
@@ -348,23 +359,6 @@ impl aver_rt::WalkHash for Proof {
                 left
             }
             Proof__view::PLenInduct(f) => {
-                std::hash::Hash::hash(&22u32, state);
-                if left == 0 {
-                    return 0;
-                }
-                let left = left - 1;
-                std::hash::Hash::hash(&f.0, state);
-                let left = aver_rt::WalkHash::stream(&f.1, state, left);
-                let left = aver_rt::WalkHash::stream(&f.2, state, left);
-                std::hash::Hash::hash(&f.3, state);
-                std::hash::Hash::hash(&f.4, state);
-                std::hash::Hash::hash(&f.5, state);
-                std::hash::Hash::hash(&f.6, state);
-                std::hash::Hash::hash(&f.7, state);
-                let left = aver_rt::WalkHash::stream(&f.8, state, left);
-                left
-            }
-            Proof__view::PSizeInduct(f) => {
                 std::hash::Hash::hash(&23u32, state);
                 if left == 0 {
                     return 0;
@@ -381,8 +375,25 @@ impl aver_rt::WalkHash for Proof {
                 let left = aver_rt::WalkHash::stream(&f.8, state, left);
                 left
             }
-            Proof__view::PSubterm(f) => {
+            Proof__view::PSizeInduct(f) => {
                 std::hash::Hash::hash(&24u32, state);
+                if left == 0 {
+                    return 0;
+                }
+                let left = left - 1;
+                std::hash::Hash::hash(&f.0, state);
+                let left = aver_rt::WalkHash::stream(&f.1, state, left);
+                let left = aver_rt::WalkHash::stream(&f.2, state, left);
+                std::hash::Hash::hash(&f.3, state);
+                std::hash::Hash::hash(&f.4, state);
+                std::hash::Hash::hash(&f.5, state);
+                std::hash::Hash::hash(&f.6, state);
+                std::hash::Hash::hash(&f.7, state);
+                let left = aver_rt::WalkHash::stream(&f.8, state, left);
+                left
+            }
+            Proof__view::PSubterm(f) => {
+                std::hash::Hash::hash(&25u32, state);
                 if left == 0 {
                     return 0;
                 }
@@ -393,7 +404,7 @@ impl aver_rt::WalkHash for Proof {
                 left
             }
             Proof__view::PRing(f) => {
-                std::hash::Hash::hash(&25u32, state);
+                std::hash::Hash::hash(&26u32, state);
                 if left == 0 {
                     return 0;
                 }
@@ -403,7 +414,7 @@ impl aver_rt::WalkHash for Proof {
                 left
             }
             Proof__view::PLinear(f) => {
-                std::hash::Hash::hash(&26u32, state);
+                std::hash::Hash::hash(&27u32, state);
                 let left = aver_rt::WalkHash::stream(&f.1, state, left);
                 std::hash::Hash::hash(&f.0, state);
                 std::hash::Hash::hash(&f.2, state);
@@ -433,16 +444,25 @@ impl aver_rt::WalkHash for Proof {
                     }),
                 );
             }),
-            Proof__view::PRefl(f) => walk.node(self, |walk, h| {
+            Proof__view::PMeasure(f) => walk.node(self, |walk, h| {
                 std::hash::Hash::hash(&1u32, h);
-                std::hash::Hasher::write_u64(h, aver_rt::WalkHash::walk_hash(&f.0, walk));
+                std::hash::Hasher::write_u64(
+                    h,
+                    aver_rt::shared_items::parts_list(&f.0, walk, |x, walk| {
+                        aver_rt::WalkHash::walk_hash(&(*x), walk)
+                    }),
+                );
             }),
-            Proof__view::PSymm(f) => walk.node(self, |walk, h| {
+            Proof__view::PRefl(f) => walk.node(self, |walk, h| {
                 std::hash::Hash::hash(&2u32, h);
                 std::hash::Hasher::write_u64(h, aver_rt::WalkHash::walk_hash(&f.0, walk));
             }),
-            Proof__view::PTrans(f) => walk.node(self, |walk, h| {
+            Proof__view::PSymm(f) => walk.node(self, |walk, h| {
                 std::hash::Hash::hash(&3u32, h);
+                std::hash::Hasher::write_u64(h, aver_rt::WalkHash::walk_hash(&f.0, walk));
+            }),
+            Proof__view::PTrans(f) => walk.node(self, |walk, h| {
+                std::hash::Hash::hash(&4u32, h);
                 std::hash::Hasher::write_u64(
                     h,
                     aver_rt::shared_items::parts_list(&f.0, walk, |x, walk| {
@@ -457,12 +477,12 @@ impl aver_rt::WalkHash for Proof {
                 );
             }),
             Proof__view::PCongr(f) => walk.node(self, |walk, h| {
-                std::hash::Hash::hash(&4u32, h);
+                std::hash::Hash::hash(&5u32, h);
                 std::hash::Hasher::write_u64(h, aver_rt::WalkHash::walk_hash(&f.0, walk));
                 std::hash::Hasher::write_u64(h, aver_rt::WalkHash::walk_hash(&f.1, walk));
             }),
             Proof__view::PUnfold(f) => walk.node(self, |walk, h| {
-                std::hash::Hash::hash(&5u32, h);
+                std::hash::Hash::hash(&6u32, h);
                 std::hash::Hash::hash(&f.1, h);
                 std::hash::Hash::hash(&f.0, h);
                 std::hash::Hasher::write_u64(
@@ -485,11 +505,11 @@ impl aver_rt::WalkHash for Proof {
                 );
             }),
             Proof__view::PConst(f) => walk.node(self, |_, h| {
-                std::hash::Hash::hash(&6u32, h);
+                std::hash::Hash::hash(&7u32, h);
                 std::hash::Hash::hash(&f.0, h);
             }),
             Proof__view::PArm(f) => walk.node(self, |walk, h| {
-                std::hash::Hash::hash(&7u32, h);
+                std::hash::Hash::hash(&8u32, h);
                 std::hash::Hash::hash(&f.0, h);
                 std::hash::Hasher::write_u64(
                     h,
@@ -501,29 +521,18 @@ impl aver_rt::WalkHash for Proof {
                 std::hash::Hasher::write_u64(h, aver_rt::WalkHash::walk_hash(&f.3, walk));
             }),
             Proof__view::PProj(f) => walk.node(self, |walk, h| {
-                std::hash::Hash::hash(&8u32, h);
-                std::hash::Hasher::write_u64(h, aver_rt::WalkHash::walk_hash(&f.0, walk));
-            }),
-            Proof__view::PCell(f) => walk.node(self, |walk, h| {
                 std::hash::Hash::hash(&9u32, h);
                 std::hash::Hasher::write_u64(h, aver_rt::WalkHash::walk_hash(&f.0, walk));
             }),
-            Proof__view::PHyp(f) => walk.node(self, |_, h| {
+            Proof__view::PCell(f) => walk.node(self, |walk, h| {
                 std::hash::Hash::hash(&10u32, h);
+                std::hash::Hasher::write_u64(h, aver_rt::WalkHash::walk_hash(&f.0, walk));
+            }),
+            Proof__view::PHyp(f) => walk.node(self, |_, h| {
+                std::hash::Hash::hash(&11u32, h);
                 std::hash::Hash::hash(&f.0, h);
             }),
             Proof__view::PRule(f) => walk.node(self, |walk, h| {
-                std::hash::Hash::hash(&11u32, h);
-                std::hash::Hash::hash(&f.0, h);
-                std::hash::Hash::hash(&f.1, h);
-                std::hash::Hasher::write_u64(
-                    h,
-                    aver_rt::shared_items::parts_list(&f.2, walk, |x, walk| {
-                        aver_rt::WalkHash::walk_hash(&(*x), walk)
-                    }),
-                );
-            }),
-            Proof__view::PLaw(f) => walk.node(self, |walk, h| {
                 std::hash::Hash::hash(&12u32, h);
                 std::hash::Hash::hash(&f.0, h);
                 std::hash::Hash::hash(&f.1, h);
@@ -534,20 +543,31 @@ impl aver_rt::WalkHash for Proof {
                     }),
                 );
             }),
-            Proof__view::PCompute(f) => walk.node(self, |walk, h| {
+            Proof__view::PLaw(f) => walk.node(self, |walk, h| {
                 std::hash::Hash::hash(&13u32, h);
+                std::hash::Hash::hash(&f.0, h);
+                std::hash::Hash::hash(&f.1, h);
+                std::hash::Hasher::write_u64(
+                    h,
+                    aver_rt::shared_items::parts_list(&f.2, walk, |x, walk| {
+                        aver_rt::WalkHash::walk_hash(&(*x), walk)
+                    }),
+                );
+            }),
+            Proof__view::PCompute(f) => walk.node(self, |walk, h| {
+                std::hash::Hash::hash(&14u32, h);
                 std::hash::Hasher::write_u64(h, aver_rt::WalkHash::walk_hash(&f.0, walk));
                 std::hash::Hasher::write_u64(h, aver_rt::WalkHash::walk_hash(&f.1, walk));
             }),
             Proof__view::PCases(f) => walk.node(self, |walk, h| {
-                std::hash::Hash::hash(&14u32, h);
+                std::hash::Hash::hash(&15u32, h);
                 std::hash::Hasher::write_u64(h, aver_rt::WalkHash::walk_hash(&f.0, walk));
                 std::hash::Hash::hash(&f.1, h);
                 std::hash::Hasher::write_u64(h, aver_rt::WalkHash::walk_hash(&f.2, walk));
                 std::hash::Hasher::write_u64(h, aver_rt::WalkHash::walk_hash(&f.3, walk));
             }),
             Proof__view::PSplit(f) => walk.node(self, |walk, h| {
-                std::hash::Hash::hash(&15u32, h);
+                std::hash::Hash::hash(&16u32, h);
                 std::hash::Hasher::write_u64(h, aver_rt::WalkHash::walk_hash(&f.0, walk));
                 std::hash::Hash::hash(&f.1, h);
                 std::hash::Hasher::write_u64(
@@ -564,14 +584,14 @@ impl aver_rt::WalkHash for Proof {
                 );
             }),
             Proof__view::PHave(f) => walk.node(self, |walk, h| {
-                std::hash::Hash::hash(&16u32, h);
+                std::hash::Hash::hash(&17u32, h);
                 std::hash::Hash::hash(&f.0, h);
                 std::hash::Hasher::write_u64(h, aver_rt::WalkHash::walk_hash(&f.1, walk));
                 std::hash::Hasher::write_u64(h, aver_rt::WalkHash::walk_hash(&f.2, walk));
                 std::hash::Hasher::write_u64(h, aver_rt::WalkHash::walk_hash(&f.3, walk));
             }),
             Proof__view::PEnum(f) => walk.node(self, |walk, h| {
-                std::hash::Hash::hash(&17u32, h);
+                std::hash::Hash::hash(&18u32, h);
                 std::hash::Hash::hash(&f.0, h);
                 std::hash::Hasher::write_u64(h, aver_rt::WalkHash::walk_hash(&f.1, walk));
                 std::hash::Hasher::write_u64(h, aver_rt::WalkHash::walk_hash(&f.2, walk));
@@ -583,13 +603,13 @@ impl aver_rt::WalkHash for Proof {
                 );
             }),
             Proof__view::PAbsurd(f) => walk.node(self, |walk, h| {
-                std::hash::Hash::hash(&18u32, h);
+                std::hash::Hash::hash(&19u32, h);
                 std::hash::Hasher::write_u64(h, aver_rt::WalkHash::walk_hash(&f.0, walk));
                 std::hash::Hasher::write_u64(h, aver_rt::WalkHash::walk_hash(&f.1, walk));
                 std::hash::Hasher::write_u64(h, aver_rt::WalkHash::walk_hash(&f.2, walk));
             }),
             Proof__view::PInduct(f) => walk.node(self, |walk, h| {
-                std::hash::Hash::hash(&19u32, h);
+                std::hash::Hash::hash(&20u32, h);
                 std::hash::Hash::hash(&f.0, h);
                 std::hash::Hasher::write_u64(
                     h,
@@ -608,7 +628,7 @@ impl aver_rt::WalkHash for Proof {
                 );
             }),
             Proof__view::PListInduct(f) => walk.node(self, |walk, h| {
-                std::hash::Hash::hash(&20u32, h);
+                std::hash::Hash::hash(&21u32, h);
                 std::hash::Hasher::write_u64(h, aver_rt::WalkHash::walk_hash(&f.0, walk));
                 std::hash::Hasher::write_u64(h, aver_rt::WalkHash::walk_hash(&f.1, walk));
                 std::hash::Hasher::write_u64(h, aver_rt::WalkHash::walk_hash(&f.2, walk));
@@ -626,7 +646,7 @@ impl aver_rt::WalkHash for Proof {
                 std::hash::Hasher::write_u64(h, aver_rt::WalkHash::walk_hash(&f.9, walk));
             }),
             Proof__view::PListCases(f) => walk.node(self, |walk, h| {
-                std::hash::Hash::hash(&21u32, h);
+                std::hash::Hash::hash(&22u32, h);
                 std::hash::Hash::hash(&f.0, h);
                 std::hash::Hasher::write_u64(h, aver_rt::WalkHash::walk_hash(&f.1, walk));
                 std::hash::Hasher::write_u64(h, aver_rt::WalkHash::walk_hash(&f.2, walk));
@@ -636,18 +656,6 @@ impl aver_rt::WalkHash for Proof {
                 std::hash::Hasher::write_u64(h, aver_rt::WalkHash::walk_hash(&f.6, walk));
             }),
             Proof__view::PLenInduct(f) => walk.node(self, |walk, h| {
-                std::hash::Hash::hash(&22u32, h);
-                std::hash::Hash::hash(&f.0, h);
-                std::hash::Hasher::write_u64(h, aver_rt::WalkHash::walk_hash(&f.1, walk));
-                std::hash::Hasher::write_u64(h, aver_rt::WalkHash::walk_hash(&f.2, walk));
-                std::hash::Hash::hash(&f.3, h);
-                std::hash::Hash::hash(&f.4, h);
-                std::hash::Hash::hash(&f.5, h);
-                std::hash::Hash::hash(&f.6, h);
-                std::hash::Hash::hash(&f.7, h);
-                std::hash::Hasher::write_u64(h, aver_rt::WalkHash::walk_hash(&f.8, walk));
-            }),
-            Proof__view::PSizeInduct(f) => walk.node(self, |walk, h| {
                 std::hash::Hash::hash(&23u32, h);
                 std::hash::Hash::hash(&f.0, h);
                 std::hash::Hasher::write_u64(h, aver_rt::WalkHash::walk_hash(&f.1, walk));
@@ -659,19 +667,31 @@ impl aver_rt::WalkHash for Proof {
                 std::hash::Hash::hash(&f.7, h);
                 std::hash::Hasher::write_u64(h, aver_rt::WalkHash::walk_hash(&f.8, walk));
             }),
-            Proof__view::PSubterm(f) => walk.node(self, |walk, h| {
+            Proof__view::PSizeInduct(f) => walk.node(self, |walk, h| {
                 std::hash::Hash::hash(&24u32, h);
+                std::hash::Hash::hash(&f.0, h);
+                std::hash::Hasher::write_u64(h, aver_rt::WalkHash::walk_hash(&f.1, walk));
+                std::hash::Hasher::write_u64(h, aver_rt::WalkHash::walk_hash(&f.2, walk));
+                std::hash::Hash::hash(&f.3, h);
+                std::hash::Hash::hash(&f.4, h);
+                std::hash::Hash::hash(&f.5, h);
+                std::hash::Hash::hash(&f.6, h);
+                std::hash::Hash::hash(&f.7, h);
+                std::hash::Hasher::write_u64(h, aver_rt::WalkHash::walk_hash(&f.8, walk));
+            }),
+            Proof__view::PSubterm(f) => walk.node(self, |walk, h| {
+                std::hash::Hash::hash(&25u32, h);
                 std::hash::Hasher::write_u64(h, aver_rt::WalkHash::walk_hash(&f.0, walk));
                 std::hash::Hasher::write_u64(h, aver_rt::WalkHash::walk_hash(&f.1, walk));
                 std::hash::Hash::hash(&f.2, h);
             }),
             Proof__view::PRing(f) => walk.node(self, |walk, h| {
-                std::hash::Hash::hash(&25u32, h);
+                std::hash::Hash::hash(&26u32, h);
                 std::hash::Hasher::write_u64(h, aver_rt::WalkHash::walk_hash(&f.0, walk));
                 std::hash::Hasher::write_u64(h, aver_rt::WalkHash::walk_hash(&f.1, walk));
             }),
             Proof__view::PLinear(f) => walk.node(self, |walk, h| {
-                std::hash::Hash::hash(&26u32, h);
+                std::hash::Hash::hash(&27u32, h);
                 std::hash::Hasher::write_u64(h, aver_rt::WalkHash::walk_hash(&f.1, walk));
                 std::hash::Hash::hash(&f.0, h);
                 std::hash::Hash::hash(&f.2, h);
@@ -714,6 +734,26 @@ impl aver_rt::WalkEq for Proof__PJoint {
 }
 
 impl aver_rt::thin::HandOver for Proof__PJoint {}
+
+#[derive(Clone, Debug, Eq, Hash)]
+#[repr(C)]
+pub struct Proof__PMeasure(pub aver_rt::AverList<MeasureClaim>);
+
+impl PartialEq for Proof__PMeasure {
+    fn eq(&self, other: &Self) -> bool {
+        std::ptr::eq(self, other) || self.0 == other.0
+    }
+}
+
+impl aver_rt::WalkEq for Proof__PMeasure {
+    fn walk_eq<'v>(&'v self, other: &'v Self, walk: aver_rt::Walk<'_, 'v>) -> bool {
+        aver_rt::shared_items::eq_list(&self.0, &other.0, walk, |x, y, walk| {
+            (*x).walk_eq(&(*y), walk)
+        })
+    }
+}
+
+impl aver_rt::thin::HandOver for Proof__PMeasure {}
 
 #[derive(Clone, Debug, Eq, Hash)]
 #[repr(C)]
@@ -1574,6 +1614,9 @@ impl Proof {
             Some(Proof__pair::PJoint(a0, b0)) => {
                 walk.node(self, other, false, |walk| a0.walk_eq(b0, walk))
             }
+            Some(Proof__pair::PMeasure(a0, b0)) => {
+                walk.node(self, other, false, |walk| a0.walk_eq(b0, walk))
+            }
             Some(Proof__pair::PRefl(a0, b0)) => {
                 walk.node(self, other, false, |walk| a0.walk_eq(b0, walk))
             }
@@ -1680,16 +1723,17 @@ impl Proof {
             Proof__view::PLinear(..) => 14,
             Proof__view::PListCases(..) => 15,
             Proof__view::PListInduct(..) => 16,
-            Proof__view::PProj(..) => 17,
-            Proof__view::PRefl(..) => 18,
-            Proof__view::PRing(..) => 19,
-            Proof__view::PRule(..) => 20,
-            Proof__view::PSizeInduct(..) => 21,
-            Proof__view::PSplit(..) => 22,
-            Proof__view::PSubterm(..) => 23,
-            Proof__view::PSymm(..) => 24,
-            Proof__view::PTrans(..) => 25,
-            Proof__view::PUnfold(..) => 26,
+            Proof__view::PMeasure(..) => 17,
+            Proof__view::PProj(..) => 18,
+            Proof__view::PRefl(..) => 19,
+            Proof__view::PRing(..) => 20,
+            Proof__view::PRule(..) => 21,
+            Proof__view::PSizeInduct(..) => 22,
+            Proof__view::PSplit(..) => 23,
+            Proof__view::PSubterm(..) => 24,
+            Proof__view::PSymm(..) => 25,
+            Proof__view::PTrans(..) => 26,
+            Proof__view::PUnfold(..) => 27,
         }
     }
 }
@@ -1797,6 +1841,9 @@ impl Ord for Proof {
                 .then_with(|| (&a.7).cmp((&b.7)))
                 .then_with(|| (&a.8).cmp((&b.8)))
                 .then_with(|| (&a.9).cmp((&b.9))),
+            Some(Proof__pair::PMeasure(a, b)) => {
+                std::cmp::Ordering::Equal.then_with(|| (&a.0).cmp((&b.0)))
+            }
             Some(Proof__pair::PProj(a, b)) => {
                 std::cmp::Ordering::Equal.then_with(|| (&a.0).cmp((&b.0)))
             }
@@ -1859,6 +1906,7 @@ impl aver_rt::AverDisplay for Proof {
                 ]
                 .join(", ")
             ),
+            Proof__view::PMeasure(f) => format!("PMeasure({})", (&f.0).aver_display_inner()),
             Proof__view::PRefl(f) => format!("PRefl({})", (&f.0).aver_display_inner()),
             Proof__view::PSymm(f) => format!("PSymm({})", (&f.0).aver_display_inner()),
             Proof__view::PTrans(f) => format!(
@@ -2061,6 +2109,107 @@ impl aver_rt::AverDisplay for Proof {
                 .join(", ")
             ),
         }
+    }
+    fn aver_display_inner(&self) -> String {
+        self.aver_display()
+    }
+}
+
+#[derive(Clone, Debug, Eq)]
+pub struct MeasureClaim {
+    pub law: Law,
+    pub entries: aver_rt::AverList<crate::proof_std::aver_generated::kernel::term::Term>,
+    pub proof: Proof,
+}
+
+impl MeasureClaim {
+    fn aver_fast_eq(&self, other: &Self) -> bool {
+        self.law == other.law
+            && aver_rt::shared_items::fast_list(&self.entries, &other.entries, |x, y| (*x) == (*y))
+            && self.proof == other.proof
+    }
+}
+
+impl PartialEq for MeasureClaim {
+    #[inline]
+    fn eq(&self, other: &Self) -> bool {
+        aver_rt::shared_items::top(self, other, Self::aver_fast_eq)
+    }
+}
+
+impl aver_rt::WalkEq for MeasureClaim {
+    fn walk_eq<'v>(&'v self, other: &'v Self, walk: aver_rt::Walk<'_, 'v>) -> bool {
+        self.law == other.law
+            && aver_rt::shared_items::eq_list(&self.entries, &other.entries, walk, |x, y, walk| {
+                (*x).walk_eq(&(*y), walk)
+            })
+            && self.proof.walk_eq(&other.proof, walk)
+    }
+}
+
+impl std::hash::Hash for MeasureClaim {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        aver_rt::shared_hash::hash(self, state)
+    }
+}
+
+impl aver_rt::WalkHash for MeasureClaim {
+    fn stream<H: std::hash::Hasher>(&self, state: &mut H, left: u32) -> u32 {
+        if left == 0 {
+            return 0;
+        }
+        let left = left - 1;
+        std::hash::Hash::hash(&self.law, state);
+        let left = aver_rt::shared_items::stream_items(
+            self.entries.iter(),
+            state,
+            left,
+            |x, state, left| aver_rt::WalkHash::stream(&(*x), state, left),
+        );
+        let left = aver_rt::WalkHash::stream(&self.proof, state, left);
+        left
+    }
+
+    fn walk_hash(&self, walk: aver_rt::HashWalk<'_>) -> u64 {
+        let h = &mut aver_rt::shared_hash::node_hasher();
+        std::hash::Hash::hash(&self.law, h);
+        std::hash::Hasher::write_u64(
+            h,
+            aver_rt::shared_items::parts_list(&self.entries, walk, |x, walk| {
+                aver_rt::WalkHash::walk_hash(&(*x), walk)
+            }),
+        );
+        std::hash::Hasher::write_u64(h, aver_rt::WalkHash::walk_hash(&self.proof, walk));
+        std::hash::Hasher::finish(h)
+    }
+}
+
+impl PartialOrd for MeasureClaim {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for MeasureClaim {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        std::cmp::Ordering::Equal
+            .then_with(|| self.entries.cmp(&other.entries))
+            .then_with(|| self.law.cmp(&other.law))
+            .then_with(|| self.proof.cmp(&other.proof))
+    }
+}
+
+impl aver_rt::AverDisplay for MeasureClaim {
+    fn aver_display(&self) -> String {
+        format!(
+            "MeasureClaim({})",
+            vec![
+                format!("law: {}", self.law.aver_display_inner()),
+                format!("entries: {}", self.entries.aver_display_inner()),
+                format!("proof: {}", self.proof.aver_display_inner())
+            ]
+            .join(", ")
+        )
     }
     fn aver_display_inner(&self) -> String {
         self.aver_display()

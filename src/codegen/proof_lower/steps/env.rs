@@ -114,6 +114,9 @@ pub(crate) struct Env<'a> {
     /// Inside an induction on the length of a list, its hypothesis
     /// (see `Env::prove_by_length_induction`).
     pub length_ih: Option<super::induction::LengthIh>,
+    /// Inside an induction on a measure, the claims at smaller measures
+    /// ([`super::measured`]).
+    pub measure_ih: Option<super::measured::MeasureIh>,
     /// Where a cited law matched but a conjunct of its `when` found no
     /// proof, for the refusal.
     pub open_premises: Vec<String>,
@@ -484,6 +487,7 @@ impl<'a> Env<'a> {
             advice: Vec::new(),
             inducting: Vec::new(),
             length_ih: None,
+            measure_ih: None,
             open_premises: Vec::new(),
             opened: Vec::new(),
             barren: Vec::new(),

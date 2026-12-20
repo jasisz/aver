@@ -1571,6 +1571,9 @@ impl Renderer<'_> {
                 _ => false,
             };
         let body = match p {
+            Proof::Measure { .. } => {
+                return Err("a measure induction has no Lean rendering yet".into());
+            }
             Proof::Joint { .. } => {
                 let ob = &self.script.obligation;
                 let mut application = super::joint::publication_name(self.ctx, self.script);

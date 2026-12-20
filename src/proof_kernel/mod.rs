@@ -132,6 +132,20 @@ pub fn check_termination(
     )
 }
 
+/// For each claim of a measure induction, the claims at smaller measures its
+/// proof may cite, as texts; the kernel reconstructs them at acceptance.
+pub fn measure_hypotheses(script: &str) -> Result<Vec<Vec<String>>, String> {
+    crate::proof_stack::run("measure hypotheses", || {
+        aver_generated::entry::measureHypotheses(AverStr::from(script))
+            .map(|all| {
+                all.iter()
+                    .map(|ls| ls.iter().map(ToString::to_string).collect())
+                    .collect()
+            })
+            .map_err(|why| why.to_string())
+    })?
+}
+
 /// Kernel-generated ordinary goals, also reconstructed at final acceptance.
 pub fn joint_goals(script: &str) -> Result<Vec<String>, String> {
     crate::proof_stack::run("joint goals", || {

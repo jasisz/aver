@@ -236,6 +236,7 @@ fn proofText(p: Proof) -> String
     ? "One proof in the step grammar."
     match p
         Proof.PJoint(root, results, proofs, evidence) -> "(joint-requires-a-whole-script)"
+        Proof.PMeasure(claims) -> "(measure-requires-a-whole-script)"
         Proof.PRefl(t) -> "(refl {termText(t)})"
         Proof.PSymm(q) -> "(symm {proofText(q)})"
         Proof.PTrans(ts, ps) -> headed("trans ({spaced(termTexts(ts))})", proofTexts(ps))

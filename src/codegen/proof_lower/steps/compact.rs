@@ -308,6 +308,7 @@ fn each_part_mut(p: &mut Proof, f: &mut dyn FnMut(&mut Proof)) {
             f(nil);
             f(cons);
         }
+        Proof::Measure { claims } => claims.iter_mut().for_each(|c| f(&mut c.proof)),
         Proof::Joint { .. }
         | Proof::Refl(_)
         | Proof::Hyp(_)

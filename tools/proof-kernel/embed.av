@@ -2,8 +2,8 @@ module ProofKernelEmbed
     intent =
         "The entry the aver binary embeds: compiled to Rust into src/proof_kernel by"
         "tools/regenerate_proof_kernel.py, so `aver proof --backend aver` checks steps in process."
-    exposes [verdict, terminationCitations, jointGoals]
-    depends [Kernel.Verdict, Kernel.Citations, Kernel.Joint, Kernel.Wire, Kernel.Decode, Kernel.Sexp, Kernel.Proof, Kernel.Term]
+    exposes [verdict, terminationCitations, jointGoals, measureHypotheses]
+    depends [Kernel.Verdict, Kernel.Citations, Kernel.Joint, Kernel.Measure, Kernel.Wire, Kernel.Decode, Kernel.Sexp, Kernel.Proof, Kernel.Term]
     effects []
 
 fn verdict(text: String) -> Result<String, String>
@@ -23,6 +23,23 @@ fn jointGoals(text: String) -> Result<List<String>, String>
     match s.proof
         Proof.PJoint(root, results, proofs, evidence) -> goalTexts(Kernel.Joint.goals(s, root, results)?)
         _ -> Result.Err("expected a joint request")
+
+fn measureHypotheses(text: String) -> Result<List<List<String>>, String>
+    ? "The hypotheses each claim of a measure induction may cite, for the producer to search with; acceptance always reconstructs them again."
+    s = Kernel.Decode.script(Kernel.Sexp.readAll(text)?)?
+    match s.proof
+        Proof.PMeasure(claims) -> Result.Ok(hypothesisTexts(Kernel.Measure.hypotheses(s, claims)?))
+        _ -> Result.Err("expected a measure induction")
+
+fn hypothesisTexts(lss: List<List<Law>>) -> List<List<String>>
+    match lss
+        [] -> []
+        [ls, ..rest] -> List.prepend(lawTexts(ls), hypothesisTexts(rest))
+
+fn lawTexts(ls: List<Law>) -> List<String>
+    match ls
+        [] -> []
+        [l, ..rest] -> List.prepend("({l.key} ({String.join(givenTexts(l.givens), " ")}) ({String.join(termTexts(l.premise), " ")}) {Kernel.Wire.termText(l.lhs)} {Kernel.Wire.termText(l.rhs)})", lawTexts(rest))
 
 fn goalTexts(ls: List<Law>) -> Result<List<String>, String>
     match ls

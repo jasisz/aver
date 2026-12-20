@@ -48,6 +48,133 @@ pub fn jointGoals(text @ _: AverStr) -> Result<aver_rt::AverList<AverStr>, AverS
     }
 }
 
+/// The hypotheses each claim of a measure induction may cite, for the producer to search with; acceptance always reconstructs them again.
+pub fn measureHypotheses(
+    text @ _: AverStr,
+) -> Result<aver_rt::AverList<aver_rt::AverList<AverStr>>, AverStr> {
+    crate::proof_kernel::cancel_checkpoint();
+    let s @ _ = {
+        let __arg3 @ _ = crate::proof_kernel::aver_generated::kernel::sexp::readAll(text)?;
+        crate::proof_kernel::aver_generated::kernel::decode::script(&__arg3)
+    }?;
+    {
+        let __t = &s.proof;
+        match __t.view() {
+            crate::proof_kernel::aver_generated::kernel::proof::Proof__view::PMeasure(
+                __claims_fields,
+            ) => {
+                let claims = &__claims_fields.0;
+                Ok({
+                    let __arg4 @ _ =
+                        crate::proof_kernel::aver_generated::kernel::measure::hypotheses(
+                            &s, claims,
+                        )?;
+                    hypothesisTexts(&__arg4)
+                })
+            }
+            _ => Err(::aver_rt::str_lit!("expected a measure induction")),
+        }
+    }
+}
+
+#[inline(always)]
+pub fn hypothesisTexts(
+    lss @ _: &aver_rt::AverList<
+        aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Law>,
+    >,
+) -> aver_rt::AverList<aver_rt::AverList<AverStr>> {
+    crate::proof_kernel::cancel_checkpoint();
+    {
+        let __list_subject = lss;
+        match aver_rt::list_uncons(__list_subject) {
+            Some((ls, rest)) => {
+                aver_rt::AverList::prepend_owned(lawTexts(ls), hypothesisTexts(&rest))
+            }
+            None => aver_rt::AverList::empty(),
+        }
+    }
+}
+
+#[inline(always)]
+pub fn lawTexts(
+    ls @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Law>,
+) -> aver_rt::AverList<AverStr> {
+    crate::proof_kernel::cancel_checkpoint();
+    {
+        let __list_subject = ls;
+        match aver_rt::list_uncons(__list_subject) {
+            Some((l, rest)) => aver_rt::AverList::prepend_owned(
+                aver_rt::AverStr::from({
+                    let mut __b = {
+                        let mut __b = {
+                            let mut __b = {
+                                let mut __b = {
+                                    let mut __b = {
+                                        let mut __b = {
+                                            let mut __b = {
+                                                let mut __b = {
+                                                    let mut __b = {
+                                                        let mut __b = {
+                                                            let mut __b =
+                                                                aver_rt::Buffer::with_capacity(
+                                                                    90usize,
+                                                                );
+                                                            __b.push_str(&::aver_rt::str_lit!("("));
+                                                            __b
+                                                        };
+                                                        __b.push_display(&(l.key));
+                                                        __b
+                                                    };
+                                                    __b.push_str(&::aver_rt::str_lit!(" ("));
+                                                    __b
+                                                };
+                                                __b.push_display(
+                                                    &(aver_rt::string_join(
+                                                        &givenTexts(&l.givens),
+                                                        &::aver_rt::str_lit!(" "),
+                                                    )),
+                                                );
+                                                __b
+                                            };
+                                            __b.push_str(&::aver_rt::str_lit!(") ("));
+                                            __b
+                                        };
+                                        __b.push_display(
+                                            &(aver_rt::string_join(
+                                                &termTexts(&l.premise),
+                                                &::aver_rt::str_lit!(" "),
+                                            )),
+                                        );
+                                        __b
+                                    };
+                                    __b.push_str(&::aver_rt::str_lit!(") "));
+                                    __b
+                                };
+                                __b.push_display(
+                                    &(crate::proof_kernel::aver_generated::kernel::wire::termText(
+                                        &l.lhs,
+                                    )),
+                                );
+                                __b
+                            };
+                            __b.push_str(&::aver_rt::str_lit!(" "));
+                            __b
+                        };
+                        __b.push_display(
+                            &(crate::proof_kernel::aver_generated::kernel::wire::termText(&l.rhs)),
+                        );
+                        __b
+                    };
+                    __b.push_str(&::aver_rt::str_lit!(")"));
+                    __b
+                }),
+                lawTexts(&rest),
+            ),
+            None => aver_rt::AverList::empty(),
+        }
+    }
+}
+
 #[inline(always)]
 pub fn goalTexts(
     ls @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Law>,

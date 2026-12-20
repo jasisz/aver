@@ -1921,8 +1921,14 @@ impl Env<'_> {
                 }
             }
             ResolvedExpr::Call(ResolvedCallee::Fn(id), args) => {
-                if let Some(rewrite) = self.shorter_rewrite(cur) {
+                if let Some(rewrite) = self
+                    .shorter_rewrite(cur)
+                    .or_else(|| self.measure_rewrite(cur))
+                {
                     return Ok(Step::Progress(Box::new(rewrite)));
+                }
+                if self.measure_covers(cur) {
+                    return self.settle(cur, None);
                 }
                 let Some(def) = self.def(*id) else {
                     if self.inputs.recursive_fns.contains(id) {
@@ -4888,7 +4894,10 @@ impl Env<'_> {
     }
 
     fn evaluate_to_meet(&mut self, lhs: &Term, rhs: &Term, depth: usize) -> Result<Proof, String> {
-        if let Some(proof) = self.shorter_equality(lhs, rhs) {
+        if let Some(proof) = self
+            .shorter_equality(lhs, rhs)
+            .or_else(|| self.measure_equality(lhs, rhs))
+        {
             return Ok(proof);
         }
         if let Some(proof) = self.cited_before_unfold(lhs, rhs) {
@@ -4909,7 +4918,10 @@ impl Env<'_> {
         if term::canon_eq(l.chain.cur(), r.chain.cur()) {
             return Ok(meet(l.chain, r.chain));
         }
-        if let Some(proof) = self.shorter_equality(l.chain.cur(), r.chain.cur()) {
+        if let Some(proof) = self
+            .shorter_equality(l.chain.cur(), r.chain.cur())
+            .or_else(|| self.measure_equality(l.chain.cur(), r.chain.cur()))
+        {
             let mut left = l.chain;
             left.push(proof, r.chain.cur().clone());
             return Ok(meet(left, r.chain));
@@ -4917,6 +4929,12 @@ impl Env<'_> {
         if self.length_ih.is_some()
             && let Some(out) = self.cut_in_shorter(l.chain.cur(), r.chain.cur(), depth)
         {
+            let rc = r.chain.cur().clone();
+            let mut left = l.chain;
+            left.push(out?, rc);
+            return Ok(meet(left, r.chain));
+        }
+        if let Some(out) = self.close_measured(l.chain.cur(), r.chain.cur(), depth) {
             let rc = r.chain.cur().clone();
             let mut left = l.chain;
             left.push(out?, rc);

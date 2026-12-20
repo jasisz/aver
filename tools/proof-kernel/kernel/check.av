@@ -4,7 +4,7 @@ module Check
         "definitions and the hypotheses in scope, and compare the last one with the claim."
         "A refused step is named by its path from the root of the proof."
     exposes [Env, conclude, checkScript, emptyEnv]
-    depends [Kernel.Term, Kernel.Subst, Kernel.Proof, Kernel.Rules, Kernel.Eval, Kernel.Finite, Kernel.Induct, Kernel.Structural, Kernel.Terminate, Kernel.Ring, Kernel.Types, Kernel.Inhabited, Kernel.Joint]
+    depends [Kernel.Term, Kernel.Subst, Kernel.Proof, Kernel.Rules, Kernel.Eval, Kernel.Finite, Kernel.Induct, Kernel.Structural, Kernel.Terminate, Kernel.Ring, Kernel.Types, Kernel.Inhabited, Kernel.Joint, Kernel.Measure]
     effects []
 
 record Env
@@ -352,6 +352,7 @@ fn conclude(p: Proof, env: Env, path: String) -> Result<Eqn, String>
     ? "The equation a step proves, or the refusal of the first wrong step under it."
     match p
         Proof.PJoint(root, results, proofs, evidence) -> refuse(path, "a joint proof must be the whole script")
+        Proof.PMeasure(claims) -> refuse(path, "a measure induction must be the whole script")
         Proof.PRefl(t) -> Result.Ok(Eqn(lhs = t, rhs = t))
         Proof.PSymm(q) -> flip(conclude(q, env, path + "/symm")?)
         Proof.PTrans(ts, ps) -> trans(ts, ps, env, path)
@@ -1421,6 +1422,7 @@ fn checkScript(s: Script) -> Result<String, String>
     statementTyped(s.obligation, env)?
     e = match s.proof
         Proof.PJoint(root, results, proofs, evidence) -> checkJoint(s, root, results, proofs, evidence)
+        Proof.PMeasure(claims) -> checkMeasure(s, claims, env)
         _ -> conclude(s.proof, env, "proof")
     match e? == Eqn(lhs = s.obligation.lhs, rhs = s.obligation.rhs)
         true -> Result.Ok(s.obligation.key)
@@ -1527,7 +1529,7 @@ fn inductChecked(d: Def, r: Recursion, xs: List<Term>, claim: Eqn, carried: List
     match (List.len(r.arms) == List.len(cs), measured(r, vr.v, env))
         (false, _) -> refuse(path, "{List.len(r.arms)} arms, {List.len(cs)} cases")
         (_, Result.Err(why)) -> refuse(path, why)
-        _ -> inductCases(d, r, r.arms, cs, Kernel.Induct.Call(args = xs, inner = []), claim, vr, takenNames(claim, env.hyps), carried, withHyps(env, notMentioningAny(env.hyps, varying)), path, 0)
+        _ -> inductCases(d, r, r.arms, cs, Kernel.Induct.Call(args = xs, inner = []), claim, vr, takenNames(claim, env.hyps), carried, apartFrom(env, [], varying), path, 0)
 
 verify inductChecked
     inductChecked(Def(name = "f", params = [], ret = Ty.TyAny, lets = [], body = Term.TUnit), Recursion(at = 0, guard = Option.None, arms = []), [], Eqn(lhs = Term.TVar("x"), rhs = Term.TVar("x")), [], [Case(binders = [], ihs = [], carry = [], more = [], proof = Proof.PRefl(Term.TUnit))], Varied(v = "x", general = []), emptyEnv(), "p") => Result.Err("step p: 0 arms, 1 cases")
@@ -1559,6 +1561,40 @@ fn armsOf(acs: List<ArmCalls>) -> List<Arm>
 
 verify armsOf
     armsOf([ArmCalls(arm = Arm(pattern = Pat.PNil, body = Term.TUnit), calls = [])]) => [Arm(pattern = Pat.PNil, body = Term.TUnit)]
+
+fn apartFrom(env: Env, kept: List<Hyp>, names: List<String>) -> Env
+    ? "The scope in which an induction's cases stand, where the names get a new meaning: the kept hypotheses, and of the rest, hypotheses and laws alike, only those that do not speak of the names. A law an outer induction gave may read its bound, or a given it holds fixed, as a free name; kept under a new meaning of that name it would be assumed for every value."
+    withHyps(withLawsOnly(env, lawsApart(env.laws, names)), List.concat(kept, notMentioningAny(env.hyps, names)))
+
+verify apartFrom
+    apartFrom(withHyp(intsEnv(["n"]), "h", Term.TOp("<", Term.TVar("n"), Term.TInt(1)), true), [], ["n"]).hyps => []
+    apartFrom(withLaws(intsEnv(["n"]), [Law(key = "ih", givens = [], premise = [], lhs = Term.TVar("n"), rhs = Term.TInt(1))]), [], ["n"]).laws => []
+
+fn lawsApart(ls: List<Law>, names: List<String>) -> List<Law>
+    ? "The laws that read none of the names free; a name a law quantifies is its own."
+    match ls
+        [] -> []
+        [l, ..rest] -> match anyIn(Kernel.Subst.without(lawNames(l), Kernel.Proof.givenNames(l.givens)), names)
+            true -> lawsApart(rest, names)
+            false -> List.prepend(l, lawsApart(rest, names))
+
+verify lawsApart
+    lawsApart([Law(key = "ih", givens = [], premise = [Term.TOp("<", Term.TInt(0), Term.TVar("n"))], lhs = Term.TInt(1), rhs = Term.TInt(2))], ["n"]) => []
+    List.len(lawsApart([Law(key = "ih", givens = [Kernel.Term.typed("n", Ty.TyInt)], premise = [], lhs = Term.TVar("n"), rhs = Term.TVar("m"))], ["n"])) => 1
+
+fn lawNames(l: Law) -> List<String>
+    ? "Every name a law's premise and sides read."
+    Kernel.Subst.freeVarsAll(List.prepend(l.lhs, List.prepend(l.rhs, l.premise)))
+
+verify lawNames
+    lawNames(Law(key = "k", givens = [], premise = [Term.TVar("p")], lhs = Term.TVar("a"), rhs = Term.TInt(1))) => ["a", "p"]
+
+fn withLawsOnly(env: Env, ls: List<Law>) -> Env
+    ? "The environment with exactly these laws."
+    Env.update(env, laws = ls)
+
+verify withLawsOnly
+    withLawsOnly(emptyEnv(), []).laws => []
 
 fn notMentioningAny(hs: List<Hyp>, names: List<String>) -> List<Hyp>
     ? "The hypotheses that mention none of the names."
@@ -2081,7 +2117,7 @@ fn listInductVar(v: String, claim: Eqn, carry: List<String>, n: Proof, h: String
         (_, true) -> refuse(path, "{v} is both inducted on and generalised")
         (Option.Some(e), false) -> match freshAll([h, t], takenNames(claim, env.hyps), env, [])
             false -> refuse(path, "the names are not fresh")
-            true -> listCases(v, e, claim, carried, n, h, t, general, ihs, c, withHyps(env, List.concat(carried, notMentioningAny(env.hyps, List.prepend(v, general)))), path)
+            true -> listCases(v, e, claim, carried, n, h, t, general, ihs, c, apartFrom(env, carried, List.prepend(v, general)), path)
 
 verify listInduct
     listInduct(Term.TVar("xs"), "xs", Eqn(lhs = Term.TVar("xs"), rhs = Term.TVar("xs")), [], Proof.PRefl(Term.TList([])), "h", "t", [], [], Proof.PRefl(Term.TUnit), emptyEnv(), "p") => Result.Err("step p: xs is not a given of list type")
@@ -2117,8 +2153,8 @@ verify lenInduct
 fn lenCase(v: String, claim: Eqn, carried: List<Hyp>, general: List<String>, n: String, hn: String, ih: Law, c: Proof, env: Env, path: String) -> Result<Eqn, String>
     ? "The one case of a length induction: c proves the claim with the Int n and the hypothesis hn in scope, and the law ih cited as any other."
     bounded = Hyp(name = hn, eqn = Eqn(lhs = Term.TOp("<=", Term.TBi("List.len", [Term.TVar(v)]), Term.TVar(n)), rhs = Term.TBool(true)))
-    hyps = List.prepend(bounded, List.concat(carried, notMentioningAny(env.hyps, List.prepend(v, general))))
-    caseProves(c, claim, Env(endings = env.endings, defs = env.defs, consts = env.consts, laws = List.prepend(ih, env.laws), hyps = hyps, vars = List.prepend(Kernel.Term.typed(n, Ty.TyInt), env.vars), sums = env.sums, recs = env.recs, sigs = env.sigs), "{path}/below")?
+    scope = apartFrom(env, List.prepend(bounded, carried), List.prepend(v, general))
+    caseProves(c, claim, withLaws(withVars(scope, [Kernel.Term.typed(n, Ty.TyInt)]), [ih]), "{path}/below")?
     Result.Ok(claim)
 
 verify lenCase
@@ -2314,8 +2350,8 @@ fn sizeInduct(v: String, claim: Eqn, carry: List<String>, general: List<String>,
 fn sizeCase(v: String, claim: Eqn, carried: List<Hyp>, general: List<String>, n: String, hn: String, ih: Law, c: Proof, env: Env, path: String) -> Result<Eqn, String>
     ? "The one case of a size induction: c proves the claim with the Int n and the hypothesis hn in scope, and the law ih cited as any other."
     bounded = Hyp(name = hn, eqn = Eqn(lhs = Term.TOp("<=", Term.TBi("__proof_size", [Term.TVar(v)]), Term.TVar(n)), rhs = Term.TBool(true)))
-    hyps = List.prepend(bounded, List.concat(carried, notMentioningAny(env.hyps, List.prepend(v, general))))
-    caseProves(c, claim, Env(endings = env.endings, defs = env.defs, consts = env.consts, laws = List.prepend(ih, env.laws), hyps = hyps, vars = List.prepend(Kernel.Term.typed(n, Ty.TyInt), env.vars), sums = env.sums, recs = env.recs, sigs = env.sigs), "{path}/below")?
+    scope = apartFrom(env, List.prepend(bounded, carried), List.prepend(v, general))
+    caseProves(c, claim, withLaws(withVars(scope, [Kernel.Term.typed(n, Ty.TyInt)]), [ih]), "{path}/below")?
     Result.Ok(claim)
 
 fn subterm(a: Term, b: Term, hs: List<String>, env: Env, path: String) -> Result<Eqn, String>
@@ -2330,6 +2366,31 @@ fn hypEquations(hs: List<Hyp>) -> List<Eqn>
         [] -> []
         [h, ..rest] -> List.prepend(h.eqn, hypEquations(rest))
 
+fn checkMeasure(s: Script, claims: List<MeasureClaim>, env: Env) -> Result<Eqn, String>
+    ? "Every claim of a measure induction, each as an ordinary script with the claims at smaller measures among its laws."
+    measuresTyped(claims, env)?
+    measureClaims(Kernel.Measure.goals(s, claims)?)?
+    Result.Ok(Eqn(lhs = s.obligation.lhs, rhs = s.obligation.rhs))
+
+fn measuresTyped(claims: List<MeasureClaim>, env: Env) -> Result<Unit, String>
+    ? "Every entry of a measure is an Int in the scope of its claim's givens."
+    match claims
+        [] -> Result.Ok(Unit)
+        [c, ..rest] -> match allInt(typesOf(c.entries, Env.update(env, vars = Kernel.Types.rigidVars(c.law.givens)), "proof")?)
+            true -> measuresTyped(rest, env)
+            false -> Result.Err("step proof: a measure entry of {c.law.key} is not an Int")
+
+fn measureClaims(ss: List<Script>) -> Result<Unit, String>
+    ? "Check the claims one by one; none may be a whole-script proof of its own."
+    match ss
+        [] -> Result.Ok(Unit)
+        [s, ..rest] -> match s.proof
+            Proof.PJoint(root, ls, qs, es) -> Result.Err("a claim of a measure induction requires an ordinary proof")
+            Proof.PMeasure(claims) -> Result.Err("a claim of a measure induction requires an ordinary proof")
+            _ -> match checkScript(s)
+                Result.Err(why) -> Result.Err("measure claim {s.obligation.key}: {why}")
+                Result.Ok(_) -> measureClaims(rest)
+
 fn checkJoint(s: Script, root: String, results: List<Law>, proofs: List<Proof>, evidence: List<Script>) -> Result<Eqn, String>
     goals = Kernel.Joint.goals(s, root, results)?
     Kernel.Types.unique(lawKeys(results), [], "joint result laws repeat key")?
@@ -2341,6 +2402,7 @@ fn jointGoals(goals: List<Law>, proofs: List<Proof>, s: Script) -> Result<Unit, 
         ([], []) -> Result.Ok(Unit)
         ([g, ..gs], [p, ..ps]) -> match p
             Proof.PJoint(root, ls, qs, es) -> Result.Err("joint generated goals require ordinary proofs")
+            Proof.PMeasure(claims) -> Result.Err("joint generated goals require ordinary proofs")
             _ -> match checkScript(Script.update(s, ends = "", obligation = g, proof = p))
                 Result.Err(why) -> Result.Err("joint goal {g.key}: {why}")
                 Result.Ok(_) -> jointGoals(gs, ps, s)

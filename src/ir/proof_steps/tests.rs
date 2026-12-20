@@ -1368,6 +1368,7 @@ fn constructor(p: &Proof) -> &'static str {
         Proof::Ring { .. } => "ring",
         Proof::Enum { .. } => "enum",
         Proof::Joint { .. } => "joint",
+        Proof::Measure { .. } => "measure",
     }
 }
 

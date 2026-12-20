@@ -180,6 +180,24 @@ impl Walk {
                 }
                 self.proof(cons)
             }
+            // (measure (claim (law KEY …) (TERM…) PROOF)…)
+            "measure" => {
+                let mut own = Vec::new();
+                for c in args {
+                    let [_, l, _, p] = items(c)? else {
+                        return Err("malformed measure claim".into());
+                    };
+                    let Some(Sx::Atom(key)) = items(l)?.get(1) else {
+                        return Err("malformed measure claim".into());
+                    };
+                    own.push(key.clone());
+                    self.proof(p)?;
+                }
+                for key in own {
+                    self.cited.remove(&key);
+                }
+                Ok(())
+            }
             "leninduct" | "sizeinduct" => {
                 let [_, names, body] = carried(args.get(3..).unwrap_or(&[])) else {
                     return Err(format!("malformed {tag}"));

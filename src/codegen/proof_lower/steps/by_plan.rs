@@ -306,6 +306,14 @@ fn needed_defs(goal: &Script, proof: &Proof) -> Vec<Def> {
                     out.extend(s.defs.iter().map(|d| d.fn_id));
                 }
             }
+            Proof::Measure { claims } => {
+                for c in claims {
+                    terms.extend([&c.law.lhs, &c.law.rhs]);
+                    terms.extend(&c.law.premise);
+                    terms.extend(&c.entries);
+                    named(&c.proof, out);
+                }
+            }
             Proof::Refl(t) | Proof::Proj { term: t } | Proof::Cell { list: t } => terms.push(t),
             Proof::Symm(q) => named(q, out),
             Proof::Trans { terms: ts, steps } => {

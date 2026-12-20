@@ -49,6 +49,7 @@
 //!          | (listinduct TERM NAME TERM TERM [(carry NAME…)] PROOF (NAME NAME) (NAME…) ((NAME (TERM…) (PROOF…))…) PROOF)
 //!          | (listcases NAME TERM TERM PROOF (NAME NAME) PROOF)
 //!          | (leninduct NAME TERM TERM [(carry NAME…)] (NAME…) (NAME NAME NAME) PROOF)
+//!          | (measure (claim (law …) (TERM…) PROOF)…)        (only as a whole proof)
 //!          | (sizeinduct NAME TERM TERM [(carry NAME…)] (NAME…) (NAME NAME NAME) PROOF)
 //!          | (subterm TERM TERM (NAME…))
 //!          | (ring TERM TERM) | (linear TERM BOOL (NAME…) (INT…) (cut INT (INT…))…)
@@ -438,6 +439,19 @@ pub fn proof(p: &Proof, names: &dyn Names) -> Result<String, String> {
                 "(joint {} ({results}) ({goals}) ({evidence}))",
                 names.fn_name(*root)
             )
+        }
+        Proof::Measure { claims } => {
+            let mut s = "(measure".to_string();
+            for c in claims {
+                s.push_str(&format!(
+                    " (claim {} ({}) {})",
+                    law_text(&c.law, names)?,
+                    list(&c.entries, names)?,
+                    proof(&c.proof, names)?
+                ));
+            }
+            s.push(')');
+            s
         }
         Proof::Refl(t) => format!("(refl {})", term(t, names)?),
         Proof::Symm(p) => format!("(symm {})", proof(p, names)?),

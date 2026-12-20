@@ -180,10 +180,20 @@ fn bindingItems(bs: List<Binding>) -> String
 verify bindingItems
     bindingItems([Kernel.Term.bind("a", Term.TUnit)]) => " (a (unit))"
 
+fn measureClaims(cs: List<MeasureClaim>) -> String
+    ? "(claim LAW (ENTRY…) PROOF)…, each with a space in front."
+    match cs
+        [] -> ""
+        [c, ..rest] -> " (claim" + laws([c.law], []) + " " + wrap(terms(c.entries)) + " {proof(c.proof)})" + measureClaims(rest)
+
+verify measureClaims
+    measureClaims([]) => ""
+
 fn proof(p: Proof) -> String
     ? "A proof step."
     match p
         Proof.PJoint(root, results, goals, evidence) -> "(joint {root} " + wrap(laws(results, [])) + " " + wrap(proofs(goals)) + " " + wrap(scripts(evidence)) + ")"
+        Proof.PMeasure(claims) -> "(measure" + measureClaims(claims) + ")"
         Proof.PRefl(t) -> "(refl {term(t)})"
         Proof.PSymm(q) -> "(symm {proof(q)})"
         Proof.PTrans(ts, ps) -> "(trans " + wrap(terms(ts)) + proofs(ps) + ")"

@@ -18,6 +18,8 @@ pub mod joint;
 
 pub mod joint_terms;
 
+pub mod measure;
+
 pub mod proof;
 
 pub mod ring;

@@ -57,6 +57,8 @@ mod hypotheses;
 mod induction;
 mod joint;
 mod lemma;
+mod measure;
+mod measured;
 mod memo;
 mod nonlinear;
 mod rewrite;
@@ -699,6 +701,7 @@ fn each_part<'a>(p: &'a Proof, f: &mut dyn FnMut(&'a Proof)) {
             goals.iter().for_each(&mut *f);
             evidence.iter().for_each(|s| f(&s.proof));
         }
+        Proof::Measure { claims } => claims.iter().for_each(|c| f(&c.proof)),
         Proof::Symm(q) | Proof::Congr { inner: q, .. } | Proof::InductLength { body: q, .. } => {
             f(q)
         }
@@ -2640,6 +2643,14 @@ fn walk_laws(inputs: &ProofLowerInputs, ir: &mut ProofIR) {
                 }
             }
             timing.automatic = started.elapsed();
+        }
+        // A law no other way closes is tried by induction on the measure of
+        // a function it calls, when that function's `shrinks` law closed.
+        if produced.law.is_err()
+            && let Some(Ok(script)) = measure::attempt(inputs, ir, i)
+        {
+            produced.law = Ok(script);
+            automatic.clear();
         }
         ir.law_theorems[i].obligation_steps = produced.obligations;
         let mut produced_advice = produced.advice;

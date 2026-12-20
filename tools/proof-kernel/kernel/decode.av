@@ -331,6 +331,7 @@ fn proofOf(tag: String, args: List<Sexp>) -> Result<Proof, String>
     ? "A proof step by its rule."
     match tag
         "joint" -> jointProof(args)
+        "measure" -> Result.Ok(Proof.PMeasure(measureClaims(args)?))
         "refl" -> Result.Ok(Proof.PRefl(oneTerm(args)?))
         "symm" -> Result.Ok(Proof.PSymm(oneProof(args)?))
         "trans" -> transProof(args)
@@ -970,6 +971,19 @@ fn jointProof(args: List<Sexp>) -> Result<Proof, String>
     match args
         [Sexp.Atom(root), Sexp.Node(ls), Sexp.Node(ps), Sexp.Node(es)] -> Result.Ok(Proof.PJoint(root, jointLaws(ls)?, proofs(ps)?, jointScripts(es)?))
         _ -> Result.Err("malformed joint proof")
+
+fn measureClaims(cs: List<Sexp>) -> Result<List<MeasureClaim>, String>
+    ? "(measure (claim LAW (ENTRY…) PROOF)…): the claims of a measure induction, each with its measure and its proof."
+    match cs
+        [] -> Result.Ok([])
+        [c, ..rest] -> Result.Ok(List.prepend(measureClaim(c)?, measureClaims(rest)?))
+
+fn measureClaim(c: Sexp) -> Result<MeasureClaim, String>
+    match c
+        Sexp.Node([Sexp.Atom("claim"), l, es, p]) -> match marked(l)?
+            "" -> Result.Ok(MeasureClaim(law = law(l, "law")?, entries = terms(items(es)?)?, proof = proof(p)?))
+            f -> Result.Err("a claim of a measure induction cannot say that {f} ends")
+        _ -> Result.Err("malformed claim of a measure induction")
 
 fn jointLaws(ls: List<Sexp>) -> Result<List<Law>, String>
     match ls
