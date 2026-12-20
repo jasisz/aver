@@ -1,0 +1,85 @@
+//! Laws proved by the measure of a recursion (`shrinks`), alone and several
+//! at once. The Aver kernel checks them, and Lean checks the same proofs.
+
+#[path = "support/aver_cmd.rs"]
+mod aver_cmd;
+#[path = "support/lean_required.rs"]
+mod lean_required;
+
+use aver_cmd::{aver_bin, format_output, repo_root};
+
+use std::process::Command;
+
+const WALK: (&str, &[&str], &[&str]) = (
+    "walk",
+    &[
+        "run.ends",
+        "run.moves",
+        "size.atLeast",
+        "size.ends",
+        "size.extra",
+        "size.fromLength",
+    ],
+    &["run.falseMoves", "size.falseExtra"],
+);
+
+const TOGETHER: (&str, &[&str], &[&str]) = (
+    "together",
+    &["down.atLeast", "down.ends", "up.atLeast", "up.ends"],
+    &["down.wrong", "up.wrong"],
+);
+
+/// What `aver proof` says of each law, by the law's name.
+fn verdicts(file: &str, more: &[&str]) -> Vec<(String, bool)> {
+    let out = std::env::temp_dir().join(format!(
+        "aver-measure-{file}-{}-{}",
+        more.len(),
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&out);
+    let run = Command::new(aver_bin())
+        .args(["proof", &format!("tests/fixtures/proof_measure/{file}.av")])
+        .args(["-o", out.to_str().expect("path")])
+        .args(more)
+        .current_dir(repo_root())
+        .output()
+        .expect("aver runs");
+    let _ = std::fs::remove_dir_all(&out);
+    let said: Vec<_> = String::from_utf8_lossy(&run.stdout)
+        .lines()
+        .filter_map(|l| l.strip_prefix("  ")?.split_once(": "))
+        .filter(|(law, _)| law.contains('.') && !law.contains(' '))
+        .map(|(law, how)| (law.to_string(), how.starts_with("closed by steps")))
+        .collect();
+    assert!(!said.is_empty(), "{}", format_output(&run));
+    said
+}
+
+fn check((file, closed, open): (&str, &[&str], &[&str]), more: &[&str]) {
+    let said = verdicts(file, more);
+    for (laws, want) in [(closed, true), (open, false)] {
+        for law in laws {
+            let got = said.iter().find(|(l, _)| l == law);
+            assert_eq!(got.map(|(_, c)| *c), Some(want), "{law} in {said:?}");
+        }
+    }
+}
+
+#[test]
+fn a_law_is_proved_by_the_measure_of_its_recursion() {
+    check(WALK, &["--backend", "aver"]);
+}
+
+#[test]
+fn laws_that_need_each_other_are_proved_together_or_not_at_all() {
+    check(TOGETHER, &["--backend", "aver"]);
+}
+
+#[test]
+fn lean_accepts_the_same_proofs() {
+    if !lean_required::lake_available() {
+        return;
+    }
+    check(WALK, &["--check"]);
+    check(TOGETHER, &["--check"]);
+}

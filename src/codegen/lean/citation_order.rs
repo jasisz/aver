@@ -137,6 +137,35 @@ fn citation_order(
             }
         }
     }
+    // A `shrinks` law may be cited without being named: by any law about a
+    // function whose recursion it is about, unless it cites that law itself.
+    let leads_to = |successors: &[Vec<usize>], from: usize, to: usize| {
+        let mut pending = vec![from];
+        let mut visited = vec![false; n];
+        while let Some(next) = pending.pop() {
+            if !visited[next] {
+                visited[next] = true;
+                pending.extend(successors[next].iter().copied());
+            }
+        }
+        visited[to]
+    };
+    let ends = |i: usize| matches!(&blocks[i].kind, VerifyKind::Law(l) if l.shrinks.is_some());
+    for consumer in 0..n {
+        for cited in 0..n {
+            if ends(cited)
+                && !ends(consumer)
+                && matches!(blocks[consumer].kind, VerifyKind::Law(_))
+                && (blocks[cited].fn_name == blocks[consumer].fn_name
+                    || reaches[consumer].contains(&blocks[cited].fn_name))
+                && !successors[cited].contains(&consumer)
+                && !leads_to(&successors, consumer, cited)
+            {
+                successors[cited].push(consumer);
+                indegree[consumer] += 1;
+            }
+        }
+    }
     for consumer in 0..n {
         if matches!(&blocks[consumer].kind, VerifyKind::Law(l) if l.using.is_some()) {
             continue;
@@ -148,18 +177,10 @@ fn citation_order(
             {
                 continue;
             }
-            if has_explicit {
-                let mut pending = vec![consumer];
-                let mut visited = vec![false; n];
-                while let Some(next) = pending.pop() {
-                    if !visited[next] {
-                        visited[next] = true;
-                        pending.extend(successors[next].iter().copied());
-                    }
-                }
-                if visited[cited] {
-                    continue;
-                }
+            if successors[cited].contains(&consumer)
+                || (has_explicit && leads_to(&successors, consumer, cited))
+            {
+                continue;
             }
             successors[cited].push(consumer);
             indegree[consumer] += 1;
@@ -180,6 +201,11 @@ fn citation_order(
             // the ones it can no longer cite.
             let waiting: Vec<String> = (0..n)
                 .filter(|&j| !placed[j] && j != i && successors[j].contains(&i))
+                // Laws whose `using` lines name each other are proved together.
+                .filter(|&j| {
+                    !matches!(&blocks[i].kind, VerifyKind::Law(l)
+                        if l.using.iter().flatten().any(|name| *name == law_label(blocks[j])))
+                })
                 .map(|j| format!("`{}` (line {})", law_label(blocks[j]), blocks[j].line))
                 .collect();
             if !waiting.is_empty() {

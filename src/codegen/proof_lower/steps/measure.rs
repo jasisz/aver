@@ -4,7 +4,6 @@
 //! again; this search only offers a measure and the proofs.
 use super::*;
 use crate::ir::hir::{ResolvedCallee, ResolvedExpr};
-use crate::ir::proof_steps::read::{Reader, Sx};
 use crate::ir::proof_steps::{MeasureClaim, sexpr};
 
 /// Most measures one claim is tried with.
@@ -399,7 +398,7 @@ fn prove_claim(
 }
 
 /// For each claim, the statement its proof must prove and the claims that
-/// proof may cite, read back from the kernel's text.
+/// proof may cite, as the kernel states them.
 fn statements(
     inputs: &ProofLowerInputs,
     script: &Script,
@@ -407,85 +406,25 @@ fn statements(
 ) -> Result<Vec<(LawRef, Vec<measured::SmallerLaw>)>, String> {
     let mut whole = script.clone();
     decls::declare_types(inputs, &mut whole);
-    let symbols = inputs.symbol_table;
-    let texts = crate::proof_kernel::measure_hypotheses(&sexpr::script(&whole, symbols)?)?;
-    // The reader knows the functions and types the claims are written with.
-    for g in goals {
-        whole.laws.push(g.claim.clone());
-        whole.laws.extend(g.entries.iter().map(|e| LawRef {
-            lhs: e.clone(),
-            rhs: e.clone(),
-            ..g.claim.clone()
-        }));
-    }
-    let mut out = Vec::new();
-    for (of_claim, own) in texts.iter().zip(goals) {
-        let [stated, others @ ..] = of_claim.as_slice() else {
-            return Err("a measure claim has no statement".into());
-        };
-        let stated = read_law(&whole, symbols, own, stated)?;
-        let mut smaller = Vec::new();
-        for (text, g) in others.iter().zip(goals) {
-            let law = read_law(&whole, symbols, g, text)?;
-            let renamed: Vec<_> = g
-                .claim
-                .givens
-                .iter()
-                .cloned()
-                .zip(law.givens.iter().map(|n| term::var(n)))
-                .collect();
-            let call = canon(&term::subst(&g.call, &renamed)?);
-            smaller.push(measured::SmallerLaw { law, call });
-        }
-        out.push((stated, smaller));
-    }
-    Ok(out)
-}
-
-/// `(KEY ((GIVEN TYPE)…) (PREMISE) LHS RHS)`, for a claim of `g`: its
-/// givens have the types of `g`'s, and any after them is an Int.
-fn read_law(
-    script: &Script,
-    names: &dyn sexpr::Names,
-    g: &Goal,
-    text: &str,
-) -> Result<LawRef, String> {
-    let bad = || "malformed claim of a measure induction".to_string();
-    let Sx::List(xs) = crate::ir::proof_steps::read::parse(text)? else {
-        return Err(bad());
-    };
-    let [Sx::Atom(key), Sx::List(gs), Sx::List(ps), lhs, rhs] = xs.as_slice() else {
-        return Err(bad());
-    };
-    let reader = Reader::for_goal(script, names)?;
-    let mut types = Vec::new();
-    for (i, x) in gs.iter().enumerate() {
-        let Sx::List(pair) = x else {
-            return Err(bad());
-        };
-        let Some(Sx::Atom(n)) = pair.first() else {
-            return Err(bad());
-        };
-        let ty = g
-            .claim
-            .types
-            .get(i)
-            .map_or(crate::ast::Type::Int, |(_, t)| t.clone());
-        reader.declare_var(n, ty.clone());
-        types.push((n.clone(), ty));
-    }
-    let [premise] = ps.as_slice() else {
-        return Err(bad());
-    };
-    Ok(LawRef {
-        key: key.clone(),
-        ends: None,
-        givens: types.iter().map(|(n, _)| n.clone()).collect(),
-        premise: Some(reader.term(premise)?),
-        refined: Vec::new(),
-        lhs: reader.term(lhs)?,
-        rhs: reader.term(rhs)?,
-        types,
-        fact: None,
-    })
+    crate::ir::proof_steps::measure::statements(&whole, inputs.symbol_table)?
+        .into_iter()
+        .map(|(stated, smaller)| {
+            let smaller = smaller
+                .into_iter()
+                .zip(goals)
+                .map(|(law, g)| {
+                    let renamed: Vec<_> = g
+                        .claim
+                        .givens
+                        .iter()
+                        .cloned()
+                        .zip(law.givens.iter().map(|n| term::var(n)))
+                        .collect();
+                    let call = canon(&term::subst(&g.call, &renamed)?);
+                    Ok(measured::SmallerLaw { law, call })
+                })
+                .collect::<Result<_, String>>()?;
+            Ok((stated, smaller))
+        })
+        .collect()
 }

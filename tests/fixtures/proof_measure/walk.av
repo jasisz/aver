@@ -1,0 +1,68 @@
+module Walk
+    intent = "Laws about a function whose recursion only a number bounds."
+    exposes [size]
+    effects []
+
+fn size(n: Int, seen: List<Int>) -> Int
+    ? "Counts down, keeping what it saw."
+    match n <= 0
+        true -> List.len(seen)
+        false -> size(n - 2, List.prepend(n, seen))
+
+verify size law ends
+    given n: Int = [0, 3, 4]
+    given seen: List<Int> = [[], [1]]
+    shrinks Int.max(n, 0)
+
+verify size law atLeast
+    given n: Int = [0, 3, 4]
+    given seen: List<Int> = [[], [1]]
+    size(n, seen) >= List.len(seen) holds
+
+verify size law fromLength
+    given n: Int = [0, 3, 4]
+    given seen: List<Int> = [[], [1]]
+    given other: List<Int> = [[], [1]]
+    size(n, seen) - List.len(seen) => size(n, other) - List.len(other)
+
+verify size law extra
+    given n: Int = [0, 3, 4]
+    given seen: List<Int> = [[], [1]]
+    given more: Int = [7]
+    using [size.fromLength]
+    size(n, List.prepend(more, seen)) => size(n, seen) + 1
+
+verify size law falseExtra
+    given n: Int = [0]
+    given seen: List<Int> = [[], [1]]
+    size(n, seen) => List.len(seen)
+
+fn run(xs: List<Int>, n: Int, acc: Int) -> Int
+    ? "Drains a list and then a counter, in a lexicographic order."
+    match xs
+        [] -> match n <= 0
+            true -> acc
+            false -> run([], n - 1, acc + 1)
+        [x, ..rest] -> run(rest, n + 5, acc + 1)
+
+verify run law ends
+    given xs: List<Int> = [[], [1]]
+    given n: Int = [0, 2]
+    given acc: Int = [0]
+    shrinks
+        List.len(xs)
+        Int.max(n, 0)
+
+verify run law moves
+    given xs: List<Int> = [[], [1]]
+    given n: Int = [0, 2]
+    given acc: Int = [0]
+    given more: Int = [3]
+    run(xs, n, acc + more) => run(xs, n, acc) + more
+
+verify run law falseMoves
+    given xs: List<Int> = [[]]
+    given n: Int = [0]
+    given acc: Int = [0]
+    given more: Int = [0]
+    run(xs, n, acc + more) => run(xs, n, acc) + more + more

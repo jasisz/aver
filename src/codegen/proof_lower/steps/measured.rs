@@ -404,7 +404,7 @@ impl Env<'_> {
 
     /// `lhs = rhs` where evaluation stopped inside an induction on a
     /// measure: by the claims at the smaller calls, by linear arithmetic for
-    /// two Ints, or by the cases of the list a call reads.
+    /// two Ints, or by the cases of the list or sum a call reads.
     pub(crate) fn close_measured(
         &mut self,
         lhs: &Term,
@@ -439,6 +439,16 @@ impl Env<'_> {
                 && let Some(proof) = self.split_list_var(&st.on, lhs, rhs, depth, false)
             {
                 return Some(Ok(proof));
+            }
+        }
+        // A given of a recursive sum type opens into its constructors: the
+        // calls on their fields have smaller measures.
+        for side in [lhs, rhs] {
+            if let Some(st) = self.stuck_subject(side, true)
+                && matches!(st.on.node, ResolvedExpr::Ident(_))
+                && matches!(st.on.ty(), Some(Type::Named { .. }))
+            {
+                return Some(self.split_on(st, lhs, rhs, depth));
             }
         }
         None

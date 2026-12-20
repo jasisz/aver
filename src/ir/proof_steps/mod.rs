@@ -25,6 +25,7 @@ pub mod induct;
 pub mod kernel_builtins;
 pub mod linear;
 mod linear_fast;
+pub(crate) mod measure;
 pub mod read;
 pub mod ring;
 pub mod rules;

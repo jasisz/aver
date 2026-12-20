@@ -238,6 +238,9 @@ pub(super) fn require_model(ctx: &CodegenContext, vb: &VerifyBlock, code: String
     guarded
 }
 
+/// The closed script of a law stated by what the kernel derived: a joint
+/// law, any `shrinks` law, whose own sides are the parser's placeholder, or
+/// a law proved by a measure, perhaps with laws that cite it.
 pub(super) fn law_script<'a>(
     ctx: &'a CodegenContext,
     vb: &VerifyBlock,
@@ -250,7 +253,10 @@ pub(super) fn law_script<'a>(
         .find(|t| t.fn_id == id && t.law_name == law.name)?
         .steps
         .as_ref()
-        .filter(|s| matches!(s.proof, Proof::Joint { .. }))
+        .filter(|s| {
+            matches!(s.proof, Proof::Joint { .. } | Proof::Measure { .. })
+                || s.obligation.ends.is_some()
+        })
 }
 
 pub(super) fn proof_body(proof: &super::proof_steps::Rendered, label: &str) -> String {
@@ -301,7 +307,7 @@ pub(super) fn ends_law(ctx: &CodegenContext, vb: &VerifyBlock, law: &VerifyLaw) 
         Ok(proof) => proof_body(&proof, &ob.key),
         Err(reason) => format!(
             "  fail {:?}",
-            format!("joint Lean proof rendering failed: {reason}")
+            format!("Lean proof rendering failed: {reason}")
         ),
     };
     Some(format!(
