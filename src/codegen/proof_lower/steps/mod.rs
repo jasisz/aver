@@ -1267,11 +1267,12 @@ fn prove_part(
     // function split on comes with it.
     let mut split = Vec::new();
     split_calls(&proof, &mut split);
-    for id in split {
-        env.mark_used(id);
+    for id in &split {
+        env.mark_used(*id);
     }
+    let (defs, endings) = env.carried(&proof, &split);
     let mut laws = laws_reached(&proof, &env.laws);
-    for law in env.termination_laws_used() {
+    for law in endings {
         if !laws.iter().any(|found| found.key == law.key) {
             laws.push(law);
         }
@@ -1280,7 +1281,7 @@ fn prove_part(
         laws,
         proof,
         advice: std::mem::take(&mut env.advice),
-        defs: env.used_defs(),
+        defs,
         consts: env.used_consts(),
     })
 }

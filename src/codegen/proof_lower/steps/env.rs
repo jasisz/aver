@@ -878,6 +878,32 @@ impl<'a> Env<'a> {
         self.termination_used.borrow().clone()
     }
 
+    /// The definitions and the termination laws a script of `proof`
+    /// carries. Of the functions that open by a termination law only those
+    /// the proof opens, or splits on a call of (`split`), each with its
+    /// whole recursion: the search may have opened others on the way, and
+    /// the kernel reads every contract of a script into the condition of
+    /// every function in it.
+    pub(crate) fn carried(&mut self, proof: &Proof, split: &[FnId]) -> (Vec<Def>, Vec<LawRef>) {
+        let mut members = Vec::new();
+        for f in proof.opened().into_iter().chain(split.iter().copied()) {
+            if !members.contains(&f) && self.termination_opened.borrow().contains(&f) {
+                members.push(f);
+                members.extend(crate::ir::proof_steps::induct::helpers(
+                    f,
+                    &self.reachable_defs(f),
+                ));
+            }
+        }
+        let (laws, dropped): (Vec<_>, Vec<_>) = self
+            .termination_laws_used()
+            .into_iter()
+            .partition(|l| l.ends.is_some_and(|f| members.contains(&f)));
+        let mut defs = self.used_defs();
+        defs.retain(|d| !dropped.iter().any(|l| l.ends == Some(d.fn_id)));
+        (defs, laws)
+    }
+
     fn read_def(&self, id: FnId) -> Option<Def> {
         let symbols = self.inputs.symbol_table;
         let key = symbols.fn_entry(id).key.clone();

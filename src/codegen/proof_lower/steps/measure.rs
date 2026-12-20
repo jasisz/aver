@@ -413,12 +413,13 @@ fn prove_claim(
                 let proof = under_cuts_keeping(&cuts, proof, true, &opens);
                 let mut split = Vec::new();
                 split_calls(&proof, &mut split);
-                for id in split {
-                    env.mark_used(id);
+                for id in &split {
+                    env.mark_used(*id);
                 }
+                let (defs, own_endings) = env.carried(&proof, &split);
                 let mut laws = laws_reached(&proof, &env.laws);
                 laws.extend(cited_ending);
-                for law in env.termination_laws_used() {
+                for law in own_endings {
                     if !laws.iter().any(|l| l.key == law.key) {
                         laws.push(law);
                     }
@@ -427,7 +428,7 @@ fn prove_claim(
                     laws,
                     proof,
                     advice: Vec::new(),
-                    defs: env.used_defs(),
+                    defs,
                     consts: env.used_consts(),
                 });
             }
