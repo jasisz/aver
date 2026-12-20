@@ -1938,13 +1938,22 @@ impl Env<'_> {
                 };
                 if let Some(guard) = self.termination_guard(*id, args) {
                     let guard = canon(&guard);
-                    let holds = term::eval_closed(&guard)
-                        .and_then(|value| term::bool_value(&value))
-                        == Some(true)
-                        || self.hyp_for(&guard).is_some()
-                        || self.decide_linearly(&guard).is_some();
-                    if !holds {
-                        return self.settle(cur, Some(guard));
+                    // The kernel opens the call where a hypothesis says so or
+                    // the guard compares a term with itself. A guard that only
+                    // follows from what is known is split on, which states it;
+                    // where a hypothesis says the opposite the call stays shut.
+                    let same = term::bool_value(&guard) == Some(true)
+                        || matches!(
+                            &guard.node,
+                            ResolvedExpr::BinOp(BinOp::Lte | BinOp::Gte | BinOp::Eq, a, b)
+                                if term::canon_eq(a, b)
+                        );
+                    if !same {
+                        match self.hyp_for(&guard).map(|(_, v)| term::bool_value(&v)) {
+                            Some(Some(true)) => {}
+                            Some(_) => return self.settle(cur, None),
+                            None => return self.settle(cur, Some(guard)),
+                        }
                     }
                 }
                 // Inside an induction on a list's length, a call its law

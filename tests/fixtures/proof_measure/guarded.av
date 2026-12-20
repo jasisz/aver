@@ -1,0 +1,63 @@
+module Guarded
+    intent = "Opening a function whose shrinks law has a condition."
+    exposes [steps]
+    effects []
+
+fn fine(n: Int) -> Bool
+    ? "A start the count ends from."
+    Bool.or(n <= 0, n > 0)
+
+fn steps(n: Int, total: Int) -> Int
+    ? "Counts down by three, or by what is left."
+    match n <= 0
+        true -> total
+        false -> steps(Int.max(0, n - 3), total + 1)
+
+verify steps law ends
+    given n: Int = [0, 3]
+    given total: Int = [0]
+    when n >= 0
+    using []
+    shrinks
+        Int.max(n, 0)
+
+verify steps law atZero
+    given total: Int = [0, 5]
+    using []
+    steps(0, total) => total
+
+verify steps law atThree
+    given flag: Bool = [true, false]
+    given total: Int = [0, 5]
+    using []
+    steps(pick(flag), total) => total + least(flag)
+
+verify steps law wrong
+    given total: Int = [0]
+    using []
+    steps(0, total) => total + 1
+
+fn pick(flag: Bool) -> Int
+    ? "Zero or three."
+    match flag
+        true -> 0
+        false -> 3
+
+fn least(flag: Bool) -> Int
+    ? "How many steps that takes."
+    match flag
+        true -> 0
+        false -> 1
+
+verify steps law below
+    given n: Int = [1, 2]
+    given total: Int = [0]
+    when n > 0
+    when n < 3
+    using []
+    steps(n, total) => total + 1
+
+verify steps law belowZero
+    given total: Int = [0]
+    using []
+    steps(-2, total) => total

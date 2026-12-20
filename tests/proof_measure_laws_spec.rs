@@ -45,6 +45,19 @@ const TREES: (&str, &[&str], &[&str]) = (
     &["mirror.wrong", "mirrorAll.wrong"],
 );
 
+/// A `shrinks` law with a condition, which a proof must state at each call.
+const GUARDED: (&str, &[&str], &[&str]) = (
+    "guarded",
+    &["steps.atThree", "steps.atZero", "steps.below", "steps.ends"],
+    &["steps.belowZero", "steps.wrong"],
+);
+
+const GUARDED_BY_FUNCTION: (&str, &[&str], &[&str]) = (
+    "guarded_by_function",
+    &["steps.atThree", "steps.atZero", "steps.ends"],
+    &["steps.wrong"],
+);
+
 /// What `aver proof` says of each law, by the law's name.
 fn verdicts(file: &str, more: &[&str]) -> Vec<(String, bool)> {
     let out = std::env::temp_dir().join(format!(
@@ -97,6 +110,12 @@ fn laws_about_trees_with_children_in_a_vector_are_proved_together() {
 }
 
 #[test]
+fn a_function_opens_where_the_condition_of_its_shrinks_law_is_stated() {
+    check(GUARDED, &["--backend", "aver"]);
+    check(GUARDED_BY_FUNCTION, &["--backend", "aver"]);
+}
+
+#[test]
 fn lean_accepts_the_same_proofs() {
     if !lean_required::lake_available() {
         return;
@@ -104,4 +123,6 @@ fn lean_accepts_the_same_proofs() {
     check(WALK, &["--check"]);
     check(TOGETHER, &["--check"]);
     check(TREES, &["--check"]);
+    check(GUARDED, &["--check"]);
+    check(GUARDED_BY_FUNCTION, &["--check"]);
 }
