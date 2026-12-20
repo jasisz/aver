@@ -5150,7 +5150,8 @@ fn is_connective(t: &Term) -> bool {
         if matches!(b.as_str(), "Bool.and" | "Bool.or"))
 }
 
-/// `x` of `Bool.not(x)` and of `x == false`, as deep as that goes.
+/// `x` of `Bool.not(x)`, of `x == false`, and of `Bool.and(x, true)` and
+/// `Bool.or(x, false)`, as deep as that goes.
 fn undenied(g: Term) -> Term {
     match &g.node {
         ResolvedExpr::Call(ResolvedCallee::Builtin(b), args)
@@ -5163,6 +5164,18 @@ fn undenied(g: Term) -> Term {
             if is_bool_value(y) && !is_bool_value(x) && !is_connective(x) =>
         {
             undenied(canon(x))
+        }
+        ResolvedExpr::Call(ResolvedCallee::Builtin(b), args)
+            if is_connective(&g)
+                && args.len() == 2
+                && args
+                    .iter()
+                    .any(|a| term::bool_value(a) == Some(b == "Bool.and")) =>
+        {
+            match args.iter().find(|a| !is_bool_value(a)) {
+                Some(x) => undenied(canon(x)),
+                None => g,
+            }
         }
         _ => g,
     }
