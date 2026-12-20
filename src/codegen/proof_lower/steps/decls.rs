@@ -55,7 +55,11 @@ fn loop_of(
     let key = &inputs.symbol_table.fn_entry(id).key;
     let scope = key.scope_str();
     let fns = inputs.pure_fns_in_scope(scope);
-    crate::call_graph::ordered_fn_components(&fns, inputs.module_prefixes)
+    // This graph contains one module's bare function names. Only that
+    // module's own qualifier can name a local edge; stripping a foreign
+    // qualifier invents cycles when the modules share a function name.
+    let local_prefixes = scope.into_iter().map(str::to_owned).collect();
+    crate::call_graph::ordered_fn_components(&fns, &local_prefixes)
         .into_iter()
         .find(|group| group.iter().any(|fd| fd.name == key.name))
         .into_iter()
