@@ -817,8 +817,14 @@ impl SharedLowering {
         module_root: Option<&str>,
         marked: &crate::config::MarkedCapabilities,
     ) -> bool {
-        self.module_root.as_deref() == module_root
-            && self.marked == *marked
+        (self.module_root.as_deref() == module_root || self.is_clean())
+            && self.marked.same_for_dependencies(
+                marked,
+                written
+                    .iter()
+                    .filter_map(|module| visibility::module_decl(&module.items))
+                    .map(|module| module.name.as_str()),
+            )
             && self.written.len() == written.len()
             && self
                 .written
@@ -830,6 +836,17 @@ impl SharedLowering {
                         && *source == module.source
                         && seen.items == module.items
                 })
+    }
+
+    /// No module here has an error. The root only shortens the file names
+    /// in diagnostics, so a clean run reads the same for every root.
+    fn is_clean(&self) -> bool {
+        self.errors.is_empty()
+            && self.failed.is_empty()
+            && self
+                .lowered
+                .iter()
+                .all(|module| module.check_errors.is_empty())
     }
 
     /// The lowered modules as a caller of its own, with function bodies that
@@ -2113,6 +2130,43 @@ mod tests {
             .filter_map(|name| name.to_str())
             .collect::<Vec<_>>();
         assert_eq!(rewritten, vec!["looper.av"]);
+    }
+
+    /// `aver run` lowers the dependencies for the program and the VM asks for
+    /// them again under another root, with no entry known. The result is the
+    /// same, so it is read again, unless a diagnostic names a file or a module
+    /// has the entry's name.
+    #[test]
+    fn a_clean_lowering_is_read_again_under_another_root_and_entry() {
+        let written = |name: &str, body: &str| {
+            let source = format!(
+                "module {name}\n    intent = \"One answer.\"\n    exposes [one]\n    effects []\n\nfn one() -> Int\n    {body}\n"
+            );
+            vec![super::ProgramModule {
+                dep_name: name.to_string(),
+                items: parse_source(&source).expect("parse"),
+                source,
+                path: std::path::PathBuf::from("helper.av"),
+                is_entry: false,
+                is_stdlib: false,
+                discovery_index: 0,
+                fault: None,
+            }]
+        };
+        let unknown = crate::config::MarkedCapabilities::none();
+        let main = unknown.with_run_entry("Main");
+
+        let clean = written("Helper", "1");
+        let run = super::lower_shared(&clean, None, &main);
+        assert!(run.read(&clean, None, &main));
+        assert!(run.read(&clean, Some("root"), &unknown));
+        assert!(!run.read(&clean, None, &unknown.with_run_entry("Helper")));
+        assert!(!run.read(&written("Helper", "2"), None, &main));
+
+        let broken = written("Helper", "\"one\"");
+        let run = super::lower_shared(&broken, None, &main);
+        assert!(run.read(&broken, None, &unknown));
+        assert!(!run.read(&broken, Some("root"), &unknown));
     }
 
     /// A dependency the program already lowered is handed out settled: it is
