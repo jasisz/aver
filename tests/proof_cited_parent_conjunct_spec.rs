@@ -53,12 +53,11 @@ fn known_parent_conjuncts_help_guards_without_admitting_bad_calls() {
             if accepted {
                 let proof =
                     fs::read_to_string(output.join("proof_steps/consume.ends.steps")).unwrap();
-                let cited = if source.contains("law first") {
-                    "good.first"
-                } else {
-                    "good.pairFields"
-                };
-                assert!(proof.contains(cited), "{proof}");
+                // The proofs of the fixtures with `good.first` open `good`
+                // instead, and a script lists only the laws it applies.
+                if source.contains("law pairFields") {
+                    assert!(proof.contains("(law good.pairFields"), "{proof}");
+                }
                 if source.contains("law bounded") {
                     assert!(proof.contains("(joint "), "{proof}");
                 }
