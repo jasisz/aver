@@ -2,6 +2,25 @@
 
 All notable changes to Aver are documented here. Starting with 0.10.0, minor releases get a codename — short, evocative, and it tells you what the release was really about.
 
+## 0.40.0 "Ouroboros" (unreleased)
+
+> _Laws may go in a circle, as long as something gets smaller._
+
+Most of this release comes from proving the engine of [Pomny](https://github.com/jasisz/pomny), about 1,500 laws that lean on each other.
+
+- **`shrinks`: say why a recursion ends.** When Aver cannot see on its own that a function stops, a law can name what gets smaller on every call: `verify count law ends` with `shrinks limit - i`, or a list of measures compared from the top. `aver verify` checks it on samples, `aver proof` for every input, and once it closes other laws can look inside the function. See `docs/language.md`.
+- **Laws that need each other.** Laws about functions with a `shrinks` law may now cite each other in a circle, and are proved together. A function can also end because of what its own inner call returns, as in `down(down(n - 1))`. See `docs/joint-shrinks.md`. The Aver proof kernel checks all of this; `docs/lean.md` lists what Lean is not shown yet.
+- **More laws close in the Aver proof kernel.** Among them laws about recursive types that keep their children in a list or a vector, and three new builtin facts about `Vector.set` and reading a vector as a list.
+- **`aver verify` handles files with many laws.** A file with thousands of law samples could hit the VM's function limit and was reported as not checked. It is checked now.
+- **Large projects start faster.** `aver run` checked every dependency twice; it does so once. A 45-module project loads in about half the time.
+- **Certificates cover more programs.** `aver compile --certify` for wasm-gc accepts types with a single constructor, `Vector.get` and `Map.get`. For maps with small integer keys the lookup is proved from the emitted bytes; for other maps the certificate says that it relies on the runtime.
+
+### Fixed
+
+- **The proof kernel could accept a false law.** A function that never returns, with a result type that has no values (`type Never` with only `Again(Never)`), let two contradicting laws close from ordinary source. The kernel now refuses proofs that rely on a value of such a type. If you depend on laws closed by `--backend aver`, prove them again with this release.
+- The proof kernel accepted a hand-written script in which an inner induction reused a name and then cited an outer law with the new meaning. Affects 0.31.0 to 0.39.0.
+- Compiled Rust: two functions that call each other, where one returns a narrow `Int` and only the other makes a tail call, build again.
+
 ## 0.39.0 "Advent" — 2026-12-08
 
 > _Puzzles nobody had seen before, and the gaps they found._
