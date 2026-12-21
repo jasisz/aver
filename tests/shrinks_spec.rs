@@ -275,3 +275,45 @@ fn termination_citation_proof_exports_to_lean() {
     assert!(lean.contains("__aver_termination_"), "{lean}");
     assert!(!lean.contains("partial def"), "{lean}");
 }
+
+/// A termination law with samples is reported by the blocks that ran, and only
+/// one without samples is called untested.
+#[test]
+fn only_a_termination_law_without_samples_is_untested() {
+    let source = r#"module Sampled
+    intent = "One termination law with samples, one without."
+
+fn up(i: Int, limit: Int) -> Int
+    match i < limit
+        true -> up(i + 1, limit)
+        false -> limit
+
+verify up law ends
+    given i: Int = [0, 2]
+    given limit: Int = [3]
+    when i <= limit
+    shrinks limit - i
+
+fn bare(i: Int, limit: Int) -> Int
+    match i < limit
+        true -> bare(i + 1, limit)
+        false -> limit
+
+verify bare law ends
+    when i <= limit
+    shrinks limit - i
+"#;
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("sampled.av");
+    std::fs::write(&file, source).unwrap();
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_aver"))
+        .arg("verify")
+        .arg(&file)
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&out.stdout);
+    let untested: Vec<&str> = text.lines().filter(|l| l.contains("untested")).collect();
+    assert_eq!(untested.len(), 1, "{text}");
+    assert!(untested[0].contains("bare law ends"), "{text}");
+    assert!(text.contains("up law ends.call1"), "{text}");
+}

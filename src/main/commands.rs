@@ -3421,6 +3421,15 @@ fn render_verify_output(
             for block in &fr.blocks {
                 let total = block.passed + block.failed + block.skipped + block.declined;
                 if total == 0 && block.is_law {
+                    // A `shrinks` law has no cases of its own: its samples run
+                    // as blocks named after it, one per obligation.
+                    let own = format!("{}.", block.block_label);
+                    if fr.blocks.iter().any(|b| {
+                        b.block_label.starts_with(&own)
+                            && b.passed + b.failed + b.skipped + b.declined > 0
+                    }) {
+                        continue;
+                    }
                     println!(
                         "  {} {}      untested (no complete `given` samples)",
                         "?".yellow(),
