@@ -51,6 +51,9 @@ pub struct VM {
     /// `heap_constant_slots`, and walked instead of the whole table for the
     /// same reason: the table has a symbol per chunk.
     heap_symbol_ids: Vec<u32>,
+    /// Native values retained by a host across calls. A collection rewrites
+    /// these alongside the VM's own roots; they are also off-stack holders.
+    host_roots: Vec<NanValue>,
     pub arena: Arena,
     runtime: VmRuntime,
     /// Deferred setup error for the effects-only legacy replay API. Keeping
@@ -231,6 +234,7 @@ impl VM {
             heap_constant_slots,
             heap_symbol_ids,
             heap_global_slots,
+            host_roots: Vec::new(),
             arena,
             runtime: VmRuntime::new(),
             replay_setup_error: None,
@@ -670,6 +674,27 @@ impl VM {
         self.runtime
             .set_allowed_effects(self.code.get(fn_id).effects.clone());
         self.call_function(fn_id, args)
+    }
+
+    /// Call by name while preserving additional native values across arena
+    /// collections. `roots` is updated if the collector moves those values.
+    /// Verify uses this for sampled arguments shared by a guard and both sides;
+    /// a display `Value` round trip would lose imported nominal type identities.
+    pub(crate) fn run_named_function_with_roots(
+        &mut self,
+        name: &str,
+        args: &[NanValue],
+        roots: &mut [NanValue],
+    ) -> Result<NanValue, VmError> {
+        let base = self.host_roots.len();
+        for &value in roots.iter() {
+            self.arena.note_held_elsewhere(value);
+        }
+        self.host_roots.extend_from_slice(roots);
+        let result = self.run_named_function(name, args);
+        roots.copy_from_slice(&self.host_roots[base..]);
+        self.host_roots.truncate(base);
+        result
     }
 
     pub fn call_function(&mut self, fn_id: u32, args: &[NanValue]) -> Result<NanValue, VmError> {
