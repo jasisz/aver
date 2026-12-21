@@ -2,7 +2,7 @@
 
 All notable changes to Aver are documented here. Starting with 0.10.0, minor releases get a codename — short, evocative, and it tells you what the release was really about.
 
-## 0.40.0 "Ouroboros" (unreleased)
+## 0.40.0 "Ouroboros" — 2026-12-22
 
 > _Laws may go in a circle, as long as something gets smaller._
 
