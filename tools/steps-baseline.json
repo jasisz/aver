@@ -494,6 +494,7 @@
    "fracExpo.rationalMagnitude.because5",
    "fracExpo.rationalMagnitude.because6",
    "modelAway.normalizedModel.implication",
+   "modelAwayRaw.normalizedModel.because1",
    "modelCeiling.normalizedModel.because10",
    "modelCeiling.normalizedModel.because11",
    "modelCeiling.normalizedModel.because2",
@@ -501,15 +502,10 @@
    "modelCeiling.normalizedModel.because4",
    "modelCeiling.normalizedModel.because6",
    "modelCeiling.normalizedModel.implication",
-   "modelSign.normalizedSign.because1",
-   "modelSign.normalizedSign.because2",
-   "modelSign.normalizedSign.because3",
-   "modelSign.normalizedSign.because4",
-   "modelSign.normalizedSign.because5",
-   "modelSign.normalizedSign.because6",
-   "modelSign.normalizedSign.because7",
+   "modelSticky.normalizedModel.because1",
    "modelSticky.normalizedModel.implication",
    "modelSticky.positivePrecision.implication",
+   "modelSticky.singleBit.because1",
    "modelStickyExact.normalizedModel.because2",
    "modelStickyExact.normalizedModel.because3",
    "modelStickyExact.normalizedModel.because5",
@@ -518,6 +514,7 @@
    "modelStickyHalf.normalizedModel.because3",
    "modelStickyHalf.normalizedModel.because4",
    "modelTruncation.normalizedModel.because2",
+   "modelTruncation.normalizedModel.because3",
    "modelTruncation.normalizedModel.because4",
    "modelTruncation.normalizedModel.because5",
    "modelTruncation.normalizedModel.because6",
@@ -547,6 +544,7 @@
   ],
   "steps": [
    "awayFormula.knownExponent",
+   "modelSign.normalizedSign",
    "truncationFormula.knownExponent",
    "twoPow.roundingScale"
   ],
@@ -558,7 +556,6 @@
    "modelAway.normalizedModel",
    "modelAwayRaw.normalizedModel",
    "modelCeiling.normalizedModel",
-   "modelSign.normalizedSign",
    "modelSticky.normalizedModel",
    "modelSticky.positivePrecision",
    "modelSticky.singleBit",
@@ -907,20 +904,16 @@
  },
  "proof-corpus/decomposed/prod/lemma_14.av": {
   "steps": [
-   "length.lengthAppendTwo"
-  ],
-  "tactic": [
    "even.evenLengthAppendTwo",
-   "even.evenSuccSucc"
+   "even.evenSuccSucc",
+   "length.lengthAppendTwo"
   ]
  },
  "proof-corpus/decomposed/prod/lemma_16.av": {
   "steps": [
-   "plus.plusSuccRight"
-  ],
-  "tactic": [
    "even.evenPlusShift",
-   "even.evenSuccSucc"
+   "even.evenSuccSucc",
+   "plus.plusSuccRight"
   ]
  },
  "proof-corpus/decomposed/prod/prop_02.av": {
@@ -1002,11 +995,9 @@
  },
  "proof-corpus/decomposed/prod/prop_16.av": {
   "steps": [
-   "plus.plusSuccRight"
-  ],
-  "tactic": [
    "even.evenDouble",
-   "even.evenPlusTwo"
+   "even.evenPlusTwo",
+   "plus.plusSuccRight"
   ]
  },
  "proof-corpus/decomposed/prod/prop_17.av": {

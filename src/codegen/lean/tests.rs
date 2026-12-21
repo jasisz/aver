@@ -5706,6 +5706,7 @@ mod untranslate_context;
 mod citation_probe;
 
 mod decidable_normalization;
+mod nested_unfold;
 mod waterfall;
 
 /// `Wait.poll<K>` has an oracle generic over its key type. Lifting an

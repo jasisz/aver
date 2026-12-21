@@ -2277,10 +2277,31 @@ impl Renderer<'_> {
                     && (rec.guard.is_some()
                         || crate::ir::proof_steps::induct::drops(def, &self.script.defs))
                 {
-                    return Err(
-                        "induct: a hypothesis over the varied givens is followed only along the parts of a value"
-                            .into(),
-                    );
+                    // The whole-definition scan also sees the outer match.
+                    // Its guard is already in scope in each induction case;
+                    // refuse only hypotheses deferred by a real inner match.
+                    for (arm, case) in arms.iter().zip(cases) {
+                        let stated = crate::ir::proof_steps::induct::case(
+                            def,
+                            &self.script.defs,
+                            &rec,
+                            args,
+                            &v,
+                            &general,
+                            !carried.is_empty(),
+                            arm,
+                            &case.binders,
+                            &case.ihs,
+                            &eq.lhs,
+                            &eq.rhs,
+                        )?;
+                        if stated.over.iter().any(|deferred| *deferred) {
+                            return Err(
+                                "induct: a hypothesis over the varied givens is followed only along the parts of a value"
+                                    .into(),
+                            );
+                        }
+                    }
                 }
                 if rec.guard.is_some() {
                     self.induct_toward_zero(
@@ -2954,6 +2975,18 @@ impl Renderer<'_> {
             }
             statement = format!("{} = {}", self.expr(&call), self.expr(&body));
             let subject = term::subst(subject, &outer)?;
+            // A nested match can carry the outer match's named equation in
+            // the definition, while the step's body has no such binder.
+            // At a constructor of its subject both matches reduce to the
+            // same arm. Split that subject before comparing all matches:
+            // `simp_all` can otherwise loop on the dependent equations.
+            let same = match &body.node {
+                ResolvedExpr::Match { subject, .. } if matches!(&subject.node, ResolvedExpr::Ident(n) if names.contains(n)) =>
+                {
+                    format!("(first | (cases {} <;> rfl) | {same})", self.expr(subject))
+                }
+                _ => same.to_string(),
+            };
             // A catch-all chosen for a Bool is the branch of that literal.
             let as_literal;
             let pat = match value.as_ref().and_then(term::bool_value) {
