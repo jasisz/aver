@@ -144,6 +144,13 @@ def loopLocals (L : Layout) (T : AverCert.MapPhysical.Table WVal)
    .arr L.hashesTy (List.ofFn fun i => .i32v (T.hashes i).toInt),
    .i32v (AverCert.MapPhysical.intSmallHash q).toInt]
 
+/-- Two runs agree when their code and locals do. Closing that with `rfl` on the
+whole runs makes a kernel unfold the interpreter instead of comparing parts. -/
+theorem hRun_same_parts (host : HostTbl) (k : Nat) {code code' : List HI}
+    {l l' : List WVal} (hcode : code = code') (hl : l = l') :
+    hRun host k code l [] = hRun host k code' l' [] := by
+  rw [hcode, hl]
+
 theorem enter_test (M : MCtx) (L : Layout) (v : Ty)
     (T : AverCert.MapPhysical.Table WVal) (q : Int)
     (bits : Nat) (hcap : T.cap = 2 ^ bits) (hbits : bits < 31)
@@ -250,9 +257,8 @@ theorem enter_test (M : MCtx) (L : Layout) (v : Ty)
   rw [show T.cap + 99 = (T.cap + 98) + 1 by omega, hRun_ls']
   have hfuel : T.cap + 98 = (26 + (T.cap - 1) + 72) + 1 := by omega
   rw [hfuel]
-  change hRun (dependencies L) ((26 + (T.cap - 1) + 72) + 1)
-    [.block [.loop (getLoop M L v)], .unreachable]
-    ((loopLocals L T q home home).set 7 .null) [] = _
+  refine hRun_same_parts _ _ rfl ?_
+  simp only [loopLocals, mapWord, List.set]
   rfl
 
 theorem miss_run_early (M : MCtx) (L : Layout) (v : Ty)

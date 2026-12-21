@@ -185,7 +185,7 @@ pub const FN_CLAIM_DISCHARGE_THEOREM: &str = "AcceptanceSoundness.fn_claim_disch
 
 /// Identity of the exact checker-owned Lean wall shipped by this release.
 pub const CURRENT_WALL_ID: &str =
-    "sha256:da5039bf7a768e15c5da4351e5091901650c40d334ad14a8b7aec169eaefb6b7";
+    "sha256:3003be34ce0cdc6e7bd1946f79663e8d208abc6dfccc7053cecf0acb96f5639f";
 
 /// Complete host-import surface admitted by the wasm-gc certificate format.
 ///
