@@ -65,12 +65,7 @@ fn loop_of(
         .into_iter()
         .flatten()
         .filter(|fd| fd.name != key.name)
-        .filter_map(|fd| {
-            inputs.symbol_table.fn_id_of(&match scope {
-                Some(prefix) => crate::ir::FnKey::in_module(prefix.to_string(), &fd.name),
-                None => crate::ir::FnKey::entry(&fd.name),
-            })
-        })
+        .filter_map(|fd| inputs.symbol_table.resolve_fn_id_in(&fd.name, scope))
         .collect()
 }
 

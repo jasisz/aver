@@ -43,11 +43,7 @@ pub(super) fn attempt(inputs: &ProofLowerInputs, ir: &ProofIR, i: usize) -> Opti
     let mut defs = Vec::new();
     let scope = inputs.symbol_table.fn_entry(t.fn_id).key.scope_str();
     for fd in inputs.pure_fns_in_scope(scope) {
-        let key = match scope {
-            Some(s) => crate::ir::FnKey::in_module(s.to_string(), &fd.name),
-            None => crate::ir::FnKey::entry(&fd.name),
-        };
-        if let Some(id) = inputs.symbol_table.fn_id_of(&key)
+        if let Some(id) = inputs.symbol_table.resolve_fn_id_in(&fd.name, scope)
             && let Some(d) = raw_def(inputs, id)
         {
             defs.push(d);

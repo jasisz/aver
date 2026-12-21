@@ -2,7 +2,7 @@
 use aver::diagnostics::vm_verify::run_verify_for_items_vm;
 
 #[test]
-fn cartesian_law_uses_domain_helpers_instead_of_one_function_per_sample() {
+fn cartesian_law_uses_indexed_helpers_instead_of_one_function_per_sample() {
     let source = r#"module Cartesian
     intent = "Small domains must not exhaust VM function operands."
 
@@ -19,7 +19,7 @@ verify gather law cartesian
     gather(a, b, c, d, e) => (a, b, c, d, e)
 "#;
     // 32,768 distinct samples used to need 98,304 distinct helper bodies.
-    // Five domains of eight values now need only 40 + 3 helpers.
+    // Bounded ranges of case-indexed helpers fit without shared given values.
     let items = aver::source::parse_source_with_verify_max_cases(source, 40_000).unwrap();
     let results = run_verify_for_items_vm(items, None, None, "cartesian.av")
         .expect("a Cartesian law must fit the VM function operands");
@@ -32,7 +32,7 @@ verify gather law cartesian
 }
 
 #[test]
-fn parameterized_law_preserves_failures_givens_and_when_skips() {
+fn indexed_law_preserves_failures_givens_and_when_skips() {
     let source = r#"module Reports
     intent = "Keep reports and guarded skips unchanged."
 
@@ -71,7 +71,7 @@ verify identity law guarded
 }
 
 #[test]
-fn parameterized_heap_givens_survive_multiple_calls_and_cases() {
+fn fresh_heap_givens_survive_multiple_calls_and_cases() {
     let source = r#"module HeapGivens
     intent = "Keep case values alive across VM collections and independent side calls."
 
@@ -93,6 +93,53 @@ verify changed law original
         (results[0].passed, results[0].failed, results[0].skipped),
         (6, 0, 0)
     );
+}
+
+#[test]
+fn consuming_helpers_borrow_map_and_vector_givens_across_guard_and_sides() {
+    let source = r#"module BorrowedGivens
+    intent = "Host-retained samples cannot be consumed by a law helper or its callees."
+
+fn put(m: Map<Int, Int>) -> Map<Int, Int>
+    Map.set(m, 2, 9)
+
+fn change(v: Vector<Int>) -> Option<Vector<Int>>
+    Vector.set(v, 0, 9)
+
+verify put law bothSides
+    given m: Map<Int, Int> = [Map.fromList([(1, 3)]), Map.fromList([(1, 4)])]
+    put(m) => Map.set(m, 2, 9)
+
+verify put law guardPreservesSample
+    given m: Map<Int, Int> = [Map.fromList([(1, 3)]), Map.fromList([(1, 4)])]
+    when Map.get(put(m), 2) == Option.Some(9)
+    Map.get(m, 2) => Option.None
+
+verify change law bothSides
+    given v: Vector<Int> = [Vector.fromList([3]), Vector.fromList([4])]
+    change(v) => Vector.set(v, 0, 9)
+
+verify change law guardPreservesSample
+    given v: Vector<Int> = [Vector.fromList([3]), Vector.fromList([4])]
+    when change(v) == Option.Some(Vector.fromList([9]))
+    Vector.get(v, 0) != Option.Some(9) => true
+"#;
+    let items = aver::source::parse_source(source).unwrap();
+    let results = run_verify_for_items_vm(items, None, None, "borrowed_givens.av").unwrap();
+    assert_eq!(results.len(), 4);
+    for result in results {
+        assert_eq!(
+            (
+                result.passed,
+                result.failed,
+                result.skipped,
+                result.declined
+            ),
+            (2, 0, 0, 0),
+            "{:?}",
+            result.failures
+        );
+    }
 }
 
 #[test]
@@ -203,7 +250,7 @@ verify identity law repeated
 
 /// Reverse-order mode only affects independent products (none in these
 /// fixtures) and forces the original helper path. Compare all reporting
-/// fields apart from measured opcode counts and the reverse-eval label
+/// fields apart from the reverse-eval label
 /// deliberately introduced to select that path.
 fn compare_original_helpers(source: &str) -> Vec<aver::checker::VerifyResult> {
     let items = aver::source::parse_source(source).unwrap();
@@ -235,10 +282,8 @@ fn compare_original_helpers(source: &str) -> Vec<aver::checker::VerifyResult> {
         assert_eq!(current.budget, original.budget);
         assert_eq!(current.case_results.len(), original.case_results.len());
         for (current, original) in current.case_results.iter().zip(&original.case_results) {
-            let mut current = current.clone();
+            let current = current.clone();
             let mut original = original.clone();
-            current.steps = 0;
-            original.steps = 0;
             assert_eq!(current.hostile_profile, None);
             assert_eq!(original.hostile_profile.as_deref(), Some("reverse-eval"));
             original.hostile_profile = None;
@@ -375,5 +420,28 @@ verify keep law untaken
     assert_eq!(
         (results[0].passed, results[0].failed, results[0].declined),
         (1, 0, 0)
+    );
+}
+
+#[test]
+fn indexed_ranges_keep_pattern_bindings_within_vm_local_operands() {
+    let source = r#"fn tuple(n: Int) -> Tuple<Int, Int, Int, Int>
+    match n <= 0
+        true -> (0, 1, 2, 3)
+        false -> tuple(n - 1)
+
+verify tuple law fields
+    given n: Int = 0..127
+    match tuple(n)
+        (a, b, c, d) -> a + b + c + d
+    => 6
+"#;
+    // One 128-case helper would allocate more than 512 locals, even though
+    // each original case fits. Splitting ranges must preserve all cases and
+    // their costs, not make Match expressions ineligible for indexed helpers.
+    let results = compare_original_helpers(source);
+    assert_eq!(
+        (results[0].passed, results[0].failed, results[0].declined),
+        (128, 0, 0)
     );
 }

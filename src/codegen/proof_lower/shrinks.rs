@@ -182,13 +182,9 @@ fn component(
     group
         .into_iter()
         .map(|fd| {
-            let key = match scope {
-                Some(prefix) => crate::ir::FnKey::in_module(prefix.to_string(), &fd.name),
-                None => crate::ir::FnKey::entry(&fd.name),
-            };
             inputs
                 .symbol_table
-                .fn_id_of(&key)
+                .resolve_fn_id_in(&fd.name, scope)
                 .ok_or_else(|| format!("cannot resolve function '{}'", fd.name))
         })
         .collect()

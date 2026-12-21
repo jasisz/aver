@@ -5065,8 +5065,10 @@ fn forwarded_pair_measure_is_unchanged_by_the_edge_analysis() {
         ],
         "{lean}"
     );
+    // The measures above are unchanged. The shared tactic gained indexed
+    // and vector-size support for nested recursion, so its spelling changed.
     assert!(lean.contains(
-        "  decreasing_by all_goals (first | decreasing_tactic | (simp_wf; (try simp only [AverMap.entries, AverMap.fromList]); (try simp_all); first | omega | (constructor <;> first | rfl | omega)))"
+        "  decreasing_by all_goals (first | decreasing_tactic | (simp_wf; (try dsimp +zetaDelta only at *); (try have := AverMeasure.indexed_size (by assumption)); (try simp only [AverMap.entries, AverMap.fromList]); (try simp_all [AverMeasure.array_size_eq]); first | omega | (grind [→ AverMeasure.array_get_size, AverMeasure.array_size_eq]) | (constructor <;> first | rfl | omega)))"
     ));
 }
 

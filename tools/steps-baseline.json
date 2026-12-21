@@ -48,11 +48,11 @@
  },
  "examples/data/map.av": {
   "steps": [
+   "countWords.presenceMatchesContains",
    "incCount.keyPresent",
    "incCount.trackedCountStepsByOne"
   ],
   "tactic": [
-   "countWords.presenceMatchesContains",
    "countWords.trackedWordCount"
   ]
  },
@@ -267,6 +267,7 @@
  },
  "examples/knowledge/knowledge.av": {
   "obligations": [
+   "body.stable.implication",
    "mergeAll.duplicateAdjacent.implication"
   ],
   "steps": [
@@ -300,6 +301,7 @@
    "accepted.peersCannotWriteVerdicts",
    "answer.knownFactsAnswer",
    "validated.failedWorkAddsNoKnowledge",
+   "validated.workCannotRewriteBodies",
    "verdictOf.preservesFlag",
    "verdictOf.roundtrip"
   ],
@@ -308,8 +310,7 @@
    "lookup.stableAnswer",
    "lookup.stableHistory",
    "offer.admittedBatchUsesTheModel",
-   "offer.rejectedBatchChangesNothing",
-   "validated.workCannotRewriteBodies"
+   "offer.rejectedBatchChangesNothing"
   ]
  },
  "examples/refinement/int_range/int_range.av": {

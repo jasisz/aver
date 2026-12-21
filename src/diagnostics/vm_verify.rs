@@ -29,7 +29,7 @@ use crate::verify_law::expand::{ExpandedCase, ExpansionMode, expand_law_cases};
 use crate::vm;
 
 mod law_helpers;
-use law_helpers::{LawCaseArguments, LawHelpers};
+use law_helpers::VerifyHelper;
 
 /// Replace `block.cases` with the hostile expansion of its law template,
 /// then layer effect-side hostile on top: each case is multiplied by the
@@ -841,7 +841,7 @@ fn prepare_prechecked_items_vm(
         .iter()
         .map(crate::codegen::ModuleInfo::from_loaded)
         .collect::<Vec<_>>();
-    let plans = build_verify_vm_plans(&mut items, &verify_blocks, &dep_modules);
+    let plans = build_verify_vm_plans(&mut items, &verify_blocks);
     if plans.is_empty() {
         return Ok(PreparedVmVerify {
             machine: None,
@@ -1015,7 +1015,7 @@ fn run_verify_for_items_vm_impl(
         }
     }
 
-    let plans = build_verify_vm_plans(&mut items, &verify_blocks, &dep_modules);
+    let plans = build_verify_vm_plans(&mut items, &verify_blocks);
     let lowered = lower_verify_items(&mut items, &dep_modules, &tc_result.capabilities);
 
     let mut arena = Arena::new();
@@ -1390,7 +1390,7 @@ fn run_verify_for_items_vm_with_loaded_impl(
     }
 
     let dep_modules = crate::source::loaded_to_module_info(&loaded);
-    let plans = build_verify_vm_plans(&mut items, &verify_blocks, &dep_modules);
+    let plans = build_verify_vm_plans(&mut items, &verify_blocks);
 
     let mut arena = Arena::new();
     vm::register_service_types(&mut arena);
@@ -1449,10 +1449,9 @@ pub(crate) fn format_type_errors(errors: &[crate::types::checker::TypeError]) ->
 
 #[derive(Clone)]
 struct VmVerifyCaseFns {
-    left: String,
-    right: String,
-    guard: Option<String>,
-    arguments: Option<LawCaseArguments>,
+    left: VerifyHelper,
+    right: VerifyHelper,
+    guard: Option<VerifyHelper>,
 }
 
 #[derive(Clone)]
@@ -1523,14 +1522,7 @@ pub(crate) fn make_verify_helper(
     expr: Spanned<Expr>,
     wrap_result: bool,
 ) -> TopLevel {
-    let body_expr = if wrap_result {
-        Spanned::new(
-            Expr::Constructor("Result.Ok".to_string(), Some(crate::ast::Shared::new(expr))),
-            line,
-        )
-    } else {
-        expr
-    };
+    let body_expr = wrap_verify_expr(expr, line, wrap_result);
 
     TopLevel::FnDef(FnDef {
         name,
@@ -1544,30 +1536,34 @@ pub(crate) fn make_verify_helper(
     })
 }
 
+fn wrap_verify_expr(expr: Spanned<Expr>, line: usize, wrap_result: bool) -> Spanned<Expr> {
+    if wrap_result {
+        Spanned::new(
+            Expr::Constructor("Result.Ok".to_string(), Some(crate::ast::Shared::new(expr))),
+            line,
+        )
+    } else {
+        expr
+    }
+}
+
 fn build_verify_vm_plans(
     items: &mut Vec<TopLevel>,
     verify_blocks: &[VerifyBlock],
-    dep_modules: &[crate::codegen::ModuleInfo],
 ) -> Vec<VmVerifyPlan> {
-    let symbols = crate::ir::SymbolTable::build(items, dep_modules);
-    let ctx = crate::ir::hir::resolve::ResolveCtx::new(&symbols);
     let mut plans = Vec::with_capacity(verify_blocks.len());
     let mut helpers = VerifyHelpers::default();
-    let mut data_helpers = VerifyHelpers::default();
 
     for (block_idx, block) in verify_blocks.iter().enumerate() {
         let mut case_plans = Vec::with_capacity(block.cases.len());
-        let mut law_helpers = LawHelpers::new(block, block_idx);
+        let mut indexed = law_helpers::indexed_cases(items, block, block_idx);
         let sample_guards = match &block.kind {
             VerifyKind::Law(law) => Some(&law.sample_guards),
             VerifyKind::Cases => None,
         };
 
         for (case_idx, (left_expr, right_expr)) in block.cases.iter().cloned().enumerate() {
-            if let Some(case) = law_helpers
-                .as_mut()
-                .and_then(|law| law.case(items, block, case_idx, &ctx, &mut data_helpers))
-            {
+            if let Some(case) = indexed[case_idx].take() {
                 case_plans.push(case);
                 continue;
             }
@@ -1611,10 +1607,9 @@ fn build_verify_vm_plans(
             });
 
             case_plans.push(VmVerifyCaseFns {
-                left: left_name,
-                right: right_name,
-                guard: guard_name,
-                arguments: None,
+                left: VerifyHelper::plain(left_name),
+                right: VerifyHelper::plain(right_name),
+                guard: guard_name.map(VerifyHelper::plain),
             });
         }
 
@@ -1636,9 +1631,7 @@ type HelperBucket = (usize, bool, String);
 /// function operands even though the program itself is small.
 #[derive(Default)]
 struct VerifyHelpers {
-    // Ordinary helpers keep locations and type annotations in the key.
-    // Closed-data helpers may normalize locations: their construction cannot
-    // fail, and case reports retain the original ASTs. Debug is a conservative
+    // Keep locations and type annotations in the key. Debug is a conservative
     // bucket key; AST equality also checks every reuse.
     by_body: HashMap<HelperBucket, Vec<(Spanned<Expr>, String)>>,
 }
@@ -1653,18 +1646,6 @@ impl VerifyHelpers {
         wrap_result: bool,
     ) -> String {
         let key = (line, wrap_result, format!("{expr:?}"));
-        self.add_with_key(items, name, line, expr, key)
-    }
-
-    fn add_with_key(
-        &mut self,
-        items: &mut Vec<TopLevel>,
-        name: String,
-        line: usize,
-        expr: Spanned<Expr>,
-        key: HelperBucket,
-    ) -> String {
-        let wrap_result = key.1;
         let bucket = self.by_body.entry(key).or_default();
         if let Some((_, name)) = bucket.iter().find(|(body, _)| body == &expr) {
             return name.clone();
@@ -2116,33 +2097,21 @@ fn interp_value_to_str(value: &Value) -> Option<String> {
 
 fn vm_call_verify_helper(
     machine: &mut vm::VM,
-    fn_name: &str,
-    arguments: &mut law_helpers::CaseValues<'_>,
-    side: usize,
+    helper: &VerifyHelper,
     limit: u64,
     steps: &mut u64,
 ) -> Result<VmVerifyEval, VerifyCallFailure> {
-    let value = arguments.call(machine, fn_name, side, limit, steps)?;
+    let value = helper.call(machine, limit, steps)?;
 
     match value {
         Value::Ok(inner) => Ok(VmVerifyEval::Value(*inner)),
         Value::Err(inner) => Ok(VmVerifyEval::ErrProp(*inner)),
         other => Err(VerifyCallFailure::Error(format!(
             "verify helper '{}' returned unexpected shape: {}",
-            fn_name,
+            helper.name,
             aver_repr(&other)
         ))),
     }
-}
-
-fn vm_call_guard_helper(
-    machine: &mut vm::VM,
-    fn_name: &str,
-    arguments: &mut law_helpers::CaseValues<'_>,
-    limit: u64,
-    steps: &mut u64,
-) -> Result<Value, VerifyCallFailure> {
-    arguments.call(machine, fn_name, 2, limit, steps)
 }
 
 fn dotted_path_from_expr(expr: &Expr) -> Option<String> {
@@ -2456,7 +2425,6 @@ fn run_verify_vm_cases(
     for idx in case_range {
         let (left_expr, right_expr) = &block.cases[idx];
         let case_fns = &plan.cases[idx];
-        let mut arguments = law_helpers::CaseValues::new(case_fns.arguments.as_ref());
         let display_expr = |expr: &Spanned<Expr>| {
             let source = crate::ast_rewrite::rewrite_idents_scoped(expr, |name| {
                 (block.process_verification.is_some() && name == block.fn_name)
@@ -2584,14 +2552,7 @@ fn run_verify_vm_cases(
         machine.set_trace_root_fn_id(root_fn_id);
 
         if let Some(guard_name) = &case_fns.guard {
-            let guard_result = vm_call_guard_helper(
-                machine,
-                guard_name,
-                &mut arguments,
-                budget.limit,
-                &mut case_steps,
-            );
-            case_steps = case_steps.max(machine.last_step_count());
+            let guard_result = guard_name.call(machine, budget.limit, &mut case_steps);
             note_turn_overrun(machine, budget, idx, &case_str, &mut turn_overruns);
             // Drain any trace events emitted while the guard ran so
             // they don't bleed into the case's trace assertions. The
@@ -2732,15 +2693,8 @@ fn run_verify_vm_cases(
         // with typecheck + proof. We discard the buffered events for
         // non-trace blocks — they're only consumed by the trace
         // projection path below.
-        let left_result = vm_call_verify_helper(
-            machine,
-            &case_fns.left,
-            &mut arguments,
-            0,
-            budget.limit,
-            &mut case_steps,
-        );
-        case_steps = case_steps.max(machine.last_step_count());
+        let left_result =
+            vm_call_verify_helper(machine, &case_fns.left, budget.limit, &mut case_steps);
         note_turn_overrun(machine, budget, idx, &case_str, &mut turn_overruns);
         let (lhs_trace_events, lhs_trace_coords): (
             Vec<Value>,
@@ -2762,15 +2716,8 @@ fn run_verify_vm_cases(
             block.trace,
         );
 
-        let right_result = vm_call_verify_helper(
-            machine,
-            &case_fns.right,
-            &mut arguments,
-            1,
-            budget.limit,
-            &mut case_steps,
-        );
-        case_steps = case_steps.max(machine.last_step_count());
+        let right_result =
+            vm_call_verify_helper(machine, &case_fns.right, budget.limit, &mut case_steps);
         note_turn_overrun(machine, budget, idx, &case_str, &mut turn_overruns);
 
         if has_stubs {

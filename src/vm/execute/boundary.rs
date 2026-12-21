@@ -72,10 +72,7 @@ impl VM {
                     .map(|value| *value),
             );
         }
-        let host_offset = all_roots.len();
-        all_roots.extend_from_slice(&self.host_roots);
         self.arena.collect_stable_from_roots(&mut all_roots);
-        self.host_roots.copy_from_slice(&all_roots[host_offset..]);
 
         frame_roots.copy_from_slice(&all_roots[..root_count]);
         let constants_offset = root_count + global_count;
@@ -93,7 +90,7 @@ impl VM {
         {
             self.code.functions[chunk as usize].constants[slot as usize] = *value;
         }
-        let mut symbol_values = all_roots[symbols_offset..host_offset].iter().copied();
+        let mut symbol_values = all_roots[symbols_offset..].iter().copied();
         for &symbol_id in &self.heap_symbol_ids {
             for (slot, value) in self
                 .code

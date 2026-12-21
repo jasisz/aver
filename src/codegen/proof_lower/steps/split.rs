@@ -556,6 +556,19 @@ impl Env<'_> {
         {
             on.set_ty(ty.clone());
         }
+        // Keep the ordinary list search first. Its variable split substitutes
+        // into the claim AND the induction hypotheses; a constructor split
+        // here only adds an equality, and can keep splitting the right-hand
+        // tail while hiding the list builtin that blocks the left-hand side.
+        // Joint/nested goals may still need that split in the second search,
+        // and structural induction admits it through its checked size bound.
+        let nested_list = matches!(on.ty(), Some(Type::List(_))) && (self.open_nested || bounded);
+        if matches!(on.ty(), Some(Type::List(_)))
+            && matches!(on.node, ResolvedExpr::Ident(_))
+            && !nested_list
+        {
+            return None;
+        }
         // A typed subject, including a fresh result in a joint goal and
         // locals bound by an outer match. Literal splits carry inequalities
         // for the final catch-all, just as a definition's literal match does.
@@ -588,7 +601,8 @@ impl Env<'_> {
                 .iter()
                 .all(|(ctor, _)| matches!(ctor, SplitCtor::Lit(_) | SplitCtor::Other));
         if (mentions_any(&on, &self.split_binders)
-            && !matches!(on.ty(), Some(Type::Tuple(_) | Type::List(_)))
+            && !matches!(on.ty(), Some(Type::Tuple(_)))
+            && !nested_list
             && !literal_field
             && !self.structural_indexed_read(&on))
             || self.hyp_for(&on).is_some()
