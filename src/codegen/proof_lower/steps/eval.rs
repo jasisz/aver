@@ -4425,6 +4425,25 @@ impl Env<'_> {
         // Parts first; when one changes, the whole may evaluate further.
         loop {
             self.burn()?;
+            // A closed list can normalize in one checked compute step.
+            // Rewriting each element separately repeats the whole list in
+            // every congruence, making the proof quadratic in its length.
+            // Keep this out of weak-head evaluation, where a match needs
+            // the list's original constructor shape.
+            if matches!(chain.cur().node, ResolvedExpr::List(_))
+                && let Some(value) = term::eval_closed(chain.cur())
+            {
+                if !term::canon_eq(chain.cur(), &value) {
+                    chain.push(
+                        Proof::Compute {
+                            lhs: chain.cur().clone(),
+                            rhs: value.clone(),
+                        },
+                        value,
+                    );
+                }
+                return Ok(chain);
+            }
             let mut changed = false;
             let parts = term::children(chain.cur()).len();
             for i in 0..parts {

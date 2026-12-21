@@ -871,7 +871,14 @@ impl Renderer<'_> {
                         }
                         let types = &self.script.obligation.types;
                         let law = induct::ih_law(ih, general, types, &facts, &e.lhs, &e.rhs);
-                        let mut ih_type = String::from("∀");
+                        // An inner match can defer a carried premise even
+                        // when no given varies. Then the IH is an implication,
+                        // without a universal binder in front of it.
+                        let mut ih_type = if general.is_empty() {
+                            String::new()
+                        } else {
+                            String::from("∀")
+                        };
                         for (_, g) in general {
                             ih_type.push(' ');
                             ih_type.push_str(&match types.iter().find(|(n, _)| n == g) {
@@ -883,7 +890,9 @@ impl Renderer<'_> {
                                 None => lean(g),
                             });
                         }
-                        ih_type.push_str(", ");
+                        if !general.is_empty() {
+                            ih_type.push_str(", ");
+                        }
                         if let Some(premise) = &law.premise {
                             ih_type.push_str(&format!(
                                 "{} → ",
@@ -2028,7 +2037,12 @@ impl Renderer<'_> {
                         })
                         .collect::<Vec<_>>()
                         .join(" | ");
-                    return Ok(format!("(by split <;> first | rfl | {refuted})"));
+                    // `split` may substitute the literal throughout the
+                    // context, leaving no equation to rename and rewrite.
+                    // In that case the exclusion is already contradictory.
+                    return Ok(format!(
+                        "(by split <;> first | rfl | contradiction | {refuted})"
+                    ));
                 }
                 let tactic = arm_tactic(pat, subject, "h_arm")?;
                 format!(
