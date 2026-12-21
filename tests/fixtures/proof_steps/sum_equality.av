@@ -71,7 +71,7 @@ type Tree
     Node(List<Tree>)
 
 fn pickTree(a: Tree, b: Tree) -> Tree
-    ? "a when both are the same tree, else b. Tree holds itself in a list, so Lean's model has no lawful == for it."
+    ? "a when both are the same tree, else b. Equality remains lawful through the nested list."
     match a == b
         true -> a
         false -> b

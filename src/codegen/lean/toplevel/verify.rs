@@ -1029,7 +1029,11 @@ fn emit_verify_law_block(
     });
     let singleton_const_rhs = !ir_strategy_closes_const_rhs
         && crate::codegen::common::all_givens_are_singletons(law)
-        && crate::codegen::common::law_rhs_is_independent_of_givens(law);
+        && crate::codegen::common::law_rhs_is_independent_of_givens(law)
+        // A rendered proof is about every given, regardless of how many
+        // samples the law lists. Let Lean check it instead of applying the
+        // legacy heuristic for choosing a tactic portfolio.
+        && !super::law_auto::has_rendered_steps(vb, law, ctx);
     // Issue #128: a law that calls a fuel-bounded helper (a recursive
     // fn the proof-mode classifier rejected — `size`, `valuesInOrder`,
     // `blackDepth`, …) can't be closed by the auto-proof matcher's
@@ -1798,7 +1802,8 @@ pub(crate) fn law_as_lemma_statement(
         });
     let singleton_const_rhs = !ir_strategy_closes_const_rhs
         && crate::codegen::common::all_givens_are_singletons(law)
-        && crate::codegen::common::law_rhs_is_independent_of_givens(law);
+        && crate::codegen::common::law_rhs_is_independent_of_givens(law)
+        && !super::law_auto::has_rendered_steps(vb, law, ctx);
     let unclassified = crate::codegen::common::unclassified_fn_names(ctx);
     // Guided laws are emitted as universal statements even when the automatic
     // sample/fuel heuristics would skip one. Match that emission policy here:

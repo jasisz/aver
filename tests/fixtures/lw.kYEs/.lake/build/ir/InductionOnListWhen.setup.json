@@ -1,0 +1,9 @@
+{"plugins": [],
+ "package": "inductiononlistwhen",
+ "options": {},
+ "name": "InductionOnListWhen",
+ "isModule": false,
+ "importArts":
+ {"AverCommon":
+  [["/private/tmp/claude-502/s/325774392664/scratchpad/aver-nested/tests/fixtures/lw.kYEs/.lake/build/lib/lean/AverCommon.olean"]]},
+ "dynlibs": []}

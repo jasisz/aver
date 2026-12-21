@@ -247,7 +247,8 @@ fn nested_recursion_lean_checks_the_same_steps_without_new_axioms() {
     assert_eq!(summary["sorries"], 0, "{summary}");
     assert_eq!(summary["closed_by"]["count.positive"], "steps", "{summary}");
     assert_eq!(summary["closed_by"]["size.positive"], "steps", "{summary}");
-    assert_eq!(summary["universal_laws"], 6, "{summary}");
+    assert_eq!(summary["closed_by"]["size.leaf"], "steps", "{summary}");
+    assert_eq!(summary["universal_laws"], 7, "{summary}");
     assert_eq!(summary["declined"].as_u64().unwrap_or(0), 0, "{summary}");
     let lean = fs::read_to_string(out.path().join("NestedRecursion.lean")).unwrap();
     assert!(

@@ -2071,13 +2071,13 @@ fn lean_inducts_on_a_list_under_a_carried_when_and_refuses_mutations() {
     .to_string();
     // The recursor's motive is the claim under the carried `when`, and the
     // recursor is applied to the `when` itself at the end.
-    let carried = " xs (h_when))";
+    let carried = " (xs) (h_when))";
     assert!(
         line.contains("List.rec (motive := fun xs => (allPos xs : Bool) = (true : Bool) → ")
             && line.contains(carried),
         "{line}"
     );
-    let unapplied = line.replacen(carried, " xs)", 1);
+    let unapplied = line.replacen(carried, " (xs))", 1);
     assert!(
         lean_refuses(
             &out,
@@ -4320,7 +4320,7 @@ fn both_kernels_tell_constructors_apart_and_refuse_mutations() {
     let compute = "(compute (op == (ctor Verdict.Invalid) (ctor Verdict.Valid)) (b false))";
     assert!(flag.contains(compute), "{flag}");
     assert!(
-        silence.contains("(compute (op != (ctor Option.Some "),
+        silence.contains("(compute (op == (ctor Option.Some "),
         "{silence}"
     );
     let mutants = [
@@ -4387,8 +4387,9 @@ fn lean_tells_constructors_apart_by_their_steps() {
     let _ = fs::remove_dir_all(out);
 }
 
-const SUM_EQUALITY_LAWS: [&str; 4] = [
+const SUM_EQUALITY_LAWS: [&str; 5] = [
     "pick.alwaysSecond",
+    "pickTree.alwaysSecond",
     "sameBoth.leftOfSame",
     "sameLeft.readsLeft",
     "sameSome.readsValue",
@@ -4396,9 +4397,9 @@ const SUM_EQUALITY_LAWS: [&str; 4] = [
 
 /// `==` on a sum whose `==` is equality: a true test lets one side stand
 /// for the other, also on a type that holds itself directly, and two
-/// applications of one constructor compare their fields. A type that holds
-/// itself in a list, or a Float, gets neither; the kernel refuses a sum
-/// that does not claim equality, and a field read off the wrong side.
+/// applications of one constructor compare their fields, including a type
+/// that holds itself in a list. A type holding Float gets neither; the kernel
+/// refuses a sum that does not claim equality, and a field read off the wrong side.
 #[test]
 fn both_kernels_read_sum_equality_and_refuse_mutations() {
     let out = scratch("sum-equality");
@@ -4410,6 +4411,7 @@ fn both_kernels_read_sum_equality_and_refuse_mutations() {
         assert_eq!(aver::proof_kernel::verdict(&read(law)), Ok(law.clone()));
     }
     let pick = read("pick.alwaysSecond");
+    let tree = read("pickTree.alwaysSecond");
     let some = read("sameSome.readsValue");
     let arm = "(arm 1 ((v x)) (match (ctor Option.Some (v x))";
     assert!(pick.contains("(rule int.eq.of_beq "), "{pick}");
@@ -4417,12 +4419,14 @@ fn both_kernels_read_sum_equality_and_refuse_mutations() {
     let mutants = [
         // Shape no longer claims an equality.
         pick.replace("(sum Shape eq ", "(sum Shape "),
+        // The same equality requirement holds through a nested list.
+        tree.replace("(sum Tree eq ", "(sum Tree "),
         // The field of `Some(x)` read as `y`.
         some.replace(arm, &arm.replacen("((v x))", "((v y))", 1)),
     ];
     for (i, mutant) in mutants.iter().enumerate() {
         assert!(
-            mutant != &pick && mutant != &some,
+            mutant != &pick && mutant != &tree && mutant != &some,
             "mutant {i} changed nothing"
         );
         let verdict = aver::proof_kernel::verdict(mutant);
@@ -4580,10 +4584,12 @@ fn unrendered_step_files(out: &Path) -> Vec<String> {
 }
 
 /// Every step script a fixture's producer wrote reaches Lean as a step
-/// term. A shape the Lean renderer cannot spell falls back to the tactics
+/// term, unless the exporter explicitly declines that claim. A shape the
+/// Lean renderer cannot spell falls back to the tactics
 /// with nothing in the report, so the second judge would never check the
 /// steps the kernel written in Aver accepted; this keeps such a shape
-/// from landing unnoticed. The export needs no Lean.
+/// from landing unnoticed. Known export restrictions are pinned by law and
+/// refusal reason, never treated as proof credit. The export needs no Lean.
 #[test]
 fn lean_is_given_every_step_script_the_fixtures_write() {
     let dir = repo_root().join(FIXTURES);
@@ -4603,9 +4609,56 @@ fn lean_is_given_every_step_script_the_fixtures_write() {
             "{name}: {}",
             format_output(&result)
         );
+        // These newer fixtures exercise Aver-only proof shapes. The Lean
+        // exporter deliberately refuses their claims before rendering steps;
+        // keep both the exact missing set and each public refusal visible.
+        let (declined, reason): (&[&str], &str) = match name.as_str() {
+            "joint_guard_helper.av" => (
+                &[
+                    "left.bounded",
+                    "left.ends",
+                    "ready.ends",
+                    "right.bounded",
+                    "right.ends",
+                ],
+                "joint Lean export does not yet support builtin Int.max",
+            ),
+            "tuple_given_max_joint.av" => (
+                &["finish.bounded", "finish.ends"],
+                "joint Lean export does not yet support builtin Int.max",
+            ),
+            "nested_modal_map.av" => (
+                &[
+                    "agrees.bothChildren",
+                    "agrees.eitherChildren",
+                    "agrees.oneChild",
+                    "allAgree.parts",
+                    "change.equalUnderGuard",
+                    "changeAll.asList",
+                    "changeFrom.asList",
+                ],
+                "the Lean call cone reaches fuel-lowered function(s) change, changeAll, changeFrom whose seed is not a proven recursion bound",
+            ),
+            _ => (&[], ""),
+        };
+        let unrendered = unrendered_step_files(&out);
+        let report = format_output(&result);
+        for key in declined {
+            assert!(
+                unrendered.iter().any(|k| k == key),
+                "{name}: {key} now renders; remove its decline expectation"
+            );
+            assert!(
+                report.contains(&format!("law {key} — {reason}")),
+                "{name}: missing explicit refusal for {key}\n{report}"
+            );
+            let script = fs::read_to_string(out.join(format!("proof_steps/{key}.steps"))).unwrap();
+            assert_eq!(aver::proof_kernel::verdict(&script), Ok((*key).to_string()));
+        }
         missing.extend(
-            unrendered_step_files(&out)
+            unrendered
                 .into_iter()
+                .filter(|key| !declined.contains(&key.as_str()))
                 .map(|key| format!("{name}: {key}")),
         );
         let _ = fs::remove_dir_all(out);
@@ -5026,16 +5079,16 @@ fn a_cited_builtin_fact_is_checked_with_the_law_and_refused_when_mutated() {
             "a fact stated with a different right side",
             swap(
                 "joined.lengthAdds",
-                "(fact List.len.ofConcat ((a (list (var T))) (b (list (var T)))) (none) (bi List.len (bi List.concat (v a) (v b))) (op + (bi List.len (v a)) (bi List.len (v b)))",
-                "(fact List.len.ofConcat ((a (list (var T))) (b (list (var T)))) (none) (bi List.len (bi List.concat (v a) (v b))) (op + (bi List.len (v a)) (bi List.len (v a)))",
+                "(fact List.len.ofConcat (plain) ((a (list (var T))) (b (list (var T)))) (none) (bi List.len (bi List.concat (v a) (v b))) (op + (bi List.len (v a)) (bi List.len (v b)))",
+                "(fact List.len.ofConcat (plain) ((a (list (var T))) (b (list (var T)))) (none) (bi List.len (bi List.concat (v a) (v b))) (op + (bi List.len (v a)) (bi List.len (v a)))",
             ),
         ),
         (
             "a fact whose induction is on a given not declared a list",
             swap(
                 "joined.regroups",
-                "(fact List.concat.assoc ((a (list (var T)))",
-                "(fact List.concat.assoc ((a int)",
+                "(fact List.concat.assoc (plain) ((a (list (var T)))",
+                "(fact List.concat.assoc (plain) ((a int)",
             ),
         ),
         (
@@ -5050,8 +5103,8 @@ fn a_cited_builtin_fact_is_checked_with_the_law_and_refused_when_mutated() {
             "a fact on a count stated without its when",
             swap(
                 "joined.takesNothingBelowOne",
-                "(fact List.take.nonPositive ((l (list (var T))) (n int)) (op <= (v n) (i 0))",
-                "(fact List.take.nonPositive ((l (list (var T))) (n int)) (none)",
+                "(fact List.take.nonPositive (plain) ((l (list (var T))) (n int)) (op <= (v n) (i 0))",
+                "(fact List.take.nonPositive (plain) ((l (list (var T))) (n int)) (none)",
             ),
         ),
         ("a fact cited before a fact its proof cites", {
@@ -5302,7 +5355,7 @@ const NORMAL_FORM_LAWS: [&str; 9] = [
 /// leaves behind computed again (`List.reverse([7])`); two cited laws that
 /// rewrite one term give the smaller result; an induction case uses the
 /// claim at another accumulator and the facts; a `match` on a Bool the
-/// kernel knows only from the arms is split on `Bool.and(head, true)`.
+/// kernel knows only from the arms is split on that Bool.
 /// Each script is the kernel's to accept, a mutated one is refused, and
 /// two cited laws that rewrite each other back are never followed round:
 /// their law closes by opening the definitions, applying neither.
@@ -5339,7 +5392,9 @@ fn both_sides_are_rewritten_to_a_normal_form_and_a_rewrite_loop_is_not_followed(
     assert!(mark.contains("(compute "), "{mark}");
     assert!(read("inc.eitherWay").contains("(law inc.isFirst "));
     let spec = read("allOn.isSpec");
-    assert!(spec.contains("(rule bool.and.true_r "), "{spec}");
+    assert!(spec.contains("(cases (v head) "), "{spec}");
+    assert!(spec.contains("(rule bool.and.true_l "), "{spec}");
+    assert!(spec.contains("(rule bool.and.false_l "), "{spec}");
     // The fact's instance at another list: the kernel refuses it.
     let instance = "(law List.reverse.ofConcat ((a (v xs))";
     assert!(mark.contains(instance), "{mark}");
@@ -5951,8 +6006,8 @@ fn a_cited_map_fact_is_checked_with_its_when_and_refused_when_mutated() {
             "a fact stated without its when",
             swap(
                 "store.leavesOtherKeys",
-                "(fact Map.get.afterSetOther ((m (map (var K eq) (var V))) (k (var K eq)) (v (var V)) (k2 (var K eq))) (op != (v k) (v k2))",
-                "(fact Map.get.afterSetOther ((m (map (var K eq) (var V))) (k (var K eq)) (v (var V)) (k2 (var K eq))) (none)",
+                "(fact Map.get.afterSetOther (plain) ((m (map (var K eq) (var V))) (k (var K eq)) (v (var V)) (k2 (var K eq))) (op != (v k) (v k2))",
+                "(fact Map.get.afterSetOther (plain) ((m (map (var K eq) (var V))) (k (var K eq)) (v (var V)) (k2 (var K eq))) (none)",
             ),
         ),
         (
@@ -6151,8 +6206,10 @@ fn a_cell_is_not_empty_and_a_match_on_a_list_builtin_splits_its_list() {
         all.push_str(&read(law));
     }
     for used in [
-        "(fact List.prepend.notEmpty ",
-        "(fact List.prepend.notEmptySwapped ",
+        // A cell now closes by splitting its equality with [] and comparing
+        // lengths; concatenation still cites the polymorphic nonempty fact.
+        "(fact List.len.nonneg ",
+        "(rule int.eq.of_beq ",
         "(fact List.concat.notEmpty ",
         "(fact List.concat.notEmptySwapped ",
         "(listcases xsTail ",
@@ -6168,9 +6225,9 @@ fn a_cell_is_not_empty_and_a_match_on_a_list_builtin_splits_its_list() {
         (
             "a fact stated at a list of Float",
             swap(
-                "one.cellIsNotEmpty",
-                "((x (var K eq)) (t (list (var K eq))))",
-                "((x float) (t (list float)))",
+                "one.snocIsNotEmpty",
+                "((a (list (var K eq))) (x (var K eq)) (b (list (var K eq))))",
+                "((a (list float)) (x float) (b (list float)))",
             ),
         ),
         (
@@ -6664,8 +6721,8 @@ const PICK_FALSE_LAWS: [&str; 5] = [
 /// (`0.0 / 0.0`) the VM answers otherwise. The rule that finds the element
 /// in front, like `x == x`, holds only at a type whose `==` is equality, so
 /// both kernels refuse it.
-const CONTAINS_FINDS_ITSELF: &str = "(steps 18
-  (obligation containsFloat.alwaysFindsSelf ((x float)) (none)
+const CONTAINS_FINDS_ITSELF: &str = "(steps 22
+  (obligation containsFloat.alwaysFindsSelf (plain) ((x float)) (none)
     (bi List.contains (bi List.prepend (v x) (list)) (v x))
     (b true))
   (defs) (consts) (sums) (recs) (sigs) (shrinks) (laws)
@@ -7815,9 +7872,9 @@ fn both_kernels_split_a_list_a_hypothesis_calls_empty_and_refuse_a_wrong_case() 
         assert_eq!(aver::proof_kernel::verdict(&text), Ok(law.to_string()));
         assert!(text.contains("(listcases values "), "{law}: {text}");
         // The empty case read as if the `when` held there.
-        let wrong = "(compute (op != (list) (list)) (b false))";
-        assert!(text.contains(wrong), "{law}: {text}");
-        let mutant = text.replacen(wrong, "(compute (op != (list) (list)) (b true))", 1);
+        let wrong = "(compute (bi Bool.not (b true)) (b false))";
+        let mutant = mutate_proof(&text, wrong, "(compute (bi Bool.not (b true)) (b true))");
+        assert_ne!(mutant, text, "{law}: mutation changed nothing");
         let refused = aver::proof_kernel::verdict(&mutant);
         assert!(
             refused
@@ -8790,7 +8847,7 @@ fn a_local_spelled_like_a_module_binding_is_not_read_as_the_binding() {
         .expect("a script for seven.isSeven")
         .1;
     for expected in [
-        "(obligation seven.isSeven ((n int)) (none) (call seven (v n)) (i 7))",
+        "(obligation seven.isSeven (plain) ((n int)) (none) (call seven (v n)) (i 7))",
         "(def readsN () int () (v .n))",
         "(const .n int (i 7))",
     ] {
@@ -8860,7 +8917,7 @@ fn a_law_about_a_refined_given_is_cited_only_at_a_value_its_type_admits() {
     let always = script("isNonNegative.always");
     for expected in [
         format!(
-            "(obligation isNonNegative.always ((n (named Natural))) {holds} (call isNonNegative (v n)) (b true))"
+            "(obligation isNonNegative.always (plain) ((n (named Natural))) {holds} (call isNonNegative (v n)) (b true))"
         ),
         format!("(have refined1 {holds} (hyp when) "),
     ] {
@@ -8869,7 +8926,7 @@ fn a_law_about_a_refined_given_is_cited_only_at_a_value_its_type_admits() {
     // With a `when` of its own, the line about the given comes first.
     let under_cap = script("atMost.underCap");
     let expected = format!(
-        "(obligation atMost.underCap ((n (named Natural)) (cap int)) (bi Bool.and {holds} (op <= (get (v n) value) (v cap))) "
+        "(obligation atMost.underCap (plain) ((n (named Natural)) (cap int)) (bi Bool.and {holds} (op <= (get (v n) value) (v cap))) "
     );
     assert!(
         under_cap.contains(&expected),
@@ -8877,7 +8934,7 @@ fn a_law_about_a_refined_given_is_cited_only_at_a_value_its_type_admits() {
     );
     // A citing script states the cited law with that premise.
     let cited = format!(
-        "(law isNonNegative.always ((n (named Natural))) {holds} (call isNonNegative (v n)) (b true))"
+        "(law isNonNegative.always (plain) ((n (named Natural))) {holds} (call isNonNegative (v n)) (b true))"
     );
     let citing = script("holds.ofNonNegative");
     assert!(citing.contains(&cited), "missing `{cited}`\n{citing}");
@@ -8886,17 +8943,22 @@ fn a_law_about_a_refined_given_is_cited_only_at_a_value_its_type_admits() {
     let minus_one = "(rec Natural (value (neg (i 1))))";
     let at_minus_one = |law: &str, premise: &str| {
         format!(
-            "(steps 18\n (obligation holds.ofMinusOne ((x int)) (none) (call isNonNegative {minus_one}) (b true))\n (defs)\n (consts)\n (sums)\n (recs\n  (rec Natural eq (value int)))\n (sigs\n  (isNonNegative ((named Natural)) bool))\n (laws\n  {law})\n (proof (law isNonNegative.always ((n {minus_one})){premise})))\n"
+            "(steps 22\n (obligation holds.ofMinusOne (plain) ((x int)) (none) (call isNonNegative {minus_one}) (b true))\n (defs)\n (consts)\n (sums)\n (recs\n  (rec Natural eq (value int)))\n (sigs\n  (isNonNegative ((named Natural)) bool ()))\n (shrinks)\n (laws\n  {law})\n (proof (law isNonNegative.always ((n {minus_one})){premise})))\n"
         )
     };
     let computed = format!(" (compute (op >= (get {minus_one} value) (i 0)) (b true))");
     for premise in ["", computed.as_str()] {
         let verdict = aver::proof_kernel::verdict(&at_minus_one(&cited, premise));
-        assert!(verdict.is_err(), "premise `{premise}`: {verdict:?}");
+        assert!(
+            verdict
+                .as_ref()
+                .is_err_and(|why| why.starts_with("step proof")),
+            "premise `{premise}`: {verdict:?}"
+        );
     }
     // Stated without the premise, as it was before, the same citation is
     // accepted: the premise is what keeps the false law open.
-    let unstated = "(law isNonNegative.always ((n (named Natural))) (none) (call isNonNegative (v n)) (b true))";
+    let unstated = "(law isNonNegative.always (plain) ((n (named Natural))) (none) (call isNonNegative (v n)) (b true))";
     assert_eq!(
         aver::proof_kernel::verdict(&at_minus_one(unstated, "")),
         Ok("holds.ofMinusOne".to_string())
@@ -8923,8 +8985,8 @@ fn a_record_any_module_may_construct_is_not_a_refined_type() {
     assert_eq!(
         obligations,
         [
-            "(obligation isNonNegative.whenChecked ((n (named Natural))) (op >= (get (v n) value) (i 0)) (call isNonNegative (v n)) (b true))",
-            "(obligation same.isItself ((n (named Natural))) (none) (call same (v n)) (v n))"
+            "(obligation isNonNegative.whenChecked (plain) ((n (named Natural))) (op >= (get (v n) value) (i 0)) (call isNonNegative (v n)) (b true))",
+            "(obligation same.isItself (plain) ((n (named Natural))) (none) (call same (v n)) (v n))"
         ]
     );
     let out = scratch("refined-givens-open-lean");

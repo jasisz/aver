@@ -1,0 +1,31 @@
+{"synthetic": false,
+ "schemaVersion": "2025-09-10",
+ "outputs":
+ {"o": ["5a2c34df763f0de7.olean"],
+  "m": false,
+  "i": "832fb6d4f1997914.ilean",
+  "c": "fe0622cd60e4dd62.c"},
+ "log":
+ [{"message":
+   ".> LEAN_PATH=/private/tmp/claude-502/s/325774392664/scratchpad/aver-nested/tests/fixtures/lw.kYEs/.lake/build/lib/lean /Users/szymon.tezewski/.elan/toolchains/leanprover--lean4---v4.35.0/bin/lean /private/tmp/claude-502/s/325774392664/scratchpad/aver-nested/tests/fixtures/lw.kYEs/AverCommon.lean -o /private/tmp/claude-502/s/325774392664/scratchpad/aver-nested/tests/fixtures/lw.kYEs/.lake/build/lib/lean/AverCommon.olean -i /private/tmp/claude-502/s/325774392664/scratchpad/aver-nested/tests/fixtures/lw.kYEs/.lake/build/lib/lean/AverCommon.ilean -c /private/tmp/claude-502/s/325774392664/scratchpad/aver-nested/tests/fixtures/lw.kYEs/.lake/build/ir/AverCommon.c --setup /private/tmp/claude-502/s/325774392664/scratchpad/aver-nested/tests/fixtures/lw.kYEs/.lake/build/ir/AverCommon.setup.json --json",
+   "level": "trace"}],
+ "inputs":
+ [["deps",
+   [["inductiononlistwhen/AverProof:extraDep",
+     [["@inductiononlistwhen:extraDep", "00000000000006bb"]]],
+    ["imports", "00000000000006bb"]]],
+  ["libs",
+   [["import dynlibs", "00000000000006bb"],
+    ["package external libraries", "00000000000006bb"],
+    ["module dynlibs", "00000000000006bb"],
+    ["module plugins", "00000000000006bb"]]],
+  ["Lean 4.35.0, commit eb6cafb7290e8bd5f2937522d8d804f58f02bafc",
+   "407ce514b71d5a10"],
+  ["/private/tmp/claude-502/s/325774392664/scratchpad/aver-nested/tests/fixtures/lw.kYEs/AverCommon.lean",
+   "991c4ae5352eeecd"],
+  ["options", "00000000000006bb"],
+  ["isModule: false", "feefd2a0d3a1847e"],
+  ["Module.name: AverCommon", "ddd91df128776014"],
+  ["Package.id?: (some inductiononlistwhen)", "98b793dcc1d6ed97"],
+  ["Module.leanArgs: #[]", "00000000000006bb"]],
+ "depHash": "2c273e593276ccb0"}

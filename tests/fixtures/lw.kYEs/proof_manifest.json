@@ -1,0 +1,183 @@
+{
+  "backend": "lean",
+  "definitions": {
+    "AverCommon.(priority": "8f480bc76e3430e13bd3a6b60cb81034",
+    "AverCommon.and_elim_l": "4cda442d9f833306d614be5d8fe01fed",
+    "AverCommon.and_elim_r": "e7e4d763eb9f10936a4ceb07c8049304",
+    "AverCommon.and_false_l": "4bac7edc9ffacf3b1eddb3965c179653",
+    "AverCommon.and_false_r": "4547dbe701846c78dffb2aa3d75483b5",
+    "AverCommon.and_true_l": "9dc7390f30c7a787a9cfc722c0640d7d",
+    "AverCommon.and_true_r": "7ae784281fd0dc4fe9cfe2080f96ff89",
+    "AverCommon.beq_refl": "53d2473352cea6cd4a99b8a69d4c44b7",
+    "AverCommon.beq_symm": "4c10a22b920fe36217e77c3c61cef673",
+    "AverCommon.bool_cases": "695e907317c63bec0c0141ad1f1a8cda",
+    "AverCommon.div_mod_recompose": "045a1e6c7d07ed43d1e57b46f847ddd8",
+    "AverCommon.div_range": "7c02d4a0ce4a81724fc579e090ec3150",
+    "AverCommon.ediv_lt": "0f4e7ecc898da483a62451cef943fb58",
+    "AverCommon.eq_false_of_gt": "d132e64d9ab8712e54739b25bab590b4",
+    "AverCommon.eq_false_of_lt": "e0cebfde5e8810584a4232d7d1891078",
+    "AverCommon.eq_of_beq": "c17cd8b9c8616d6aa5fc3079ed3933a2",
+    "AverCommon.eq_of_le_ge": "28cc905b0201aecd0899b858251d1d4c",
+    "AverCommon.int_abs_neg": "70d3a36470c36b2c9eb58392cee76329",
+    "AverCommon.int_abs_nonneg": "7bb6745e5eb4721592c7983d40d80ef9",
+    "AverCommon.int_div_ok": "26ec9942d3344e46f3781cbe85e79b47",
+    "AverCommon.int_max_gt": "b0b847a6b82ce41dbde234372933eba0",
+    "AverCommon.int_max_le": "235a7c85812afe234cdc2f7cc83821b8",
+    "AverCommon.int_measure_induct": "9508fbc53b5d66a99346a13dcdefa354",
+    "AverCommon.int_min_gt": "ba0795fcf5602c4741539d87009fbf04",
+    "AverCommon.int_min_le": "f78fed855105dc12a88d8ff1be87cfe1",
+    "AverCommon.int_mod_ok": "cf6ff4e652b539e0b25aa93c342c4f33",
+    "AverCommon.lex_less": "e2b3b2924a94a340e418222df4421597",
+    "AverCommon.list_concat_cons": "19100a2871145c96d4f9c49f6b1df5d5",
+    "AverCommon.list_concat_nil": "9fbf35871ee6a277dad7dd8cfc7c3813",
+    "AverCommon.list_contains_cons_found": "ddf844059b1df49f3ae97d0bac9fca89",
+    "AverCommon.list_contains_cons_other": "db0125a25659a561e0b029d29d0a541b",
+    "AverCommon.list_contains_nil": "4b88d50ccfd3cb5c6f06ac5fb224c011",
+    "AverCommon.list_drop_cons_gt": "54369ffcb2bc41190a52632aa1328ef7",
+    "AverCommon.list_drop_cons_le": "b2254610a4472ffc3d3223fca888d629",
+    "AverCommon.list_drop_nil": "f36174d02e6a7732e39e4d16a22c44d3",
+    "AverCommon.list_len_cons": "010d599cf2808d531a81fb3f820d88ea",
+    "AverCommon.list_length_induct": "35cf29ec133319acf2035947209342de",
+    "AverCommon.list_measure_induct": "3de548e5c33eb5e0da57159ff1076c22",
+    "AverCommon.list_reverse_cons": "2d477d62febf52835f956a2b528f619a",
+    "AverCommon.list_take_cons_gt": "67b39897e25d45423ba43fff775032a9",
+    "AverCommon.list_take_cons_le": "40f50394eb03339b1c44e69244dbf311",
+    "AverCommon.list_take_nil": "b37949873cc8b44b41005c45ddfe3aef",
+    "AverCommon.measure_below": "ed8bbac5236b97fd84c1f3757bdc09c5",
+    "AverCommon.measure_below_acc": "0f52dd84036dd5a5fc3340f3de131444",
+    "AverCommon.measure_induct": "9212a608e5106eedfccd58f8ddc41b96",
+    "AverCommon.mod_range": "e3755dcecf7a24e82eaa123c0cbcdf16",
+    "AverCommon.mul_nonneg": "f5909544f1ee1892d3b4ca2b76b3ae88",
+    "AverCommon.ne_def": "bad105e77af5010b33a6451824ae9ddb",
+    "AverCommon.none_negative": "155e8a22eb20cb89461b1e09d92bb97d",
+    "AverCommon.none_negative_rest": "6604cf033467e438c860278503ee0445",
+    "AverCommon.none_negative_same": "c0b9ceec4a062d998e07589da17500b7",
+    "AverCommon.or_false_l": "c6c01730d16f7d7c8d2fc3aff085e5b6",
+    "AverCommon.or_false_r": "7e3b808f8c29cf4cee25469b591000f7",
+    "AverCommon.or_true_l": "02de6e97e0d054a7ab7fc193e50717a8",
+    "AverCommon.or_true_r": "03d0bce6e57426c1ec14857ebc1e42f0",
+    "AverCommon.pos_of_ge_lit_true": "2ed2c271731e430d3bb8f2ac69692968",
+    "AverCommon.pos_of_gt_lit_true": "4e86db3f6bde473d2f94dc8a0a94a943",
+    "AverCommon.pos_of_gt_true": "f369b162612700ccc3a55489892b86d3",
+    "AverCommon.pos_of_le_false": "dade54be9c304e3601b8f5d40c3c60f2",
+    "AverCommon.pos_of_le_lit_false": "ee9b1a1ea59f19645a57f1c516abf732",
+    "AverCommon.pos_of_lt_lit_false": "6f165d15a6f399df9b6ff40b7dcb7f0e",
+    "AverCommon.size_measure_induct": "3dd3fe01caeef3cb16cb9a40c25070f8",
+    "AverCommon.sub_one_lt": "60913aa73102cb2d8dbc7f6c3e2fe812",
+    "AverCommon.vector_get_cons_next": "48b3aa8a4915f31eb1330c6b751b310e",
+    "AverCommon.vector_get_cons_zero": "4a432a9a46682d1ff3287b50ea210ec3",
+    "AverCommon.vector_get_negative": "9c5451510da93ed88b25641198a42e0a",
+    "AverCommon.vector_get_new": "b0beea594d304261650d1c2a2ce510cb",
+    "AverCommon.vector_get_nil": "798d541e9d601df87656a7b23f1ccda6",
+    "AverCommon.vector_get_past_end": "944502b62443b96653fc6cb5a9d9bdda",
+    "AverCommon.vector_get_set_other": "f7602e5ceacbd8eb9c2edad075837a73",
+    "AverCommon.vector_get_set_same": "3b4e198cce000ba5385586285f92deae",
+    "AverCommon.vector_len_as_list": "8bcd4433441171617dd1647da200c937",
+    "AverCommon.vector_len_new": "5e67dedb884d3d2937e091eddec47474",
+    "AverCommon.vector_len_set": "18f1a27abc88d0697b9ddf2ad3ca78cc",
+    "AverCommon.vector_of_list_to_list": "7317e991e9df493c8e8775297ee06f61",
+    "AverCommon.vector_set_out_of_range": "afffbbde5ea01c1ad19d42ce32d71510",
+    "AverCommon.vector_to_list_at": "d0259509bb5f996b4fcb33424cf72f7e",
+    "AverCommon.vector_to_list_of_list": "57da30f51dd5b35d1910135528fa35e6",
+    "AverCommon.vector_to_list_set": "7ef848a5ce019f3e5e0109d1b020781b",
+    "InductionOnListWhen.__aver_reason_and_sum_law_exceedsWhenPositive": "bac0831160108252c4037b140dd3b5d0",
+    "InductionOnListWhen.__aver_reason_and_sum_law_ofOneMoreWhenPositive": "2e9ed4558d126f10dada0a9a67138380",
+    "InductionOnListWhen.__aver_reason_and_sum_law_ofOneMoreWhenShort": "6dfeb6fcdc3754513361b5ee7247cb52",
+    "InductionOnListWhen.__aver_reason_and_sum_law_offByOneWhenPositive": "3b55a66fa03aa3b867ee3031e2c3df4a",
+    "InductionOnListWhen.allPos": "0f49023e1e1d99811c332f630cf57713",
+    "InductionOnListWhen.len": "3063fd6016f3c94aa596244481a0b469",
+    "InductionOnListWhen.sum": "655b029962cf6f823c0d1b2c9da146dc",
+    "InductionOnListWhen.total": "718f76d1a96431f53010456baefb0a47"
+  },
+  "laws": [
+    {
+      "axioms": [
+        "sorryAx"
+      ],
+      "backend": "lean",
+      "law": "sum.exceedsWhenPositive",
+      "theorem": "InductionOnListWhen.sum_law_exceedsWhenPositive",
+      "tier": "failed"
+    },
+    {
+      "axioms": [
+        "Quot.sound",
+        "propext"
+      ],
+      "backend": "lean",
+      "law": "sum.ofOneMoreWhenPositive",
+      "theorem": "InductionOnListWhen.sum_law_ofOneMoreWhenPositive",
+      "tier": "universal"
+    },
+    {
+      "axioms": [
+        "Quot.sound",
+        "propext"
+      ],
+      "backend": "lean",
+      "law": "sum.ofOneMoreWhenShort",
+      "theorem": "InductionOnListWhen.sum_law_ofOneMoreWhenShort",
+      "tier": "universal"
+    },
+    {
+      "axioms": [
+        "sorryAx"
+      ],
+      "backend": "lean",
+      "law": "sum.offByOneWhenPositive",
+      "theorem": "InductionOnListWhen.sum_law_offByOneWhenPositive",
+      "tier": "failed"
+    }
+  ],
+  "obligations": [
+    {
+      "axioms": [
+        "sorryAx"
+      ],
+      "backend": "lean",
+      "law": "sum.exceedsWhenPositive.implication",
+      "theorem": "InductionOnListWhen.__aver_reason_sum_law_exceedsWhenPositive_implication",
+      "tier": "failed"
+    },
+    {
+      "axioms": [
+        "Quot.sound",
+        "propext"
+      ],
+      "backend": "lean",
+      "law": "sum.ofOneMoreWhenPositive.implication",
+      "theorem": "InductionOnListWhen.__aver_reason_sum_law_ofOneMoreWhenPositive_implication",
+      "tier": "universal"
+    },
+    {
+      "axioms": [
+        "Quot.sound",
+        "propext"
+      ],
+      "backend": "lean",
+      "law": "sum.ofOneMoreWhenShort.implication",
+      "theorem": "InductionOnListWhen.__aver_reason_sum_law_ofOneMoreWhenShort_implication",
+      "tier": "universal"
+    },
+    {
+      "axioms": [
+        "sorryAx"
+      ],
+      "backend": "lean",
+      "law": "sum.offByOneWhenPositive.implication",
+      "theorem": "InductionOnListWhen.__aver_reason_sum_law_offByOneWhenPositive_implication",
+      "tier": "failed"
+    }
+  ],
+  "scripts": {
+    "sum.exceedsWhenPositive": "563db00b39a1d401115657338339de9f",
+    "sum.exceedsWhenPositive.implication": "748dcce143d935d4408dd901a9455f30",
+    "sum.ofOneMoreWhenPositive": "55913810374b2df1ff063b4f081253a0",
+    "sum.ofOneMoreWhenPositive.implication": "0158b8abf2127710a7cd841fa3fe568f",
+    "sum.ofOneMoreWhenShort": "11b2b4aec4fb744ed925a034e5721a26",
+    "sum.ofOneMoreWhenShort.implication": "b2088185e3fdc79342e1ce16bafcb56d",
+    "sum.offByOneWhenPositive": "5b5a1b8c8848ad5232dd9d369f14f084",
+    "sum.offByOneWhenPositive.implication": "b2beeeb59998fe4d4935f5326c25c378"
+  },
+  "version": 1
+}
