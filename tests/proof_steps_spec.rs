@@ -7993,8 +7993,8 @@ fn both_kernels_read_a_hypothesis_as_evaluated_and_refuse_a_wrong_evaluation() {
         ),
         mutate_proof(
             &read("sorted.consUnderItsHead"),
-            "(rule bool.and.elim_l ((a (call lessEq (v z) (v a_c0)))",
-            "(rule bool.and.elim_r ((a (call lessEq (v z) (v a_c0)))",
+            "(rule bool.and.elim_l ((a (call lessEq (v z) (v b_c0)))",
+            "(rule bool.and.elim_r ((a (call lessEq (v z) (v b_c0)))",
         ),
         mutate_proof(
             &read("has.nothingKeepsNone"),
