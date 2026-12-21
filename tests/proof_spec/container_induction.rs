@@ -403,7 +403,8 @@ fn proof_lean_container_induction_three_fn_scc_via_tail_call_declines() {
     // the SCC walker missed that edge, under-computed the SCC to `{size, sizeList}`
     // and WRONGLY ADMITTED the shape (emitting `size.induct`, then sorry-flooring).
     // The recognizer must now see the tail edge and DECLINE at recognition — no
-    // `motive2` emitted, no red build.
+    // `motive2` emitted, no red build. The law itself now closes by proof
+    // steps, which see every edge of the group, tail calls included.
     let Some((summary, lean)) = check_container(SCC3_SRC, "TreeScc3.lean", "aver-container-scc3")
     else {
         return;
@@ -413,8 +414,8 @@ fn proof_lean_container_induction_three_fn_scc_via_tail_call_declines() {
             summary["universal"].as_bool(),
             summary["build_errors"].as_u64(),
         ),
-        (Some(false), Some(0)),
-        "the 3-fn SCC law must decline (universal:false) without going red \
+        (Some(true), Some(0)),
+        "the 3-fn SCC law closes by steps without going red \
          (build_errors:0):\n{lean}"
     );
     assert!(
@@ -430,7 +431,8 @@ fn proof_lean_container_induction_non_canonical_arm_order_declines() {
     // arm FIRST shifts the joint `f.induct` case numbering, so the positional
     // closers would sorry-floor. The recognizer requires canonical leaf-first /
     // nil-first order and declines anything else at recognition — no `motive2`
-    // emitted, bounded fallback, never a red build.
+    // emitted, never a red build. The law itself now closes by proof steps,
+    // which follow the match by its constructors and do not depend on order.
     let Some((summary, lean)) = check_container(SWAP_SRC, "TreeSwap.lean", "aver-container-swap")
     else {
         return;
@@ -440,8 +442,8 @@ fn proof_lean_container_induction_non_canonical_arm_order_declines() {
             summary["universal"].as_bool(),
             summary["build_errors"].as_u64(),
         ),
-        (Some(false), Some(0)),
-        "the node-arm-first law must decline (universal:false) without going red \
+        (Some(true), Some(0)),
+        "the node-arm-first law closes by steps without going red \
          (build_errors:0):\n{lean}"
     );
     assert!(

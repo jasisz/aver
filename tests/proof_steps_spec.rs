@@ -6228,11 +6228,23 @@ fn lean_checks_the_nonempty_facts_and_the_list_splits() {
         assert_eq!(summary["closed_by"][law], "steps", "{law}: {summary}");
     }
     let common = fs::read_to_string(out.join("AverCommon.lean")).unwrap();
-    for theorem in [
-        "theorem AverFacts.list_prepend_notEmpty {α : Type} [BEq α] [LawfulBEq α] (x : α) (t : List α) :",
-        "theorem AverFacts.list_concat_notEmpty {α : Type} [BEq α] [LawfulBEq α] (a : List α) (x : α) (b : List α) :",
+    // A fact is written once, and only when a proof cites it. A split on a
+    // cons cell now settles the prepend case without the prepend fact.
+    for (theorem, cited) in [
+        (
+            "theorem AverFacts.list_prepend_notEmpty {α : Type} [BEq α] [LawfulBEq α] (x : α) (t : List α) :",
+            false,
+        ),
+        (
+            "theorem AverFacts.list_concat_notEmpty {α : Type} [BEq α] [LawfulBEq α] (a : List α) (x : α) (b : List α) :",
+            true,
+        ),
     ] {
-        assert_eq!(common.matches(theorem).count(), 1, "{common}");
+        let count = common.matches(theorem).count();
+        assert!(
+            count <= 1 && (count == 1 || !cited),
+            "{theorem}: {count}\n{common}"
+        );
     }
     let _ = fs::remove_dir_all(out);
 }

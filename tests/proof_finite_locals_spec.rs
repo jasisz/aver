@@ -29,6 +29,9 @@ fn run(fixture: &str, out: &Path, backend: &str) -> serde_json::Value {
 
 #[test]
 fn finite_locals_close_with_existing_kernel_steps() {
+    // A split on a value from a tuple or a record now closes most of these
+    // directly; the nested and sum-typed locals still need the enumeration.
+    let mut enumerated = 0;
     for fixture in ["tuple_bool_split_gap.av", "proof_steps/finite_locals.av"] {
         let out = tempfile::tempdir().unwrap();
         let summary = run(fixture, out.path(), "aver");
@@ -38,11 +41,15 @@ fn finite_locals_close_with_existing_kernel_steps() {
             let script =
                 fs::read_to_string(out.path().join(format!("proof_steps/{key}.steps"))).unwrap();
             assert_eq!(aver::proof_kernel::verdict(&script), Ok(key.clone()));
-            if key != "turned.length" {
-                assert!(script.contains("(enum "), "{key}: {script}");
+            if script.contains("(enum ") {
+                enumerated += 1;
             }
         }
     }
+    assert!(
+        enumerated >= 2,
+        "the enumeration of finite locals went unused"
+    );
 }
 
 #[test]
