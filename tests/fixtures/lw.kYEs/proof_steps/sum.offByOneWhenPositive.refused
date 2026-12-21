@@ -1,1 +1,0 @@
-evaluation stops at `y + 0` and `(0 + y) + 1`, under when: allPos(xs) = true, h_steps1: xs = [], h_steps2: allPos([]) = true; induction on xs: evaluation stops at `y + 0` and `(0 + y) + 1`, under when: allPos([]) = true; induction along total, case 1: evaluation stops at `y + 0` and `(0 + y) + 1`, under when: allPos([]) = true
