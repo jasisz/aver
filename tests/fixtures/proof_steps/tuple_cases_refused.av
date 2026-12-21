@@ -1,0 +1,18 @@
+module TupleCasesRefused
+    intent = "Eliminating a tuple gives no facts about its arbitrary fields."
+
+fn first(pair: Tuple<Int, Int>) -> Int
+    match pair
+        (left, right) -> left
+
+fn second(pair: Tuple<Int, Int>) -> Int
+    match pair
+        (left, right) -> right
+
+verify first law notAlwaysZero
+    given pair: Tuple<Int, Int> = [(1, 2)]
+    first(pair) => 0
+
+verify first law notAlwaysSecond
+    given pair: Tuple<Int, Int> = [(1, 2)]
+    first(pair) => second(pair)

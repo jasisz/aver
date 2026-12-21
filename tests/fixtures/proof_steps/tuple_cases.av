@@ -1,0 +1,66 @@
+module TupleCases
+    intent = "Tuple elimination retains every field, including unrestricted and nested fields."
+
+fn keep(pair: Tuple<Int, Int>) -> Tuple<Int, Int>
+    match pair
+        (first, second) -> (first, second)
+
+verify keep law identity
+    given pair: Tuple<Int, Int> = [(1, 2)]
+    keep(pair) => pair
+
+fn turn(pair: Tuple<Bool, List<Int>>) -> Tuple<List<Int>, Bool>
+    match pair
+        (flag, values) -> (values, flag)
+
+fn back(pair: Tuple<List<Int>, Bool>) -> Tuple<Bool, List<Int>>
+    match pair
+        (values, flag) -> (flag, values)
+
+verify turn law roundtrip
+    given pair: Tuple<Bool, List<Int>> = [(true, [1])]
+    back(turn(pair)) => pair
+
+fn keepFour(value: Tuple<Int, List<Int>, Bool, String>) -> Tuple<Int, List<Int>, Bool, String>
+    match value
+        (number, values, flag, text) -> (number, values, flag, text)
+
+verify keepFour law identity
+    given value: Tuple<Int, List<Int>, Bool, String> = [(1, [2], false, "three")]
+    keepFour(value) => value
+
+record Box
+    value: Int
+
+type Choice
+    Empty
+    Full(Int)
+
+fn keepData(value: Tuple<Box, Choice, Vector<Int>, Option<Int>, Result<Int, String>, Map<Int, String>, Unit, Float>) -> Tuple<Box, Choice, Vector<Int>, Option<Int>, Result<Int, String>, Map<Int, String>, Unit, Float>
+    match value
+        (box, choice, vector, option, result, map, unit, floating) -> (box, choice, vector, option, result, map, unit, floating)
+
+verify keepData law identity
+    given value: Tuple<Box, Choice, Vector<Int>, Option<Int>, Result<Int, String>, Map<Int, String>, Unit, Float> = [(Box(value = 1), Choice.Full(2), Vector.fromList([3]), Option.Some(4), Result.Ok(5), Map.fromList([(1, "one")]), Unit, 1.5)]
+    keepData(value) => value
+
+fn keepNested(value: Tuple<Bool, Tuple<String, List<Int>, Int>>) -> Tuple<Bool, Tuple<String, List<Int>, Int>>
+    match value
+        (flag, inner) -> match inner
+            (text, values, number) -> (flag, (text, values, number))
+
+verify keepNested law identity
+    given value: Tuple<Bool, Tuple<String, List<Int>, Int>> = [(true, ("a", [2], 3))]
+    keepNested(value) => value
+
+fn last(value: Tuple<Int, Bool, List<Int>>) -> List<Int>
+    match value
+        (_, _, values) -> values
+
+fn lastAgain(value: Tuple<Int, Bool, List<Int>>) -> List<Int>
+    match value
+        (ignored, flag, items) -> items
+
+verify last law same
+    given value: Tuple<Int, Bool, List<Int>> = [(1, false, [2])]
+    last(value) => lastAgain(value)

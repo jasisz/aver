@@ -1,0 +1,54 @@
+module ShrinksSplitCases
+    intent = "Termination combines a list split, a Bool split, and unfolding a measure helper."
+    exposes [walk, stuck]
+    effects []
+
+fn pending(changed: Bool) -> Int
+    match changed
+        true -> 1
+        false -> 0
+
+fn unlit(bits: List<Bool>) -> Int
+    match bits
+        [] -> 0
+        [bit, ..rest] -> match bit
+            true -> unlit(rest)
+            false -> 1 + unlit(rest)
+
+fn ready(one: Int) -> Bool
+    0 <= one
+
+fn allReady(items: List<Int>) -> Bool
+    match items
+        [] -> true
+        [one, ..rest] -> Bool.and(ready(one), allReady(rest))
+
+fn workState(todo: List<Int>, restart: List<Int>) -> Bool
+    Bool.and(allReady(todo), allReady(restart))
+
+fn walk(bits: List<Bool>, todo: List<Int>, changed: Bool, restart: List<Int>) -> Int
+    match todo
+        [] -> match changed
+            true -> walk(bits, restart, false, restart)
+            false -> 0
+        [_, ..rest] -> walk(bits, rest, changed, restart)
+
+verify walk law ends
+    when workState(todo, restart)
+    shrinks
+        unlit(bits)
+        pending(changed)
+        List.len(todo)
+
+fn stuck(bits: List<Bool>, todo: List<Int>, changed: Bool, restart: List<Int>) -> Int
+    match todo
+        [] -> match changed
+            true -> stuck(bits, restart, true, restart)
+            false -> 0
+        [_, ..rest] -> stuck(bits, rest, changed, restart)
+
+verify stuck law ends
+    shrinks
+        unlit(bits)
+        pending(changed)
+        List.len(todo)

@@ -807,6 +807,7 @@ fn empty_ctx_with_verify_law() -> CodegenContext {
                 using: None,
                 induction: None,
                 by_plan: None,
+                shrinks: None,
                 sample_guards: vec![],
             })),
             trace: false,
@@ -1580,6 +1581,7 @@ fn transpile_auto_proves_reflexive_law_with_rfl() {
                 using: None,
                 induction: None,
                 by_plan: None,
+                shrinks: None,
                 sample_guards: vec![],
             })),
             trace: false,
@@ -1650,6 +1652,7 @@ fn transpile_auto_proves_identity_law_for_int_add_wrapper() {
                 using: None,
                 induction: None,
                 by_plan: None,
+                shrinks: None,
                 sample_guards: vec![],
             })),
             trace: false,
@@ -1767,6 +1770,7 @@ fn transpile_auto_proves_associative_law_for_int_add_wrapper() {
                 using: None,
                 induction: None,
                 by_plan: None,
+                shrinks: None,
                 sample_guards: vec![],
             })),
             trace: false,
@@ -1852,6 +1856,7 @@ fn transpile_auto_proves_sub_laws() {
                 using: None,
                 induction: None,
                 by_plan: None,
+                shrinks: None,
                 sample_guards: vec![],
             })),
             trace: false,
@@ -1923,6 +1928,7 @@ fn transpile_auto_proves_sub_laws() {
                 using: None,
                 induction: None,
                 by_plan: None,
+                shrinks: None,
                 sample_guards: vec![],
             })),
             trace: false,
@@ -2031,6 +2037,7 @@ fn transpile_auto_proves_unary_wrapper_equivalence_law() {
                 using: None,
                 induction: None,
                 by_plan: None,
+                shrinks: None,
                 sample_guards: vec![],
             })),
             trace: false,
@@ -2175,6 +2182,7 @@ fn transpile_auto_proves_direct_map_set_laws() {
                 using: None,
                 induction: None,
                 by_plan: None,
+                shrinks: None,
                 sample_guards: vec![],
             })),
             trace: false,
@@ -2242,6 +2250,7 @@ fn transpile_auto_proves_direct_map_set_laws() {
                 using: None,
                 induction: None,
                 by_plan: None,
+                shrinks: None,
                 sample_guards: vec![],
             })),
             trace: false,
@@ -2573,6 +2582,7 @@ fn transpile_auto_proves_map_update_laws() {
                 using: None,
                 induction: None,
                 by_plan: None,
+                shrinks: None,
                 sample_guards: vec![],
             })),
             trace: false,
@@ -2646,6 +2656,7 @@ fn transpile_auto_proves_map_update_laws() {
                 using: None,
                 induction: None,
                 by_plan: None,
+                shrinks: None,
                 sample_guards: vec![],
             })),
             trace: false,
@@ -2759,6 +2770,7 @@ fn transpile_parenthesizes_negative_int_call_args_in_law_samples() {
                 using: None,
                 induction: None,
                 by_plan: None,
+                shrinks: None,
                 sample_guards: vec![],
             })),
             trace: false,
@@ -2844,6 +2856,7 @@ fn verify_law_numbering_is_scoped_per_law_name() {
                 using: None,
                 induction: None,
                 by_plan: None,
+                shrinks: None,
                 sample_guards: vec![],
             })),
             trace: false,
@@ -5052,8 +5065,10 @@ fn forwarded_pair_measure_is_unchanged_by_the_edge_analysis() {
         ],
         "{lean}"
     );
+    // The measures above are unchanged. The shared tactic gained indexed
+    // and vector-size support for nested recursion, so its spelling changed.
     assert!(lean.contains(
-        "  decreasing_by all_goals (first | decreasing_tactic | (simp_wf; (try simp only [AverMap.entries, AverMap.fromList]); (try simp_all); first | omega | (constructor <;> first | rfl | omega)))"
+        "  decreasing_by all_goals (first | decreasing_tactic | (simp_wf; (try dsimp +zetaDelta only at *); (try have := AverMeasure.indexed_size (by assumption)); (try simp only [AverMap.entries, AverMap.fromList]); (try simp_all [AverMeasure.array_size_eq]); first | omega | (grind [→ AverMeasure.array_get_size, AverMeasure.array_size_eq]) | (constructor <;> first | rfl | omega)))"
     ));
 }
 
@@ -5691,6 +5706,7 @@ mod untranslate_context;
 mod citation_probe;
 
 mod decidable_normalization;
+mod nested_unfold;
 mod waterfall;
 
 /// `Wait.poll<K>` has an oracle generic over its key type. Lifting an
@@ -5879,6 +5895,7 @@ verify identity law openAfterPlan
     theorem.steps = Some(crate::ir::proof_steps::Script {
         obligation: crate::ir::proof_steps::Obligation {
             key: "identity.closedByPlan".into(),
+            ends: None,
             givens: vec!["n".into()],
             types: Vec::new(),
             finite: Vec::new(),
@@ -5892,6 +5909,7 @@ verify identity law openAfterPlan
         defs: Vec::new(),
         consts: Vec::new(),
         laws: Vec::new(),
+        shrinks: Vec::new(),
         decls: Default::default(),
         sigs: Vec::new(),
         proof: crate::ir::proof_steps::Proof::Refl(lhs),

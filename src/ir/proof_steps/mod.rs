@@ -25,12 +25,14 @@ pub mod induct;
 pub mod kernel_builtins;
 pub mod linear;
 mod linear_fast;
+pub(crate) mod measure;
 pub mod read;
 pub mod ring;
 pub mod rules;
 pub mod sexpr;
 pub mod shared;
 pub mod show;
+pub mod structural;
 pub mod term;
 pub mod trust;
 
@@ -40,7 +42,7 @@ pub use term::Term;
 use crate::ir::identity::FnId;
 
 /// Version of the step data. Bump on any change a replayer could observe.
-pub const FORMAT_VERSION: u32 = 16;
+pub const FORMAT_VERSION: u32 = 22;
 
 /// The types a script declares for the kernel's type checks: every sum
 /// (each constructor with its field types) and every record (each field
@@ -92,6 +94,9 @@ pub struct LawRef {
     /// `fn.law` as written in the source, qualified by module when the
     /// law lives in a dependency (`Domain.Message.littleEndian.lowDigitStep`).
     pub key: String,
+    /// The function whose explicit termination this law proves. Ordinary
+    /// equational laws and builtin facts carry `None`.
+    pub ends: Option<FnId>,
     pub givens: Vec<String>,
     /// The type of each given, by name; a given without one is written
     /// as a hole (a builtin fact's list given, which holds anything).
@@ -171,12 +176,35 @@ pub struct Const {
     pub value: Term,
 }
 
+/// One claim of [`Proof::Measure`]: the law, under the key its hypothesis is
+/// cited by, the entries of its measure over the law's givens, and its proof.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MeasureClaim {
+    pub law: LawRef,
+    pub entries: Vec<Term>,
+    pub proof: Proof,
+}
+
 /// One proof step. Each variant proves exactly one equation, computable
 /// from the variant's own data plus the definitions, cited laws and
 /// hypotheses in scope; the equation is written out wherever the rule
 /// alone does not determine it.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Proof {
+    /// All ordinary goals reconstructed for a complete recursive group.
+    /// Only a whole script can publish a selected result or shrinks law.
+    Joint {
+        root: FnId,
+        results: Vec<LawRef>,
+        goals: Vec<Proof>,
+        evidence: Vec<Script>,
+    },
+    /// Induction on a lexicographic Int measure, for every claim at once.
+    /// Each claim's proof may cite every claim, as a law under its own key,
+    /// where its `when` holds and its measure is nonnegative and smaller
+    /// than the measure being proved. Only a whole script may be one, and
+    /// its obligation is one of the claims.
+    Measure { claims: Vec<MeasureClaim> },
     /// `t = t`.
     Refl(Term),
     /// From `a = b`, `b = a`.
@@ -300,6 +328,10 @@ pub enum Proof {
     /// (an entry's `carry`); any other hypothesis that mentions `var` or a
     /// given in `general` is out of scope.
     InductList {
+        /// The list expression being inducted on. `var` names its fresh
+        /// generalisation inside the two cases; for ordinary induction they
+        /// are the same variable.
+        on: Term,
         var: String,
         lhs: Term,
         rhs: Term,
@@ -335,6 +367,8 @@ pub enum Proof {
     /// every value of `general` where the carried hypotheses hold, cited as
     /// any other law. The names are fresh for everything in scope.
     InductLength {
+        /// Use constructor-tree size instead of list length (sizeinduct).
+        structural: bool,
         var: String,
         lhs: Term,
         rhs: Term,
@@ -344,6 +378,13 @@ pub enum Proof {
         bound_hyp: String,
         ih: String,
         body: Box<Proof>,
+    },
+    /// Strict structural size order, justified by constructor parts and
+    /// the named, already proved equalities, using Lean's structural size.
+    Subterm {
+        smaller: Term,
+        larger: Term,
+        hyps: Vec<String>,
     },
     /// `goal = value` for an Int comparison `goal`: its opposite and the
     /// hypotheses `hyps`, each read as `p >= 0`, then the rows `cuts`
@@ -493,6 +534,8 @@ pub enum SplitCtor {
     Nil,
     /// `[h, ..t]`, two binders.
     Cons,
+    /// A tuple, with one binder per field in positional order.
+    Tuple,
     /// A constructor of a sum type, one binder per field.
     Ctor(crate::ir::hir::ResolvedCtor),
     /// A literal arm: the subject is the literal, no binders.
@@ -522,6 +565,7 @@ impl SplitCase {
         Some(match &self.ctor {
             SplitCtor::Nil => term::nil(),
             SplitCtor::Cons => term::builtin("List.prepend", vars, None),
+            SplitCtor::Tuple => Spanned::bare(ResolvedExpr::Tuple(crate::ast::shared::vec(vars))),
             SplitCtor::Ctor(c) => {
                 Spanned::bare(ResolvedExpr::Ctor(c.clone(), crate::ast::shared::vec(vars)))
             }
@@ -601,6 +645,21 @@ pub fn length_ih(
     lhs: &Term,
     rhs: &Term,
 ) -> LawRef {
+    measure_ih(false, ih, var, general, types, bound, facts, lhs, rhs)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn measure_ih(
+    structural: bool,
+    ih: &str,
+    var: &str,
+    general: &[String],
+    types: &[(String, crate::ast::Type)],
+    bound: &str,
+    facts: &[Term],
+    lhs: &Term,
+    rhs: &Term,
+) -> LawRef {
     let givens: Vec<String> = std::iter::once(var.to_string())
         .chain(general.iter().cloned())
         .collect();
@@ -612,7 +671,7 @@ pub fn length_ih(
     n.set_ty(crate::ast::Type::Int);
     let shorter = term::binop(
         crate::ast::BinOp::Lt,
-        term::builtin("List.len", vec![list], Some(crate::ast::Type::Int)),
+        structural::measure(structural, list),
         n,
     );
     let mut parts: Vec<Term> = std::iter::once(shorter)
@@ -624,6 +683,7 @@ pub fn length_ih(
     }
     LawRef {
         key: ih.to_string(),
+        ends: None,
         types: givens
             .iter()
             .filter_map(|g| types.iter().find(|(n, _)| n == g).cloned())
@@ -655,6 +715,8 @@ impl Obligation {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Obligation {
     pub key: String,
+    /// As [`LawRef::ends`], for the law currently being proved.
+    pub ends: Option<FnId>,
     pub givens: Vec<String>,
     /// The type of each given, by name; a given without one is written
     /// as a hole.
@@ -678,6 +740,29 @@ pub struct Obligation {
     pub rhs: Term,
 }
 
+/// A source `shrinks` contract carried as untrusted data.  The kernel finds
+/// the recursive calls in `defs` and independently derives the proposition
+/// that this contract must prove.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ShrinkSpec {
+    pub fn_id: FnId,
+    pub params: Vec<String>,
+    pub guard: Option<Term>,
+    pub entries: Vec<Term>,
+}
+
+/// A function a term calls without the script opening it, as the source
+/// declares it: its types, and the other functions of its recursive loop.
+/// The kernel refuses a script that defines one member of a loop and gives
+/// another by its signature alone.
+#[derive(Debug, Clone, PartialEq)]
+pub struct FnSig {
+    pub fn_id: FnId,
+    pub params: Vec<crate::ast::Type>,
+    pub ret: crate::ast::Type,
+    pub in_loop: Vec<FnId>,
+}
+
 /// Everything a checker needs: the obligation, the proof, and the
 /// definitions and laws the proof refers to.
 #[derive(Debug, Clone, PartialEq)]
@@ -686,12 +771,13 @@ pub struct Script {
     pub defs: Vec<Def>,
     pub consts: Vec<Const>,
     pub laws: Vec<LawRef>,
+    pub shrinks: Vec<ShrinkSpec>,
     /// The sums and records the script's types mention, with their field
     /// types: what the kernel types constructors and fields by.
     pub decls: Decls,
     /// The signature of every function a term calls without the script
     /// opening it: what the kernel types such a call by.
-    pub sigs: Vec<(FnId, Vec<crate::ast::Type>, crate::ast::Type)>,
+    pub sigs: Vec<FnSig>,
     pub proof: Proof,
     /// The project proof plan that wrote `proof`, when a law named one with
     /// `by`: recorded in the script for audit, never read by a checker.
@@ -769,6 +855,13 @@ impl Proof {
     pub fn each_step(&self, f: &mut dyn FnMut(&Proof)) {
         f(self);
         match self {
+            Proof::Joint {
+                goals, evidence, ..
+            } => {
+                goals.iter().for_each(|p| p.each_step(f));
+                evidence.iter().for_each(|s| s.proof.each_step(f));
+            }
+            Proof::Measure { claims } => claims.iter().for_each(|c| c.proof.each_step(f)),
             Proof::Refl(_)
             | Proof::Proj { .. }
             | Proof::Cell { .. }
@@ -776,6 +869,7 @@ impl Proof {
             | Proof::UnfoldConst { .. }
             | Proof::Compute { .. }
             | Proof::Ring { .. }
+            | Proof::Subterm { .. }
             | Proof::Linear { .. } => {}
             Proof::Symm(p) => p.each_step(f),
             Proof::Trans { steps, .. } => steps.iter().for_each(|p| p.each_step(f)),
@@ -825,7 +919,36 @@ impl Proof {
     pub fn each_term(&self, f: &mut dyn FnMut(&Term)) {
         let all = |ts: &[Term], f: &mut dyn FnMut(&Term)| ts.iter().for_each(f);
         match self {
+            Proof::Joint {
+                results,
+                goals,
+                evidence,
+                ..
+            } => {
+                for l in results {
+                    f(&l.lhs);
+                    f(&l.rhs);
+                    l.premise.iter().for_each(&mut *f);
+                }
+                goals.iter().for_each(|p| p.each_term(f));
+                evidence.iter().for_each(|s| s.proof.each_term(f));
+            }
+            Proof::Measure { claims } => {
+                for c in claims {
+                    f(&c.law.lhs);
+                    f(&c.law.rhs);
+                    c.law.premise.iter().for_each(&mut *f);
+                    c.entries.iter().for_each(&mut *f);
+                    c.proof.each_term(f);
+                }
+            }
             Proof::Refl(t) | Proof::Proj { term: t } | Proof::Cell { list: t } => f(t),
+            Proof::Subterm {
+                smaller, larger, ..
+            } => {
+                f(smaller);
+                f(larger);
+            }
             Proof::Hyp(_) | Proof::UnfoldConst { .. } => {}
             Proof::Symm(p) => p.each_term(f),
             Proof::Trans { terms, steps } => {
@@ -920,6 +1043,7 @@ impl Proof {
                 }
             }
             Proof::InductList {
+                on,
                 lhs,
                 rhs,
                 nil,
@@ -927,6 +1051,7 @@ impl Proof {
                 cons,
                 ..
             } => {
+                f(on);
                 f(lhs);
                 f(rhs);
                 nil.each_term(f);
@@ -967,6 +1092,13 @@ impl Proof {
     /// Number of nodes, for reports.
     pub fn size(&self) -> usize {
         1 + match self {
+            Proof::Joint {
+                goals, evidence, ..
+            } => {
+                goals.iter().map(Proof::size).sum::<usize>()
+                    + evidence.iter().map(|s| s.proof.size()).sum::<usize>()
+            }
+            Proof::Measure { claims } => claims.iter().map(|c| c.proof.size()).sum(),
             Proof::Refl(_)
             | Proof::Proj { .. }
             | Proof::Cell { .. }
@@ -974,7 +1106,8 @@ impl Proof {
             | Proof::Compute { .. }
             | Proof::UnfoldConst { .. }
             | Proof::Ring { .. }
-            | Proof::Linear { .. } => 0,
+            | Proof::Linear { .. }
+            | Proof::Subterm { .. } => 0,
             Proof::Symm(p) => p.size(),
             Proof::Trans { steps, .. } => steps.iter().map(Proof::size).sum(),
             Proof::Congr { inner, .. } => inner.size(),

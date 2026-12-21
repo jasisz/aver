@@ -1,0 +1,153 @@
+module NestedModalMap
+    intent = "Conditional size induction must reach unary children and elements of nested vectors."
+
+type Tree
+    Leaf(Int)
+    One(Tree)
+    Sure(Tree)
+    Possible(Tree)
+    Answer(Bool)
+    Both(Tree, Tree)
+    Either(Tree, Tree)
+    Many(Int, Vector<Tree>, Bool)
+
+fn change(tree: Tree, low: List<List<Int>>) -> Tree
+    match tree
+        Tree.Leaf(value) -> Tree.Leaf(Int.max(value, List.len(low)))
+        Tree.One(child) -> Tree.One(change(child, low))
+        Tree.Sure(child) -> Tree.Answer(every(change(child, low), low))
+        Tree.Possible(child) -> Tree.Answer(Bool.not(every(Tree.One(change(child, low)), low)))
+        Tree.Answer(answer) -> Tree.Answer(answer)
+        Tree.Both(left, right) -> Tree.Both(change(left, low), change(right, low))
+        Tree.Either(left, right) -> Tree.Either(change(left, low), change(right, low))
+        Tree.Many(root, children, asks) -> match asks
+            true -> Tree.Many(root, Vector.fromList(changeAll(List.fromVector(children), low)), false)
+            false -> Tree.Many(root, children, false)
+
+fn changeAll(trees: List<Tree>, low: List<List<Int>>) -> List<Tree>
+    changeFrom(trees, low, [])
+
+fn changes(trees: List<Tree>, low: List<List<Int>>) -> List<Tree>
+    match trees
+        [] -> []
+        [first, ..rest] -> List.prepend(change(first, low), changes(rest, low))
+
+fn agrees(tree: Tree, one: List<List<Int>>, two: List<List<Int>>) -> Bool
+    match tree
+        Tree.Leaf(value) -> Int.max(value, List.len(one)) == Int.max(value, List.len(two))
+        Tree.One(child) -> agrees(child, one, two)
+        Tree.Sure(child) -> Bool.and(agrees(child, one, two), every(change(child, one), one) == every(change(child, one), two))
+        Tree.Possible(child) -> Bool.and(agrees(child, one, two), every(Tree.One(change(child, one)), one) == every(Tree.One(change(child, one)), two))
+        Tree.Answer(_) -> true
+        Tree.Both(left, right) -> Bool.and(agrees(left, one, two), agrees(right, one, two))
+        Tree.Either(left, right) -> Bool.and(agrees(left, one, two), agrees(right, one, two))
+        Tree.Many(_, children, _) -> allAgree(List.fromVector(children), one, two)
+
+fn allAgree(trees: List<Tree>, one: List<List<Int>>, two: List<List<Int>>) -> Bool
+    match trees
+        [] -> true
+        [first, ..rest] -> match agrees(first, one, two)
+            true -> allAgree(rest, one, two)
+            false -> false
+
+verify allAgree law parts
+    given first: Tree = [Tree.Leaf(2)]
+    given rest: List<Tree> = [[]]
+    given one: List<List<Int>> = [[[0]]]
+    given two: List<List<Int>> = [[[1]]]
+    using []
+    allAgree(List.prepend(first, rest), one, two) => Bool.and(agrees(first, one, two), allAgree(rest, one, two))
+
+verify change law equalUnderGuard
+    given tree: Tree = [Tree.Leaf(2), Tree.One(Tree.Leaf(3)), Tree.Many(0, Vector.fromList([Tree.Leaf(4)]), true)]
+    given one: List<List<Int>> = [[], [[1]]]
+    given two: List<List<Int>> = [[], [[1]]]
+    when Bool.and(alike(one, two), agrees(tree, one, two))
+    induction tree
+    using [allAgree.parts, changeAll.asList, agrees.oneChild, agrees.bothChildren, agrees.eitherChildren]
+    change(tree, one) => change(tree, two)
+
+fn every(tree: Tree, values: List<List<Int>>) -> Bool
+    match values
+        [] -> true
+        [first, ..rest] -> Bool.and(tree != Tree.Leaf(List.len(first)), every(tree, rest))
+
+fn within(one: List<List<Int>>, two: List<List<Int>>) -> Bool
+    match one
+        [] -> true
+        [first, ..rest] -> Bool.and(List.contains(two, first), within(rest, two))
+
+fn alike(one: List<List<Int>>, two: List<List<Int>>) -> Bool
+    Bool.and(within(one, two), within(two, one))
+
+fn changeFrom(trees: List<Tree>, low: List<List<Int>>, done: List<Tree>) -> List<Tree>
+    match trees
+        [] -> List.reverse(done)
+        [first, ..rest] -> changeFrom(rest, low, List.prepend(change(first, low), done))
+
+verify changeFrom law asList
+    given trees: List<Tree> = [[]]
+    given low: List<List<Int>> = [[]]
+    given done: List<Tree> = [[]]
+    induction trees
+    using []
+    changeFrom(trees, low, done) => List.concat(List.reverse(done), changes(trees, low))
+
+verify changeAll law asList
+    given trees: List<Tree> = [[]]
+    given low: List<List<Int>> = [[]]
+    using [changeFrom.asList]
+    changeAll(trees, low) => changes(trees, low)
+
+verify agrees law oneChild
+    given child: Tree = [Tree.Leaf(0)]
+    given one: List<List<Int>> = [[]]
+    given two: List<List<Int>> = [[]]
+    using []
+    agrees(Tree.One(child), one, two) => agrees(child, one, two)
+
+verify agrees law bothChildren
+    given left: Tree = [Tree.Leaf(0)]
+    given right: Tree = [Tree.Leaf(1)]
+    given one: List<List<Int>> = [[]]
+    given two: List<List<Int>> = [[]]
+    using []
+    agrees(Tree.Both(left, right), one, two) => Bool.and(agrees(left, one, two), agrees(right, one, two))
+
+verify agrees law eitherChildren
+    given left: Tree = [Tree.Leaf(0)]
+    given right: Tree = [Tree.Leaf(1)]
+    given one: List<List<Int>> = [[]]
+    given two: List<List<Int>> = [[]]
+    using []
+    agrees(Tree.Either(left, right), one, two) => Bool.and(agrees(left, one, two), agrees(right, one, two))
+
+// Refused: Leaf(0), one = [], two = [[1]] gives Leaf(0) != Leaf(1).
+verify change law missingGuard
+    given tree: Tree = [Tree.Leaf(0)]
+    given one: List<List<Int>> = [[]]
+    given two: List<List<Int>> = [[[1]]]
+    induction tree
+    using [allAgree.parts, changeAll.asList]
+    change(tree, one) => change(tree, two)
+
+// Refused: equal members may have different multiplicities and lengths.
+verify change law missingAgreement
+    given tree: Tree = [Tree.Leaf(0)]
+    given one: List<List<Int>> = [[[1]]]
+    given two: List<List<Int>> = [[[1], [1]]]
+    when alike(one, two)
+    induction tree
+    using [allAgree.parts, changeAll.asList]
+    change(tree, one) => change(tree, two)
+
+// Refused: a true tail predicate says nothing about the first element.
+verify change law missingHead
+    given first: Tree = [Tree.Leaf(0)]
+    given rest: List<Tree> = [[]]
+    given one: List<List<Int>> = [[]]
+    given two: List<List<Int>> = [[[1]]]
+    when allAgree(rest, one, two)
+    induction rest
+    using [allAgree.parts, changeAll.asList]
+    change(Tree.Many(0, Vector.fromList(List.prepend(first, rest)), true), one) => change(Tree.Many(0, Vector.fromList(List.prepend(first, rest)), true), two)

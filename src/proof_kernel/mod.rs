@@ -56,3 +56,101 @@ thread_local! {
 pub fn spent() -> (std::time::Duration, u64) {
     SPENT.with(|s| s.get())
 }
+
+/// Check a termination obligation with proofs of its citations. The Aver kernel
+/// reconstructs the source SCC and walks the proof graph; the producer's order
+/// and its claims that dependencies are closed are not trusted.
+pub fn termination_citations(script: &str, evidence: &[String]) -> Result<String, String> {
+    let evidence = aver_rt::AverList::from_vec(
+        evidence
+            .iter()
+            .map(|text| AverStr::from(text.as_str()))
+            .collect(),
+    );
+    let started = std::time::Instant::now();
+    let out = crate::proof_stack::run("termination citations", || {
+        aver_generated::entry::terminationCitations(AverStr::from(script), evidence)
+            .map(|key| key.to_string())
+            .map_err(|why| why.to_string())
+    });
+    SPENT.with(|s| {
+        let (time, calls) = s.get();
+        s.set((time + started.elapsed(), calls + 1));
+    });
+    out?
+}
+
+/// Available scripts in the citation closure, dependencies before consumers.
+/// Missing proofs and cycles are left for the independent kernel to reject.
+pub fn citation_scripts<'a>(
+    root: &crate::ir::proof_steps::Script,
+    theorems: &'a [crate::ir::LawTheorem],
+) -> Vec<&'a crate::ir::proof_steps::Script> {
+    fn visit<'a>(
+        s: &crate::ir::proof_steps::Script,
+        all: &[&'a crate::ir::proof_steps::Script],
+        seen: &mut std::collections::HashSet<String>,
+        out: &mut Vec<&'a crate::ir::proof_steps::Script>,
+    ) {
+        for law in s.laws.iter().filter(|l| l.fact.is_none()) {
+            if seen.insert(law.key.clone())
+                && let Some(dep) = all.iter().find(|p| p.obligation.key == law.key)
+            {
+                visit(dep, all, seen, out);
+                out.push(dep);
+            }
+        }
+    }
+    let all: Vec<_> = theorems
+        .iter()
+        .flat_map(|t| {
+            t.steps
+                .iter()
+                .chain(t.obligation_steps.iter().filter_map(|o| o.script.as_ref()))
+        })
+        .collect();
+    let mut out = Vec::new();
+    visit(root, &all, &mut std::collections::HashSet::new(), &mut out);
+    out
+}
+
+pub fn check_termination(
+    script: &crate::ir::proof_steps::Script,
+    theorems: &[crate::ir::LawTheorem],
+    symbols: &crate::ir::SymbolTable,
+) -> Result<String, String> {
+    if matches!(script.proof, crate::ir::proof_steps::Proof::Joint { .. }) {
+        return verdict(&crate::ir::proof_steps::sexpr::script(script, symbols)?);
+    }
+    let evidence = citation_scripts(script, theorems)
+        .into_iter()
+        .map(|s| crate::ir::proof_steps::sexpr::script(s, symbols))
+        .collect::<Result<Vec<_>, _>>()?;
+    termination_citations(
+        &crate::ir::proof_steps::sexpr::script(script, symbols)?,
+        &evidence,
+    )
+}
+
+/// For each claim of a measure induction, the claims at smaller measures its
+/// proof may cite, as texts; the kernel reconstructs them at acceptance.
+pub fn measure_hypotheses(script: &str) -> Result<Vec<Vec<String>>, String> {
+    crate::proof_stack::run("measure hypotheses", || {
+        aver_generated::entry::measureHypotheses(AverStr::from(script))
+            .map(|all| {
+                all.iter()
+                    .map(|ls| ls.iter().map(ToString::to_string).collect())
+                    .collect()
+            })
+            .map_err(|why| why.to_string())
+    })?
+}
+
+/// Kernel-generated ordinary goals, also reconstructed at final acceptance.
+pub fn joint_goals(script: &str) -> Result<Vec<String>, String> {
+    crate::proof_stack::run("joint goals", || {
+        aver_generated::entry::jointGoals(AverStr::from(script))
+            .map(|goals| goals.iter().map(ToString::to_string).collect())
+            .map_err(|why| why.to_string())
+    })?
+}

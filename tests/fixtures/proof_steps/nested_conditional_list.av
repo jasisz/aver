@@ -1,0 +1,46 @@
+module NestedConditionalList
+    intent = "Carry a predicate on a nested list through the existing checked list induction."
+
+type Tree
+    Leaf(Int)
+    Many(Vector<Tree>)
+
+fn total(tree: Tree) -> Int
+    match tree
+        Tree.Leaf(value) -> value
+        Tree.Many(children) -> totals(List.fromVector(children))
+
+fn totals(trees: List<Tree>) -> Int
+    match trees
+        [] -> 0
+        [first, ..rest] -> total(first) + totals(rest)
+
+fn positive(tree: Tree) -> Bool
+    match tree
+        Tree.Leaf(value) -> value >= 0
+        Tree.Many(children) -> positives(List.fromVector(children))
+
+fn positives(trees: List<Tree>) -> Bool
+    match trees
+        [] -> true
+        [first, ..rest] -> Bool.and(positive(first), positives(rest))
+
+verify total law nonnegative
+    given tree: Tree = [Tree.Leaf(0), Tree.Many(Vector.fromList([Tree.Leaf(1)]))]
+    when positive(tree)
+    induction tree
+    using []
+    total(tree) >= 0 holds
+
+verify total law missingGuard
+    given tree: Tree = [Tree.Leaf(-1)]
+    induction tree
+    using []
+    total(tree) >= 0 holds
+
+verify total law strictlyPositive
+    given tree: Tree = [Tree.Many(Vector.fromList([]))]
+    when positive(tree)
+    induction tree
+    using []
+    total(tree) > 0 holds

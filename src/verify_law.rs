@@ -8,6 +8,7 @@ use crate::types::Type;
 
 pub mod expand;
 pub mod reasons;
+pub mod shrinks;
 
 /// Legacy `name → (params, return_type, effects)` map carrying the fn /
 /// ctor signatures the verify-law helpers query.
@@ -907,6 +908,7 @@ mod tests {
             using: None,
             induction: None,
             by_plan: None,
+            shrinks: None,
             sample_guards: vec![],
         }
     }

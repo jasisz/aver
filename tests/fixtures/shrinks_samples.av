@@ -1,0 +1,29 @@
+module ShrinksSamples
+    intent = "Termination-law givens exercise call-place, guard, and concrete measure diagnostics."
+    exposes [down, same, losesGuard]
+    effects []
+
+fn down(n: Int) -> Int
+    match n <= 0
+        true -> 0
+        false -> down(n - 1)
+
+verify down law ends
+    given n: Int = [0, 2]
+    when n >= 0
+    shrinks n
+
+fn same(n: Int) -> Int
+    same(n)
+
+verify same law ends
+    given n: Int = [2]
+    shrinks n
+
+fn losesGuard(n: Int) -> Int
+    losesGuard(n - 1)
+
+verify losesGuard law ends
+    given n: Int = [1]
+    when n >= 1
+    shrinks n

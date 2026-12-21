@@ -1,9 +1,10 @@
-(steps 16
- (obligation k ((n int)) (none) (b true) (b true))
+(steps 22
+ (obligation k (plain) ((n int)) (none) (b true) (b true))
  (defs)
  (consts)
  (sums)
  (recs)
  (sigs)
+ (shrinks)
  (laws)
  (proof (listcases n (b true) (b true) (refl (b true)) (h t) (refl (b true)))))

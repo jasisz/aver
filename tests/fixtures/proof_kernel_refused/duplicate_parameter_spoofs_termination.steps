@@ -1,5 +1,5 @@
-(steps 16
- (obligation duplicateParamsProveZeroIsOne () (none)
+(steps 22
+ (obligation duplicateParamsProveZeroIsOne (plain) () (none)
   (i 0)
   (i 1))
  (defs
@@ -12,6 +12,7 @@
  (sums)
  (recs)
  (sigs)
+ (shrinks)
  (laws)
  (proof
   (trans

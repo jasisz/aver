@@ -1,0 +1,19 @@
+module JointRefusal
+    intent = "A joint admission must refuse this source for its stated reason."
+    effects []
+
+fn u(n: Int) -> Int
+    match n == 0
+        true -> 0
+        false -> u(n) + 1
+
+verify u law lie
+    given n: Int = [0]
+    when n == 0
+    u(n) => 1
+
+verify u law ends
+    when n == 0
+    using [u.lie]
+    shrinks n
+

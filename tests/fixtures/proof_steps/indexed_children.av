@@ -1,0 +1,47 @@
+module IndexedChildren
+    intent = "Successful reads descend through one or several nested vectors, at arbitrary signed indices."
+
+type Tree
+    Leaf
+    Branch(Vector<Tree>)
+    Nested(Vector<Vector<Tree>>)
+
+fn walk(tree: Tree, index: Int) -> Int
+    match tree
+        Tree.Leaf -> 0
+        Tree.Branch(children) -> pick(children, index)
+        Tree.Nested(rows) -> match Vector.get(rows, index)
+            Option.None -> 0
+            Option.Some(children) -> pick(children, index)
+
+fn pick(children: Vector<Tree>, index: Int) -> Int
+    match Vector.get(children, index)
+        Option.None -> 0
+        Option.Some(child) -> walk(child, index)
+
+verify walk law nonnegative
+    given tree: Tree = [Tree.Leaf, Tree.Branch(Vector.fromList([Tree.Leaf])), Tree.Nested(Vector.fromList([Vector.fromList([Tree.Leaf])]))]
+    given index: Int = [-1, 0, 1]
+    induction tree
+    walk(tree, index) >= 0 holds
+
+verify walk law nested
+    given offset: Int = [-1, 0, 1]
+    walk(Tree.Nested(Vector.fromList([Vector.fromList([Tree.Leaf])])), 0) + offset => offset
+
+fn direct(tree: Tree) -> Int
+    match tree
+        Tree.Leaf -> 0
+        Tree.Branch(children) -> match Vector.get(children, 0)
+            Option.None -> 0
+            Option.Some(child) -> direct(child)
+        Tree.Nested(rows) -> match Vector.get(rows, 0)
+            Option.None -> 0
+            Option.Some(children) -> match Vector.get(children, 0)
+                Option.None -> 0
+                Option.Some(child) -> direct(child)
+
+verify direct law nonnegative
+    given tree: Tree = [Tree.Leaf, Tree.Nested(Vector.fromList([Vector.fromList([Tree.Leaf])]))]
+    induction tree
+    direct(tree) >= 0 holds

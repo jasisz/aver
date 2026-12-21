@@ -2,7 +2,7 @@ module Subst
     intent =
         "Substitution of terms for variables, refusing any substitution a pattern binder would capture."
         "Free variables and hole counting, which the checker uses to keep substitution honest."
-    exposes [subst, substAll, lookup, freeVars, freeVarsAll, holeCount, patNames, unbind, capture, without]
+    exposes [subst, substAll, replace, lookup, freeVars, freeVarsAll, holeCount, patNames, unbind, capture, without]
     depends [Kernel.Term]
     effects []
 
@@ -100,6 +100,92 @@ fn freeVarsArms(arms: List<Arm>) -> List<String>
 
 verify freeVarsArms
     freeVarsArms([Arm(pattern = Pat.PVar("x"), body = Term.TVar("y"))]) => ["y"]
+
+fn containsExact(t: Term, needle: Term) -> Bool
+    ? "Whether needle occurs as one free exact subterm of t. A match binder that shadows a free name of needle hides its arm."
+    match t == needle
+        true -> true
+        false -> match t
+            Term.TGet(o, _) -> containsExact(o, needle)
+            Term.TCall(_, xs) -> containsExactAll(xs, needle)
+            Term.TBi(_, xs) -> containsExactAll(xs, needle)
+            Term.TOp(_, a, b) -> Bool.or(containsExact(a, needle), containsExact(b, needle))
+            Term.TNeg(a) -> containsExact(a, needle)
+            Term.TCtor(_, xs) -> containsExactAll(xs, needle)
+            Term.TMatch(s, arms) -> Bool.or(containsExact(s, needle), containsExactArms(arms, needle, freeVars(needle)))
+            Term.TParts(xs) -> containsExactAll(xs, needle)
+            Term.TList(xs) -> containsExactAll(xs, needle)
+            Term.TTuple(xs) -> containsExactAll(xs, needle)
+            Term.TRec(_, fs) -> containsExactFields(fs, needle)
+            Term.TUpd(_, b, fs) -> Bool.or(containsExact(b, needle), containsExactFields(fs, needle))
+            _ -> false
+
+fn containsExactAll(xs: List<Term>, needle: Term) -> Bool
+    match xs
+        [] -> false
+        [x, ..rest] -> Bool.or(containsExact(x, needle), containsExactAll(rest, needle))
+
+fn containsExactFields(fs: List<Field>, needle: Term) -> Bool
+    match fs
+        [] -> false
+        [f, ..rest] -> Bool.or(containsExact(f.value, needle), containsExactFields(rest, needle))
+
+fn containsExactArms(arms: List<Arm>, needle: Term, free: List<String>) -> Bool
+    match arms
+        [] -> false
+        [a, ..rest] -> match firstShared(free, patNames(a.pattern))
+            Option.Some(_) -> containsExactArms(rest, needle, free)
+            Option.None -> Bool.or(containsExact(a.body, needle), containsExactArms(rest, needle, free))
+
+verify containsExact
+    containsExact(Term.TBi("List.len", [Term.TVar("xs")]), Term.TVar("xs")) => true
+    containsExact(Term.TMatch(Term.TVar("s"), [Arm(pattern = Pat.PVar("xs"), body = Term.TVar("xs"))]), Term.TVar("xs")) => false
+
+fn replace(t: Term, from: Term, to: Term) -> Result<Term, String>
+    ? "Replace every free exact occurrence of from by to, refusing capture by a match binder."
+    match t == from
+        true -> Result.Ok(to)
+        false -> match t
+            Term.TGet(o, f) -> Result.Ok(Term.TGet(replace(o, from, to)?, f))
+            Term.TCall(f, xs) -> Result.Ok(Term.TCall(f, replaceAll(xs, from, to)?))
+            Term.TBi(f, xs) -> Result.Ok(Term.TBi(f, replaceAll(xs, from, to)?))
+            Term.TOp(o, a, b) -> Result.Ok(Term.TOp(o, replace(a, from, to)?, replace(b, from, to)?))
+            Term.TNeg(a) -> Result.Ok(Term.TNeg(replace(a, from, to)?))
+            Term.TCtor(c, xs) -> Result.Ok(Term.TCtor(c, replaceAll(xs, from, to)?))
+            Term.TMatch(s, arms) -> Result.Ok(Term.TMatch(replace(s, from, to)?, replaceArms(arms, from, to, freeVars(from), freeVars(to))?))
+            Term.TParts(xs) -> Result.Ok(Term.TParts(replaceAll(xs, from, to)?))
+            Term.TList(xs) -> Result.Ok(Term.TList(replaceAll(xs, from, to)?))
+            Term.TTuple(xs) -> Result.Ok(Term.TTuple(replaceAll(xs, from, to)?))
+            Term.TRec(n, fs) -> Result.Ok(Term.TRec(n, replaceFields(fs, from, to)?))
+            Term.TUpd(n, b, fs) -> Result.Ok(Term.TUpd(n, replace(b, from, to)?, replaceFields(fs, from, to)?))
+            _ -> Result.Ok(t)
+
+fn replaceAll(xs: List<Term>, from: Term, to: Term) -> Result<List<Term>, String>
+    match xs
+        [] -> Result.Ok([])
+        [x, ..rest] -> Result.Ok(List.prepend(replace(x, from, to)?, replaceAll(rest, from, to)?))
+
+fn replaceFields(fs: List<Field>, from: Term, to: Term) -> Result<List<Field>, String>
+    match fs
+        [] -> Result.Ok([])
+        [f, ..rest] -> Result.Ok(List.prepend(Field(name = f.name, value = replace(f.value, from, to)?), replaceFields(rest, from, to)?))
+
+fn replaceArms(arms: List<Arm>, from: Term, to: Term, fromFree: List<String>, toFree: List<String>) -> Result<List<Arm>, String>
+    match arms
+        [] -> Result.Ok([])
+        [a, ..rest] -> Result.Ok(List.prepend(replaceArmExact(a, from, to, fromFree, toFree)?, replaceArms(rest, from, to, fromFree, toFree)?))
+
+fn replaceArmExact(a: Arm, from: Term, to: Term, fromFree: List<String>, toFree: List<String>) -> Result<Arm, String>
+    bound = patNames(a.pattern)
+    match firstShared(fromFree, bound)
+        Option.Some(_) -> Result.Ok(a)
+        Option.None -> match (firstShared(toFree, bound), containsExact(a.body, from))
+            (Option.Some(_), true) -> Result.Err("replacing a term would capture a match binder")
+            _ -> Result.Ok(Arm(pattern = a.pattern, body = replace(a.body, from, to)?))
+
+verify replace
+    replace(Term.TBi("List.len", [Term.TVar("xs")]), Term.TVar("xs"), Term.TVar("ys")) => Result.Ok(Term.TBi("List.len", [Term.TVar("ys")]))
+    replace(Term.TMatch(Term.TVar("s"), [Arm(pattern = Pat.PVar("ys"), body = Term.TVar("xs"))]), Term.TVar("xs"), Term.TVar("ys")) => Result.Err("replacing a term would capture a match binder")
 
 fn without(ns: List<String>, drop: List<String>) -> List<String>
     ? "Names not in the dropped list."

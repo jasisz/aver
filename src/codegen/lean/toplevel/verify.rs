@@ -139,7 +139,7 @@ pub fn emit_verify_block(
     }
 
     if let VerifyKind::Law(law) = &vb.kind {
-        return emit_verify_law_block(
+        let (code, next) = emit_verify_law_block(
             vb,
             law,
             ctx,
@@ -148,6 +148,7 @@ pub fn emit_verify_block(
             decidability,
             cert_model,
         );
+        return (super::super::joint::require_model(ctx, vb, code), next);
     }
 
     // Oracle v1: `verify fn trace` cases-form — mix of provable and
@@ -641,6 +642,7 @@ fn emit_verify_trace_block_proofs(
         using: None,
         induction: None,
         by_plan: None,
+        shrinks: None,
         sample_guards: Vec::new(),
     };
 
@@ -752,6 +754,20 @@ fn emit_verify_law_block(
     decidability: &CaseDecidability,
     cert_model: bool,
 ) -> (String, usize) {
+    if let Some(reason) = super::super::joint::refusal(ctx, vb, law) {
+        return (
+            format!(
+                "-- verify {}.{}: {}",
+                vb.fn_name,
+                law.name,
+                reason.replace('\n', " ")
+            ),
+            case_index_start + vb.cases.len(),
+        );
+    }
+    if let Some(code) = super::super::joint::ends_law(ctx, vb, law) {
+        return (code, case_index_start + vb.cases.len());
+    }
     let mut lines = Vec::new();
     let fn_name = aver_name_to_lean(&vb.fn_name);
     let law_name = aver_name_to_lean(&law.name);
@@ -1013,7 +1029,11 @@ fn emit_verify_law_block(
     });
     let singleton_const_rhs = !ir_strategy_closes_const_rhs
         && crate::codegen::common::all_givens_are_singletons(law)
-        && crate::codegen::common::law_rhs_is_independent_of_givens(law);
+        && crate::codegen::common::law_rhs_is_independent_of_givens(law)
+        // A rendered proof is about every given, regardless of how many
+        // samples the law lists. Let Lean check it instead of applying the
+        // legacy heuristic for choosing a tactic portfolio.
+        && !super::law_auto::has_rendered_steps(vb, law, ctx);
     // Issue #128: a law that calls a fuel-bounded helper (a recursive
     // fn the proof-mode classifier rejected — `size`, `valuesInOrder`,
     // `blackDepth`, …) can't be closed by the auto-proof matcher's
@@ -1065,7 +1085,8 @@ fn emit_verify_law_block(
     // did not close it.
     let by_plan = law.by_plan.is_some();
     let guided = !by_plan && (!law.because.is_empty() || law.using.is_some());
-    let skip_universal = !guided
+    let skip_universal = super::super::joint::law_script(ctx, vb, law).is_none()
+        && !guided
         && !by_plan
         && (singleton_const_rhs
             || ((calls_fuel_bounded || calls_foreign_acc_fold) && !pinned_self_universal));
@@ -1082,6 +1103,7 @@ fn emit_verify_law_block(
         using: law.using.clone(),
         induction: law.induction.clone(),
         by_plan: law.by_plan.clone(),
+        shrinks: law.shrinks.clone(),
         lhs: law_lhs.clone(),
         rhs: law_rhs.clone(),
         sample_guards: law.sample_guards.clone(),
@@ -1099,7 +1121,10 @@ fn emit_verify_law_block(
     // A `when`-law with a `by` line has its plan's steps and no arm behind
     // them, so it is an attempt like any law handed to no arm: a law its
     // plan did not close is declined.
-    let attempt = law.when.is_some()
+    let joint_proof = super::super::joint::law_script(ctx, vb, law)
+        .and_then(|s| super::super::proof_steps::render(s, ctx).ok());
+    let attempt = joint_proof.is_none()
+        && law.when.is_some()
         && !guided
         && (by_plan
             || !super::law_auto::when_law_is_claim(vb, &law_for_auto_proof, ctx, cert_model));
@@ -1162,7 +1187,22 @@ fn emit_verify_law_block(
             },
             law_label,
         ));
-        if guided {
+        if let Some(proof) = &joint_proof {
+            let intro = quant_binders
+                .iter()
+                .map(|(n, _)| n.as_str())
+                .collect::<Vec<_>>()
+                .join(" ");
+            let guard = if when_template.is_some() {
+                " h_when"
+            } else {
+                ""
+            };
+            lines.push(format!("theorem {theorem_base} : ∀ {quant_params}, {prop} := by\n  intro {intro}{guard}\n{}", super::super::joint::proof_body(proof, &law_label)));
+            if cert_model {
+                claim_statement = Some(universal_statement(&quant_params, &prop));
+            }
+        } else if guided {
             lines.extend(super::law_auto::emit_reason_law(
                 vb,
                 &law_for_auto_proof,
@@ -1602,6 +1642,36 @@ pub(crate) fn law_as_lemma_statement(
     law: &VerifyLaw,
     ctx: &CodegenContext,
 ) -> Option<(String, String)> {
+    if super::super::joint::refusal(ctx, vb, law).is_some() {
+        return None;
+    }
+    if let Some(script) = super::super::joint::law_script(ctx, vb, law) {
+        let name = format!(
+            "{}_law_{}",
+            aver_name_to_lean(&vb.fn_name),
+            aver_name_to_lean(&law.name)
+        );
+        let params = script
+            .obligation
+            .types
+            .iter()
+            .map(|(n, t)| {
+                format!(
+                    "({} : {})",
+                    aver_name_to_lean(n),
+                    super::types::type_to_lean(t)
+                )
+            })
+            .collect::<Vec<_>>()
+            .join(" ");
+        return Some((
+            name,
+            format!(
+                "∀ {params}, {}",
+                super::super::proof_steps::joint_statement(script, ctx)
+            ),
+        ));
+    }
     // A `when`-premise law is citable as a CONDITIONAL rewrite (`P = true ->
     // lhs = rhs`) — but only once it is proven universally, which the
     // conditional recognizers gate. Before #599 no `when`-law was ever
@@ -1732,7 +1802,8 @@ pub(crate) fn law_as_lemma_statement(
         });
     let singleton_const_rhs = !ir_strategy_closes_const_rhs
         && crate::codegen::common::all_givens_are_singletons(law)
-        && crate::codegen::common::law_rhs_is_independent_of_givens(law);
+        && crate::codegen::common::law_rhs_is_independent_of_givens(law)
+        && !super::law_auto::has_rendered_steps(vb, law, ctx);
     let unclassified = crate::codegen::common::unclassified_fn_names(ctx);
     // Guided laws are emitted as universal statements even when the automatic
     // sample/fuel heuristics would skip one. Match that emission policy here:

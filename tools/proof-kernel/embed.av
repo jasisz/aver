@@ -2,8 +2,8 @@ module ProofKernelEmbed
     intent =
         "The entry the aver binary embeds: compiled to Rust into src/proof_kernel by"
         "tools/regenerate_proof_kernel.py, so `aver proof --backend aver` checks steps in process."
-    exposes [verdict]
-    depends [Kernel.Verdict]
+    exposes [verdict, terminationCitations, jointGoals, measureHypotheses]
+    depends [Kernel.Verdict, Kernel.Citations, Kernel.Joint, Kernel.Measure, Kernel.Wire, Kernel.Decode, Kernel.Sexp, Kernel.Proof, Kernel.Term]
     effects []
 
 fn verdict(text: String) -> Result<String, String>
@@ -12,3 +12,46 @@ fn verdict(text: String) -> Result<String, String>
 
 verify verdict
     verdict("(steps 1)") => Result.Err("unsupported step format version 1")
+
+fn terminationCitations(text: String, evidence: List<String>) -> Result<String, String>
+    ? "Check a termination proof and its complete citation closure."
+    Kernel.Citations.check(text, evidence)
+
+fn jointGoals(text: String) -> Result<List<String>, String>
+    ? "The producer can ask for goals; acceptance always reconstructs them again."
+    s = Kernel.Decode.script(Kernel.Sexp.readAll(text)?)?
+    match s.proof
+        Proof.PJoint(root, results, proofs, evidence) -> goalTexts(Kernel.Joint.goals(s, root, results)?)
+        _ -> Result.Err("expected a joint request")
+
+fn measureHypotheses(text: String) -> Result<List<List<String>>, String>
+    ? "The hypotheses each claim of a measure induction may cite, for the producer to search with; acceptance always reconstructs them again."
+    s = Kernel.Decode.script(Kernel.Sexp.readAll(text)?)?
+    match s.proof
+        Proof.PMeasure(claims) -> Result.Ok(hypothesisTexts(Kernel.Measure.hypotheses(s, claims)?))
+        _ -> Result.Err("expected a measure induction")
+
+fn hypothesisTexts(lss: List<List<Law>>) -> List<List<String>>
+    match lss
+        [] -> []
+        [ls, ..rest] -> List.prepend(lawTexts(ls), hypothesisTexts(rest))
+
+fn lawTexts(ls: List<Law>) -> List<String>
+    match ls
+        [] -> []
+        [l, ..rest] -> List.prepend("({l.key} ({String.join(givenTexts(l.givens), " ")}) ({String.join(termTexts(l.premise), " ")}) {Kernel.Wire.termText(l.lhs)} {Kernel.Wire.termText(l.rhs)})", lawTexts(rest))
+
+fn goalTexts(ls: List<Law>) -> Result<List<String>, String>
+    match ls
+        [] -> Result.Ok([])
+        [l, ..rest] -> Result.Ok(List.prepend("({l.key} ({String.join(givenTexts(l.givens), " ")}) ({String.join(termTexts(l.premise), " ")}) {Kernel.Wire.termText(l.lhs)})", goalTexts(rest)?))
+
+fn givenTexts(gs: List<TypedVar>) -> List<String>
+    match gs
+        [] -> []
+        [g, ..rest] -> List.prepend("({g.name} {Kernel.Wire.tyText(g.ty)})", givenTexts(rest))
+
+fn termTexts(ts: List<Term>) -> List<String>
+    match ts
+        [] -> []
+        [t, ..rest] -> List.prepend(Kernel.Wire.termText(t), termTexts(rest))

@@ -1,0 +1,338 @@
+module Joint
+    intent =
+        "Joint result laws are checked as ordinary goals. At each recursive call, access is"
+        "outside the implication that makes its result facts available to the continuation."
+        "The complete source component and all exits come from definitions, never proof choices."
+    exposes [goals, group, agree]
+    depends [Kernel.Term, Kernel.Proof, Kernel.Types, Kernel.Subst, Kernel.Induct, Kernel.Terminate, Kernel.JointTerms]
+    effects []
+
+record Walk
+    goal: Term
+    givens: List<TypedVar>
+    next: Int
+
+record Context
+    current: Shrink
+    shrinks: List<Shrink>
+    members: List<Def>
+    results: List<Law>
+    prefix: String
+
+fn group(s: Script, root: String) -> List<Def>
+    Kernel.Induct.component(root, s.defs, s.defs)
+
+fn contract(f: String, hs: List<Shrink>) -> Result<Shrink, String>
+    match Kernel.Terminate.findShrink(f, hs)
+        Option.None -> Result.Err("joint recursive function {f} has no shrinks contract")
+        Option.Some(h) -> Result.Ok(h)
+
+fn definition(f: String, ds: List<Def>) -> Result<Def, String>
+    match Kernel.Proof.findDef(f, ds)
+        Option.None -> Result.Err("joint function {f} has no definition")
+        Option.Some(d) -> Result.Ok(d)
+
+fn owner(l: Law, ds: List<Def>) -> Result<Def, String>
+    match ds
+        [] -> Result.Err("joint result law {l.key} has no member")
+        [d, ..rest] -> match owns(d, l)
+            true -> Result.Ok(d)
+            false -> owner(l, rest)
+
+fn owns(d: Def, l: Law) -> Bool
+    ? "Whether the law is stated about this very function: its key is the function's whole name and one more segment, so a function named like a module owns none of the module's laws."
+    Bool.and(String.startsWith(l.key, "{d.name}."), List.len(String.split(l.key, ".")) == List.len(String.split(d.name, ".")) + 1)
+
+fn params(d: Def) -> List<Term>
+    variables(Kernel.Proof.givenNames(d.params))
+
+fn variables(ns: List<String>) -> List<Term>
+    match ns
+        [] -> []
+        [n, ..rest] -> List.prepend(Term.TVar(n), variables(rest))
+
+fn implies(p: List<Term>, q: Term) -> Term
+    match p
+        [] -> q
+        _ -> Term.TMatch(Kernel.Terminate.andAll(p), [Arm(pattern = Pat.PLit(Term.TBool(true)), body = q), Arm(pattern = Pat.PWild, body = Term.TBool(true))])
+
+fn result(l: Law, d: Def, xs: List<Term>, value: Term) -> Result<Term, String>
+    predicate = Kernel.Subst.replace(l.lhs, Term.TCall(d.name, params(d)), value)?
+    Kernel.Subst.subst(implies(l.premise, predicate), Kernel.Terminate.zip(Kernel.Proof.givenNames(d.params), xs))
+
+fn facts(ls: List<Law>, d: Def, xs: List<Term>, value: Term) -> Result<List<Term>, String>
+    match ls
+        [] -> Result.Ok([])
+        [l, ..rest] -> match owns(d, l)
+            true -> Result.Ok(List.prepend(result(l, d, xs, value)?, facts(rest, d, xs, value)?))
+            false -> facts(rest, d, xs, value)
+
+fn helpers(ns: List<String>, s: Script, members: List<Def>, seen: List<String>, what: String) -> Result<Unit, String>
+    match ns
+        [] -> Result.Ok(Unit)
+        [n, ..rest] -> match (List.contains(Kernel.Terminate.defNames(members), n), List.contains(seen, n))
+            (true, _) -> Result.Err("joint {what} depends on recursive group member {n}")
+            (_, true) -> helpers(rest, s, members, seen, what)
+            _ -> helper(n, rest, s, members, seen, what)
+
+fn require(ok: Bool, why: String) -> Result<Unit, String>
+    match ok
+        true -> Result.Ok(Unit)
+        false -> Result.Err(why)
+
+fn admitted(d: Def, s: Script, what: String) -> Result<Unit, String>
+    match Kernel.Induct.openGate(d, s.defs)
+        Result.Ok(_) -> Result.Ok(Unit)
+        Result.Err(_) -> match Kernel.Terminate.gate(d.name, params(d), s.endings, s.defs, [])
+            Result.Ok(_) -> Result.Ok(Unit)
+            Result.Err(_) -> Result.Err("joint {what} helper {d.name} is not independently admitted")
+
+fn helper(n: String, rest: List<String>, s: Script, members: List<Def>, seen: List<String>, what: String) -> Result<Unit, String>
+    d = definition(n, s.defs)?
+    admitted(d, s, what)?
+    more = Kernel.Terminate.namesAll(List.prepend(d.body, bindingValues(d.lets)))
+    helpers(List.concat(more, rest), s, members, List.prepend(n, seen), what)
+
+fn validateMembers(ds: List<Def>, s: Script, members: List<Def>, arity: Int) -> Result<Unit, String>
+    match ds
+        [] -> Result.Ok(Unit)
+        [d, ..rest] -> member(d, s, members, arity, rest)
+
+fn member(d: Def, s: Script, members: List<Def>, arity: Int, rest: List<Def>) -> Result<Unit, String>
+    h = contract(d.name, s.shrinks)?
+    require(Bool.and(arity > 0, List.len(h.entries) == arity), "joint shrinks entry count mismatch or empty measure")?
+    require(h.params == Kernel.Proof.givenNames(d.params), "joint shrinks parameters differ from {d.name}")?
+    helpers(Kernel.Terminate.namesAll(h.guard), s, members, [], "guard")?
+    helpers(Kernel.Terminate.namesAll(h.entries), s, members, [], "measure")?
+    validateMembers(rest, s, members, arity)
+
+fn validateResults(ls: List<Law>, s: Script, members: List<Def>) -> Result<Unit, String>
+    match ls
+        [] -> Result.Ok(Unit)
+        [l, ..rest] -> validateResult(l, s, members, rest)
+
+fn validateResult(l: Law, s: Script, members: List<Def>, rest: List<Law>) -> Result<Unit, String>
+    d = owner(l, members)?
+    require(l.rhs == Term.TBool(true), "joint version 1 requires a result law ending in 'holds': {l.key}")?
+    require(l.givens == d.params, "joint version 1 requires exactly the function parameters as givens: {l.key}")?
+    replaced = Kernel.Subst.replace(l.lhs, Term.TCall(d.name, params(d)), Term.TBool(true))?
+    require(Bool.not(replaced == l.lhs), "joint result law {l.key} must mention its own call on its parameters")?
+    helpers(Kernel.Terminate.namesAll(List.prepend(replaced, l.premise)), s, members, [], "result law")?
+    validateResults(rest, s, members)
+
+fn bindingValues(bs: List<Binding>) -> List<Term>
+    match bs
+        [] -> []
+        [b, ..rest] -> List.prepend(b.value, bindingValues(rest))
+
+fn definitionNames(ds: List<Def>) -> List<String>
+    match ds
+        [] -> []
+        [d, ..rest] -> List.concat(Kernel.Proof.givenNames(d.params), List.concat(bindingNames(d.lets), List.concat(Kernel.JointTerms.namesAll(List.prepend(d.body, bindingValues(d.lets))), definitionNames(rest))))
+
+fn bindingNames(bs: List<Binding>) -> List<String>
+    match bs
+        [] -> []
+        [b, ..rest] -> List.prepend(b.name, bindingNames(rest))
+
+fn lawNames(ls: List<Law>) -> List<String>
+    match ls
+        [] -> []
+        [l, ..rest] -> List.concat(Kernel.Proof.givenNames(l.givens), List.concat(Kernel.JointTerms.namesAll(List.concat([l.lhs, l.rhs], l.premise)), lawNames(rest)))
+
+fn constNames(cs: List<Const>) -> List<String>
+    match cs
+        [] -> []
+        [c, ..rest] -> List.prepend(c.name, List.concat(Kernel.JointTerms.names(c.value), constNames(rest)))
+
+fn goal(key: String, gs: List<TypedVar>, premise: List<Term>, lhs: Term) -> Law
+    Law(key = key, givens = gs, premise = premise, lhs = lhs, rhs = Term.TBool(true))
+
+fn guardGoals(ls: List<Law>, members: List<Def>, hs: List<Shrink>) -> Result<List<Law>, String>
+    match ls
+        [] -> Result.Ok([])
+        [l, ..rest] -> match contract(owner(l, members)?.name, hs)?
+            h -> Result.Ok(List.prepend(goal("{l.key}.jointGuard", l.givens, l.premise, Kernel.Terminate.andAll(h.guard)), guardGoals(rest, members, hs)?))
+
+fn goals(s: Script, root: String, results: List<Law>) -> Result<List<Law>, String>
+    ? "The complete, ordered list to check, reconstructed independently of any offered proofs."
+    members = group(s, root)
+    first = contract(root, s.shrinks)?
+    validateMembers(members, s, members, List.len(first.entries))?
+    require(List.len(results) > 0, "joint checking requires a selected result law")?
+    validateResults(results, s, members)?
+    helpers(Kernel.Terminate.namesAll(constValues(s.consts)), s, members, [], "constant")?
+    published(s, members, results)?
+    prefix = Kernel.JointTerms.prefix("__joint_", List.concat(definitionNames(s.defs), List.concat(lawNames(List.concat(results, s.laws)), constNames(s.consts))))
+    Result.Ok(List.concat(guardGoals(results, members, s.shrinks)?, memberGoals(members, s, members, results, prefix)?))
+
+fn published(s: Script, members: List<Def>, results: List<Law>) -> Result<Unit, String>
+    ? "Only an original selected result statement or an original derived shrinks statement can leave."
+    match s.ends == ""
+        true -> match List.contains(results, s.obligation)
+            true -> Result.Ok(Unit)
+            false -> Result.Err("joint publication differs from its selected result statement")
+        false -> match List.contains(Kernel.Terminate.defNames(members), s.ends)
+            true -> Kernel.Terminate.check(Script.update(s, endings = [], laws = []))
+            false -> Result.Err("joint publication is not a member's shrinks statement")
+
+fn memberGoals(ds: List<Def>, s: Script, members: List<Def>, results: List<Law>, prefix: String) -> Result<List<Law>, String>
+    match ds
+        [] -> Result.Ok([])
+        [d, ..rest] -> Result.Ok(List.prepend(memberGoal(d, s, members, results, prefix)?, memberGoals(rest, s, members, results, prefix)?))
+
+fn prepare(d: Def, bs: List<Binding>, env: List<Binding>, done: List<Binding>, prefix: String, i: Int) -> Result<Tuple<Def, Int>, String>
+    match bs
+        [] -> match Kernel.JointTerms.alpha(d.body, prefix, i)?
+            (body, j) -> Result.Ok((Def.update(d, lets = List.reverse(done), body = Kernel.Subst.subst(body, env)?), j))
+        [b, ..rest] -> match Kernel.JointTerms.alpha(b.value, prefix, i + 1)?
+            (value, j) -> prepare(d, rest, List.prepend(Kernel.Term.bind(b.name, Term.TVar("{prefix}{i}")), env), List.prepend(Kernel.Term.bind("{prefix}{i}", Kernel.Subst.subst(value, env)?), done), prefix, j)
+
+fn memberGoal(d: Def, s: Script, members: List<Def>, results: List<Law>, prefix: String) -> Result<Law, String>
+    h = contract(d.name, s.shrinks)?
+    c = Context(current = h, shrinks = s.shrinks, members = members, results = results, prefix = prefix)
+    match prepare(d, d.lets, [], [], prefix, 1)?
+        (renamed, i) -> memberBody(d, renamed, c, i)
+
+fn memberBody(d: Def, renamed: Def, c: Context, i: Int) -> Result<Law, String>
+    h = c.current
+    prefix = c.prefix
+    exit = Kernel.Terminate.andAll(facts(c.results, d, params(d), Term.TVar("{prefix}0"))?)
+    body = walk(renamed.body, "{prefix}0", exit, c, i)?
+    all = lets(List.reverse(renamed.lets), body, c)?
+    Result.Ok(goal("{d.name}.jointBody", List.concat(d.params, all.givens), h.guard, Kernel.Terminate.andAll(List.concat(Kernel.Terminate.nonnegative(h.entries), [all.goal]))))
+
+fn lets(bs: List<Binding>, done: Walk, c: Context) -> Result<Walk, String>
+    match bs
+        [] -> Result.Ok(done)
+        [b, ..rest] -> match walk(b.value, b.name, done.goal, c, done.next)?
+            w -> lets(rest, Walk.update(w, givens = List.concat(done.givens, w.givens)), c)
+
+fn walk(t: Term, name: String, rest: Term, c: Context, i: Int) -> Result<Walk, String>
+    match t
+        Term.TMatch(subject, arms) -> match branches(arms, name, rest, c, i + 1)?
+            (checked, gs, j) -> match walk(subject, "{c.prefix}{i}", Term.TMatch(Term.TVar("{c.prefix}{i}"), checked), c, j)?
+                w -> Result.Ok(Walk.update(w, givens = List.concat(gs, w.givens)))
+        _ -> compose(t, name, rest, c, i, Kernel.JointTerms.children(t))
+
+fn compose(t: Term, name: String, rest: Term, c: Context, i: Int, xs: List<Term>) -> Result<Walk, String>
+    vars = Kernel.JointTerms.variables(c.prefix, i, List.len(xs))
+    after = afterValue(Kernel.JointTerms.rebuild(t, vars), name, rest, c, i + List.len(xs))?
+    arguments(List.reverse(xs), List.reverse(vars), after, c)
+
+fn arguments(xs: List<Term>, vs: List<Term>, done: Walk, c: Context) -> Result<Walk, String>
+    match (xs, vs)
+        ([x, ..rest], [Term.TVar(n), ..more]) -> match walk(x, n, done.goal, c, done.next)?
+            w -> arguments(rest, more, Walk.update(w, givens = List.concat(done.givens, w.givens)), c)
+        _ -> Result.Ok(done)
+
+fn afterValue(t: Term, name: String, rest: Term, c: Context, i: Int) -> Result<Walk, String>
+    match t
+        Term.TCall(f, xs) -> match List.contains(Kernel.Terminate.defNames(c.members), f)
+            true -> access(f, xs, name, rest, c, i)
+            false -> plain(t, name, rest, i)
+        _ -> plain(t, name, rest, i)
+
+fn plain(t: Term, name: String, rest: Term, i: Int) -> Result<Walk, String>
+    Result.Ok(Walk(goal = Kernel.Subst.subst(rest, [Kernel.Term.bind(name, t)])?, givens = [], next = i))
+
+fn access(f: String, xs: List<Term>, name: String, rest: Term, c: Context, i: Int) -> Result<Walk, String>
+    d = definition(f, c.members)?
+    h = contract(f, c.shrinks)?
+    require(List.len(xs) == List.len(d.params), "joint call {f} has the wrong number of arguments")?
+    bs = Kernel.Terminate.zip(h.params, xs)
+    es = Kernel.Terminate.substAll(h.entries, bs)?
+    guard = Kernel.Terminate.substAll(h.guard, bs)?
+    allowed = Kernel.Terminate.andAll(List.concat(guard, List.concat(Kernel.Terminate.nonnegative(es), [Kernel.Terminate.lexLess(es, c.current.entries)])))
+    r = Term.TVar("{c.prefix}{i}")
+    after = Kernel.Subst.subst(rest, [Kernel.Term.bind(name, r)])?
+    fact = facts(c.results, d, xs, r)?
+    Result.Ok(Walk(goal = Kernel.Terminate.andAll([allowed, implies(fact, after)]), givens = [Kernel.Term.typed("{c.prefix}{i}", d.ret)], next = i + 1))
+
+fn branches(arms: List<Arm>, name: String, rest: Term, c: Context, i: Int) -> Result<Tuple<List<Arm>, List<TypedVar>, Int>, String>
+    match arms
+        [] -> Result.Ok(([], [], i))
+        [a, ..more] -> match walk(a.body, name, rest, c, i)?
+            w -> match branches(more, name, rest, c, w.next)?
+                (checked, gs, j) -> Result.Ok((List.prepend(Arm(pattern = a.pattern, body = w.goal), checked), List.concat(w.givens, gs), j))
+
+fn constValues(cs: List<Const>) -> List<Term>
+    match cs
+        [] -> []
+        [c, ..rest] -> List.prepend(c.value, constValues(rest))
+
+fn signatures(ds: List<Def>) -> List<FnSig>
+    match ds
+        [] -> []
+        [d, ..rest] -> List.prepend(FnSig(name = d.name, params = Kernel.Types.typesOfVars(d.params), ret = d.ret, loop = []), signatures(rest))
+
+fn sameSigs(xs: List<FnSig>, ys: List<FnSig>) -> Result<Unit, String>
+    match xs
+        [] -> Result.Ok(Unit)
+        [x, ..rest] -> match sameSig(x, ys)?
+            _ -> sameSigs(rest, ys)
+
+fn sameSig(x: FnSig, ys: List<FnSig>) -> Result<Unit, String>
+    match ys
+        [] -> Result.Ok(Unit)
+        [y, ..rest] -> match x.name == y.name
+            true -> require(Bool.and(x.params == y.params, x.ret == y.ret), "joint citation signature differs for {x.name}")
+            false -> sameSig(x, rest)
+
+fn agree(base: Script, evidence: List<Script>) -> Result<Unit, String>
+    ? "The same symbol must keep its type across the independent citation proofs."
+    agreeOne(base, evidence)?
+    match evidence
+        [] -> Result.Ok(Unit)
+        [s, ..rest] -> agree(s, rest)
+
+fn agreeOne(base: Script, evidence: List<Script>) -> Result<Unit, String>
+    match evidence
+        [] -> Result.Ok(Unit)
+        [s, ..rest] -> match agreement(base, s)?
+            _ -> agreeOne(base, rest)
+
+fn agreement(base: Script, s: Script) -> Result<Unit, String>
+    sameSigs(List.concat(signatures(base.defs), base.sigs), List.concat(signatures(s.defs), s.sigs))?
+    sameSums(base.sums, s.sums)?
+    sameRecs(base.recs, s.recs)?
+    sameConsts(base.consts, s.consts)
+
+fn sameSums(xs: List<Sum>, ys: List<Sum>) -> Result<Unit, String>
+    match xs
+        [] -> Result.Ok(Unit)
+        [x, ..rest] -> match sumOne(x, ys)?
+            _ -> sameSums(rest, ys)
+
+fn sumOne(x: Sum, ys: List<Sum>) -> Result<Unit, String>
+    match ys
+        [] -> Result.Ok(Unit)
+        [y, ..rest] -> match x.name == y.name
+            true -> require(x == y, "joint citation sum differs for {x.name}")
+            false -> sumOne(x, rest)
+
+fn sameRecs(xs: List<Rec>, ys: List<Rec>) -> Result<Unit, String>
+    match xs
+        [] -> Result.Ok(Unit)
+        [x, ..rest] -> match recOne(x, ys)?
+            _ -> sameRecs(rest, ys)
+
+fn recOne(x: Rec, ys: List<Rec>) -> Result<Unit, String>
+    match ys
+        [] -> Result.Ok(Unit)
+        [y, ..rest] -> match x.name == y.name
+            true -> require(x == y, "joint citation record differs for {x.name}")
+            false -> recOne(x, rest)
+
+fn sameConsts(xs: List<Const>, ys: List<Const>) -> Result<Unit, String>
+    match xs
+        [] -> Result.Ok(Unit)
+        [x, ..rest] -> match constOne(x, ys)?
+            _ -> sameConsts(rest, ys)
+
+fn constOne(x: Const, ys: List<Const>) -> Result<Unit, String>
+    match ys
+        [] -> Result.Ok(Unit)
+        [y, ..rest] -> match x.name == y.name
+            true -> require(x == y, "joint citation constant differs for {x.name}")
+            false -> constOne(x, rest)

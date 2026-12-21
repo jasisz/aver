@@ -1,0 +1,15 @@
+module ShrinksCount
+    intent = "Exercise a guarded explicit termination measure."
+
+fn count(i: Int, limit: Int) -> Int
+    match i < limit
+        true -> count(i + 1, limit)
+        false -> 0
+
+verify count law ends
+    when i <= limit
+    shrinks limit - i
+
+verify count law atLimit
+    given limit: Int = [0, 3]
+    count(limit, limit) => 0

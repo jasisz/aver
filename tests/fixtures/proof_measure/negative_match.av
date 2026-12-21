@@ -1,0 +1,61 @@
+module NegativeMatch
+    intent = "A walk over a table where -1 means nothing."
+    exposes [walk]
+    effects []
+
+fn cost(n: Int) -> Int
+    ? "Something."
+    n * 3
+
+fn walk(xs: List<Int>, table: Vector<Int>, position: Int, done: List<Int>) -> List<Int>
+    ? "Read off the table when it is there."
+    match xs
+        [] -> List.reverse(done)
+        [first, ..rest] -> match Option.withDefault(Vector.get(table, position), -1)
+            -1 -> walk(rest, table, position + 1, List.prepend(cost(first), done))
+            found -> walk(rest, table, position + 1, List.prepend(found, done))
+
+fn right(first: Int, found: Int) -> Bool
+    ? "What is read is right."
+    match found == -1
+        true -> true
+        false -> found == cost(first)
+
+verify walk law byCost
+    given first: Int = [1]
+    given rest: List<Int> = [[], [2]]
+    given table: Vector<Int> = [Vector.fromList([])]
+    given position: Int = [0]
+    given done: List<Int> = [[]]
+    when Option.withDefault(Vector.get(table, position), -1) == -1
+    using []
+    walk(List.prepend(first, rest), table, position, done) => walk(rest, table, position + 1, List.prepend(cost(first), done))
+
+verify walk law byTable
+    given first: Int = [1]
+    given rest: List<Int> = [[], [2]]
+    given table: Vector<Int> = [Vector.fromList([])]
+    given position: Int = [0]
+    given done: List<Int> = [[]]
+    when Option.withDefault(Vector.get(table, position), -1) != -1
+    using []
+    walk(List.prepend(first, rest), table, position, done) => walk(rest, table, position + 1, List.prepend(Option.withDefault(Vector.get(table, position), -1), done))
+
+verify walk law oneMore
+    given first: Int = [1]
+    given rest: List<Int> = [[], [2]]
+    given table: Vector<Int> = [Vector.fromList([])]
+    given position: Int = [0]
+    given done: List<Int> = [[]]
+    when right(first, Option.withDefault(Vector.get(table, position), -1))
+    using [walk.byCost, walk.byTable]
+    walk(List.prepend(first, rest), table, position, done) => walk(rest, table, position + 1, List.prepend(cost(first), done))
+
+verify walk law wrong
+    given first: Int = [1]
+    given rest: List<Int> = [[], [2]]
+    given table: Vector<Int> = [Vector.fromList([])]
+    given position: Int = [0]
+    given done: List<Int> = [[]]
+    using []
+    walk(List.prepend(first, rest), table, position, done) => walk(rest, table, position + 1, List.prepend(Option.withDefault(Vector.get(table, position), -1), done))

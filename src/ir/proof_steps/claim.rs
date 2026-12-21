@@ -217,6 +217,8 @@ pub fn claim_with(
 ) -> Result<Eqn, String> {
     let claim = |p: &Proof, script: &Script, hyps: &Hyps| claim_with(p, script, hyps, local);
     match p {
+        Proof::Joint { .. } => Err("joint proof has a whole-script conclusion".into()),
+        Proof::Measure { .. } => Err("a measure induction has a whole-script conclusion".into()),
         Proof::Refl(t) => Ok(Eqn::new(canon(t), canon(t))),
         Proof::Symm(inner) => {
             let e = claim(inner, script, hyps)?;
@@ -369,5 +371,11 @@ pub fn claim_with(
         | Proof::InductLength { lhs, rhs, .. }
         | Proof::ListCases { lhs, rhs, .. } => Ok(Eqn::new(canon(lhs), canon(rhs))),
         Proof::Linear { goal, value, .. } => Ok(Eqn::new(canon(goal), term::boolean(*value))),
+        Proof::Subterm {
+            smaller, larger, ..
+        } => Ok(Eqn::new(
+            super::structural::order(smaller.clone(), larger.clone()),
+            term::boolean(true),
+        )),
     }
 }

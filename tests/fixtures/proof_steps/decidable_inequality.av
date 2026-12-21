@@ -1,0 +1,112 @@
+module DecidableInequality
+    intent = "Inequality is the negation of decidable equality, including nested containers."
+
+type Tree
+    Leaf(Int)
+    Many(Vector<Tree>)
+
+record Row
+    name: String
+    value: Option<List<Tree>>
+
+fn different(one: List<Tree>, two: List<Tree>) -> Bool
+    one != two
+
+verify different law negated
+    given one: List<Tree> = [[], [Tree.Leaf(0)]]
+    given two: List<Tree> = [[], [Tree.Leaf(1)]]
+    using []
+    different(one, two) => Bool.not(one == two)
+
+verify different law fromNotEq
+    given one: List<Tree> = [[], [Tree.Leaf(0)]]
+    given two: List<Tree> = [[], [Tree.Leaf(1)]]
+    when Bool.not(one == two)
+    using []
+    different(one, two) holds
+
+verify different law toNotEq
+    given one: List<Tree> = [[], [Tree.Leaf(0)]]
+    given two: List<Tree> = [[], [Tree.Leaf(1)]]
+    when one != two
+    using []
+    Bool.not(one == two) holds
+
+verify different law swapped
+    given one: List<Tree> = [[], [Tree.Leaf(0)]]
+    given two: List<Tree> = [[], [Tree.Leaf(1)]]
+    when one != two
+    using []
+    two != one holds
+
+verify different law missingPremise
+    given one: List<Tree> = [[]]
+    given two: List<Tree> = [[]]
+    using []
+    different(one, two) holds
+
+verify different law wrongPolarity
+    given one: List<Tree> = [[]]
+    given two: List<Tree> = [[]]
+    when one == two
+    using []
+    different(one, two) holds
+
+fn numbers(xs: List<Int>) -> Bool
+    xs != []
+
+verify numbers law nonempty
+    given xs: List<Int> = [[], [0]]
+    using []
+    numbers(xs) => Bool.not(xs == [])
+
+verify numbers law emptyOnLeft
+    given xs: List<Int> = [[], [0]]
+    using []
+    [] != xs => Bool.not([] == xs)
+
+verify numbers law consIsNotEmpty
+    given first: Int = [0]
+    given rest: List<Int> = [[], [1]]
+    using []
+    List.prepend(first, rest) != [] holds
+
+verify numbers law emptyConsContradicts
+    given first: Int = [0]
+    given rest: List<Int> = [[], [1]]
+    when List.prepend(first, rest) == []
+    using []
+    0 => 1
+
+verify numbers law consCanEqualCons
+    given first: Int = [0]
+    given rest: List<Int> = [[]]
+    when List.prepend(first, rest) == [0]
+    using []
+    0 => 1
+
+fn optional(one: Option<List<Int>>, two: Option<List<Int>>) -> Bool
+    one != two
+
+verify optional law negated
+    given one: Option<List<Int>> = [Option.None, Option.Some([])]
+    given two: Option<List<Int>> = [Option.None, Option.Some([0])]
+    using []
+    optional(one, two) => Bool.not(one == two)
+
+fn rows(one: Row, two: Row) -> Bool
+    one != two
+
+verify rows law negated
+    given one: Row = [Row(name = "a", value = Option.None)]
+    given two: Row = [Row(name = "b", value = Option.Some([Tree.Leaf(1)]))]
+    using []
+    rows(one, two) => Bool.not(one == two)
+
+fn floats(xs: List<Float>) -> Bool
+    xs == xs
+
+verify floats law notLawfulEquality
+    given xs: List<Float> = [[], [0.0]]
+    using []
+    floats(xs) holds

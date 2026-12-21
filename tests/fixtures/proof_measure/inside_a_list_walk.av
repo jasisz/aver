@@ -1,0 +1,60 @@
+module InsideAListWalk
+    intent = "A loop read inside an argument of another recursive call."
+    exposes [grow]
+    effects []
+
+fn small(xs: List<Int>, bound: Int) -> Bool
+    ? "Every one is at most the bound."
+    match xs
+        [] -> true
+        [x, ..rest] -> Bool.and(x <= bound, small(rest, bound))
+
+fn fine(n: Int) -> Bool
+    ? "A start the count ends from."
+    Bool.or(n <= 0, n > 0)
+
+fn ready(n: Int, xs: List<Int>, bound: Int) -> Bool
+    ? "The loop may start, and all it holds is small."
+    Bool.and(fine(n), Bool.and(bound >= 0, small(xs, bound)))
+
+fn grow(n: Int, again: Bool, xs: List<Int>) -> List<Int>
+    ? "Adds a zero for every step, and goes round once more when asked."
+    match n <= 0
+        true -> match again
+            true -> grow(3, false, xs)
+            false -> xs
+        false -> grow(n - 1, again, List.prepend(0, xs))
+
+fn rounds(again: Bool) -> Int
+    ? "How many rounds are left."
+    match again
+        true -> 1
+        false -> 0
+
+verify grow law ends
+    given n: Int = [0, 2]
+    given again: Bool = [false, true]
+    given xs: List<Int> = [[], [1]]
+    when fine(n)
+    using []
+    shrinks
+        rounds(again)
+        Int.max(n, 0)
+
+verify grow law staysSmall
+    given n: Int = [0, 2]
+    given again: Bool = [false, true]
+    given xs: List<Int> = [[], [1]]
+    given bound: Int = [1, 2]
+    when ready(n, xs, bound)
+    using []
+    small(grow(n, again, xs), bound) holds
+
+verify grow law wrong
+    given n: Int = [0, 2]
+    given again: Bool = [false, true]
+    given xs: List<Int> = [[], [1]]
+    given bound: Int = [1, 2]
+    when fine(n)
+    using []
+    small(grow(n, again, xs), bound) holds

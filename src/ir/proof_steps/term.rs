@@ -629,6 +629,78 @@ pub fn subst(t: &Term, map: &[(String, Term)]) -> Result<Term, String> {
     }
 }
 
+/// Replace every free occurrence of one exact term by another. A match arm
+/// that shadows a free name of `from` cannot contain that occurrence, and a
+/// replacement that an arm would capture is refused. This is the term-level
+/// generalisation used when list induction names a computed list expression.
+pub fn replace(t: &Term, from: &Term, to: &Term) -> Result<Term, String> {
+    fn overlaps(names: &[String], bound: &[String]) -> bool {
+        names.iter().any(|n| bound.contains(n))
+    }
+
+    fn occurs(t: &Term, from: &Term, from_free: &[String]) -> bool {
+        if canon_eq(t, from) {
+            return true;
+        }
+        match &t.node {
+            ResolvedExpr::Match { subject, arms } => {
+                occurs(subject, from, from_free)
+                    || arms.iter().any(|arm| {
+                        let bound = pattern_binders(&arm.pattern);
+                        !overlaps(from_free, &bound) && occurs(&arm.body, from, from_free)
+                    })
+            }
+            _ => children(t).into_iter().any(|c| occurs(c, from, from_free)),
+        }
+    }
+
+    fn go(
+        t: &Term,
+        from: &Term,
+        to: &Term,
+        from_free: &[String],
+        to_free: &[String],
+    ) -> Result<Term, String> {
+        if canon_eq(t, from) {
+            return Ok(to.clone());
+        }
+        if let ResolvedExpr::Match { subject, arms } = &t.node {
+            let subject = go(subject, from, to, from_free, to_free)?;
+            let mut new_arms = Vec::new();
+            for arm in arms.iter() {
+                let bound = pattern_binders(&arm.pattern);
+                let body = if overlaps(from_free, &bound) {
+                    arm.body.as_ref().clone()
+                } else {
+                    if overlaps(to_free, &bound) && occurs(&arm.body, from, from_free) {
+                        return Err("replacing a term would capture a match binder".into());
+                    }
+                    go(&arm.body, from, to, from_free, to_free)?
+                };
+                new_arms.push(ResolvedMatchArm {
+                    pattern: arm.pattern.clone(),
+                    body: crate::ast::Shared::new(body),
+                    binding_slots: std::sync::OnceLock::new(),
+                });
+            }
+            return Ok(retag(
+                t,
+                ResolvedExpr::Match {
+                    subject: crate::ast::Shared::new(subject),
+                    arms: crate::ast::shared::vec(new_arms),
+                },
+            ));
+        }
+        map_children(t, &mut |c| go(c, from, to, from_free, to_free))
+    }
+
+    let mut from_free = Vec::new();
+    free_vars(from, &mut from_free);
+    let mut to_free = Vec::new();
+    free_vars(to, &mut to_free);
+    go(t, from, to, &from_free, &to_free)
+}
+
 /// Whether `ty` has a type variable in it.
 fn mentions_type_var(ty: &Type) -> bool {
     match ty {

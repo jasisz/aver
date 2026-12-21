@@ -1,5 +1,5 @@
-(steps 16
-  (obligation foreignConstructorProvesZeroIsOne ((x (named C))) (none)
+(steps 22
+  (obligation foreignConstructorProvesZeroIsOne (plain) ((x (named C))) (none)
     (i 0)
     (i 1))
   (defs
@@ -14,6 +14,7 @@
       (D.Loop (named C))))
   (recs)
   (sigs)
+  (shrinks)
   (laws)
   (proof
     (induct f ((v x))

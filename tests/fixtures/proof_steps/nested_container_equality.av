@@ -1,0 +1,72 @@
+module NestedContainerEquality
+    intent = "Equality reflection for vectors of records containing recursive sums, without Float."
+
+type Tree
+    Leaf(Int)
+    Branch(Vector<Tree>, Bool)
+    Link(Tree)
+    Pair(Tree, Tree, Bool)
+
+record Entry
+    label: String
+    tree: Tree
+
+type Mixed
+    Empty
+    Listed(List<Mixed>)
+    Indexed(Vector<Mixed>)
+
+fn sameMixed(left: Mixed, right: Mixed) -> Bool
+    left == right
+
+verify sameMixed law reflect
+    given left: Mixed = [Mixed.Empty]
+    given right: Mixed = [Mixed.Empty]
+    when sameMixed(left, right)
+    using []
+    left => right
+
+fn sameRows(left: Vector<Entry>, right: Vector<Entry>) -> Bool
+    left == right
+
+verify sameRows law reflect
+    given left: Vector<Entry> = [Vector.fromList([])]
+    given right: Vector<Entry> = [Vector.fromList([])]
+    when sameRows(left, right)
+    using []
+    left => right
+
+verify sameRows law reflexive
+    given left: Vector<Entry> = [Vector.fromList([])]
+    using []
+    sameRows(left, left) holds
+
+fn sameList(left: List<Tree>, right: List<Tree>) -> Bool
+    left == right
+
+verify sameList law reflect
+    given left: List<Tree> = [[], [Tree.Leaf(0)]]
+    given right: List<Tree> = [[], [Tree.Leaf(0)]]
+    when sameList(left, right)
+    using []
+    left => right
+
+fn sameOptional(left: Option<Vector<Tree>>, right: Option<Vector<Tree>>) -> Bool
+    left == right
+
+verify sameOptional law reflect
+    given left: Option<Vector<Tree>> = [Option.None]
+    given right: Option<Vector<Tree>> = [Option.None]
+    when sameOptional(left, right)
+    using []
+    left => right
+
+fn sameInts(left: Vector<Int>, right: Vector<Int>) -> Bool
+    left == right
+
+verify sameInts law reflect
+    given left: Vector<Int> = [Vector.fromList([])]
+    given right: Vector<Int> = [Vector.fromList([])]
+    when sameInts(left, right)
+    using []
+    left => right

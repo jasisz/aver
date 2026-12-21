@@ -561,7 +561,11 @@ fn check_all(theorems: &[LawTheorem], symbols: &aver::ir::SymbolTable) -> Vec<Ch
     use std::sync::atomic::{AtomicUsize, Ordering};
     let judge = |script: &aver::ir::proof_steps::Script| -> Judged {
         let text = aver::ir::proof_steps::sexpr::script(script, symbols)?;
-        let verdict = aver::proof_kernel::verdict(&text);
+        let verdict = if script.obligation.ends.is_some() {
+            aver::proof_kernel::check_termination(script, theorems, symbols)
+        } else {
+            aver::proof_kernel::verdict(&text)
+        };
         Ok((text, verdict))
     };
     let check = |t: &LawTheorem| -> Checked {

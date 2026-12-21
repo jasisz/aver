@@ -1,0 +1,16 @@
+module JointAcceptance
+    intent = "Joint access and result obligations follow every evaluated call."
+    effects []
+
+fn read(xs: List<Int>) -> List<Int>
+    match xs
+        [] -> []
+        [_, ..rest] -> read(read(rest))
+
+verify read law small
+    given xs: List<Int> = [[]]
+    List.len(read(xs)) <= List.len(xs) holds
+
+verify read law ends
+    using [read.small]
+    shrinks List.len(xs)

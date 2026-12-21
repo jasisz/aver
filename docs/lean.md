@@ -303,6 +303,70 @@ The law stays open until both are in the file; then both close by steps, and eve
 
 `aver proof --check` lists every law with what closed it: `closed by steps`, `closed by tactic`, or `not closed` followed by where the steps producer stopped. `--backend aver` prints the same for the steps it checks, and `--check-json` carries it in `closed_by`. For each law or obligation closed by steps, `--check-json` also says under `trust` what its proof stands on, read from the script the kernel checked: the kernel rules its steps apply (`rules`, also those in the proofs of the builtin facts it cites), whether it uses the kernel's evaluation (`compute`) or its `ring` or `linear` arithmetic, and the earlier laws (`laws`) and builtin facts (`facts`) it cites. A cited law has an entry of its own. The script of a law with `because` lines proves nothing again: each obligation has a script of its own, and the law's script cites them as laws, one cut per reason and then the implication, so the kernel checks how they compose and the law closes only when every obligation does, together with the laws they cite. A step proof the kernel written in Aver has accepted but Lean refuses is a bug in the producer or the kernel, not a reason to fall back: it fails the run and names the law. `tools/steps_ratchet.py` keeps both levels per law for the corpus (`tools/steps-baseline.json`), so a law that falls from steps to tactics, or a tactic portfolio withdrawn once steps replace it, is a visible change to that baseline. A law a change adds to the steps level was closed by the kernel written in Aver; on a pull request it is checked under Lean as well (`steps_ratchet.py --lean-gains`, only in the files that gained one), so the Aver kernel alone never earns that credit.
 
+### Recursion through nested containers
+
+The steps kernel admits a mutually recursive component when one parameter of
+each member measures a finite constructor tree. Constructor fields, list heads
+and list tails are smaller; aliases and list/vector views preserve the measure.
+Every call within the component must pass that value or a smaller part. Calls
+that preserve it must form an acyclic graph, giving a decreasing phase rank.
+The check includes eager local bindings, argument expressions and pattern
+shadowing. It checks the complete component even when a proof opens only a
+base case. Rebuilt arguments and unchanged cycles remain refused. The search
+visits at most 256 partial parameter assignments and fails closed on exhaustion.
+
+For nested induction, format 17 added `sizeinduct` and `subterm`. Strong induction
+on a value’s natural structural size supplies the hypothesis for smaller
+values. A `subterm` step checks a path of constructor parts and named, proved
+equalities. Inner list induction carries its proved size bound, which permits
+the outer hypothesis at each head and the list hypothesis at each tail.
+Format 18 lets that induction name an arbitrary typed list expression. The
+kernel replaces exact occurrences of the expression with a fresh list binder,
+checks ordinary list induction on the generalized claim and hypotheses, then
+specializes the theorem back to the expression. The producer uses this for a
+`List.fromVector` view of a constructor field; the kernel's existing
+`array_size_eq` theorem proves that every element of the view is structurally
+smaller than the vector. Other computed views remain refused unless they have
+an equally explicit, kernel-checked structural fact. The producer searches up
+to two nested list inductions. Existing successful proofs retain their normal
+forms; failed searches retry with nested components open.
+
+Lean checks native mutual definitions with its `sizeOf` measure and phase rank,
+including `List.fromVector`, and checks the induction theorem from core natural
+number induction. No mathlib or new axioms are required. The termination gate
+uses a container-view-invariant measure; the explicit `subterm` rule uses
+Lean’s actual structural size (an Array wrapper adds one), not that invariant
+measure. Kernel source changes are regenerated with
+`python3 tools/regenerate_proof_kernel.py --aver-bin target/debug/aver`.
+
+### Explicit `shrinks` termination laws
+
+When automatic structural termination does not describe a loop, a closed
+`verify f law ...` block with `shrinks` supplies a lexicographic tuple of
+nonnegative integers. The producer derives the call-place obligations from the
+resolved definitions; it does not trust a list of calls supplied by source.
+It includes recursive calls in eager bindings, arguments, and every match arm,
+checks the callee guard, and checks nonnegativity and strict lexicographic
+descent. Mutual members carry equal-length contracts and explicit final phase
+numbers. Existing structural helpers in the surrounding source component keep
+their independently checked structural termination rather than restating the
+numeric contract.
+
+The Aver proof kernel repeats the call-graph, call-place, substitution, guard,
+and descent checks from the definitions embedded in the script. It also checks
+that every helper used by a guard or measure is pure and terminating without
+using the termination law being proved. Thus a sampled `verify` result cannot
+open recursion and laws in one recursive group cannot justify each other.
+
+After all contracts in the explicit group close, Lean emits ordinary total
+`def` or `mutual` declarations. A private wrapper carries the measure entries,
+and an explicitly nested `Prod.lex` relation gives the same top-to-bottom
+ordering as Aver's kernel. `termination_by` and `decreasing_by` discharge the
+checked call obligations with core Lean and `omega`; mathlib, `partial`, and new
+axioms are not used. A guarded contract is unfolded in other theorems only
+where its guard is available. If any contract stays open, the pre-existing
+opaque/fuel fallback remains and no other proof gains an unfolding rule.
+
 ## What "kernel-genuine" does and does not cover
 
 Kernel-genuine is a precise and narrow claim: the Lean kernel checked the proof of *the theorem as translated*. It certifies the tactics. It does not certify the translation. The Aver→Lean statement translator, the code that turns your `verify law` into a Lean proposition, is part of the trusted base. If the translator renders `Int.div` with the wrong rounding, or mistranslates a `when` guard, the kernel will still certify a true theorem about the wrong statement, and `verify` will still be green.

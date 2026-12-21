@@ -108,6 +108,35 @@ impl TypeChecker {
         out
     }
 
+    /// Type a termination law in the scope it actually quantifies: the
+    /// target function's parameters. `given` clauses on such a law are only
+    /// finite runtime samples and never introduce proof variables.
+    fn with_verify_shrinks_params<T>(
+        &mut self,
+        fd: &crate::ast::FnDef,
+        line: usize,
+        f: impl FnOnce(&mut Self) -> T,
+    ) -> T {
+        let prev_locals = self.locals.clone();
+        for (name, source_ty) in &fd.params {
+            match parse_type_str_strict(source_ty) {
+                Ok(ty) => {
+                    let ty = self.canonicalize_named(ty);
+                    let context = format!("Termination parameter '{name}'");
+                    self.report_ambiguous_named(&ty, line, &context);
+                    self.locals.insert(name.clone(), ty);
+                }
+                Err(unknown) => self.error_at_line(
+                    line,
+                    format!("Unknown type '{unknown}' on termination parameter '{name}'"),
+                ),
+            }
+        }
+        let out = f(self);
+        self.locals = prev_locals;
+        out
+    }
+
     /// Declared type per `given` of a law, for the samples the parser
     /// substituted into the expanded cases. Operation-shaped annotations
     /// (`Random.int`) are not types and are left out — their samples are
@@ -583,7 +612,9 @@ impl TypeChecker {
         for item in items {
             if let TopLevel::Verify(vb) = item {
                 self.current_fn_line = Some(vb.line);
-                if vb.cases.is_empty() {
+                let shrink_law =
+                    matches!(&vb.kind, crate::ast::VerifyKind::Law(law) if law.shrinks.is_some());
+                if vb.cases.is_empty() && !shrink_law {
                     self.error(format!(
                         "Verify block '{}' must contain at least one case",
                         vb.fn_name
@@ -914,7 +945,113 @@ impl TypeChecker {
                     .unwrap_or_default();
                 let caller = format!("<verify:{}>", vb.fn_name);
                 if let crate::ast::VerifyKind::Law(law) = &vb.kind {
-                    self.with_verify_law_givens(&law.givens, vb.line, |checker| {
+                    let target_fd = items.iter().find_map(|item| match item {
+                        TopLevel::FnDef(fd) if fd.name == vb.fn_name => Some(fd),
+                        _ => None,
+                    });
+                    if let Some(entries) = &law.shrinks {
+                        let Some(target_fd) = target_fd else {
+                            self.error_at_line(
+                                vb.line,
+                                format!(
+                                    "Verify termination law '{}.{}' targets an unknown function",
+                                    vb.fn_name, law.name
+                                ),
+                            );
+                            continue;
+                        };
+                        if !target_fd.effects.is_empty() {
+                            self.error_at_line(
+                                vb.line,
+                                format!(
+                                    "Verify termination law '{}.{}' requires a pure function",
+                                    vb.fn_name, law.name
+                                ),
+                            );
+                        }
+                        let params: std::collections::HashMap<&str, &str> = target_fd
+                            .params
+                            .iter()
+                            .map(|(name, ty)| (name.as_str(), ty.as_str()))
+                            .collect();
+                        let mut seen = std::collections::HashSet::new();
+                        for given in &law.givens {
+                            let Some(param_ty) = params.get(given.name.as_str()) else {
+                                self.error_at_line(
+                                    vb.line,
+                                    format!(
+                                        "Verify termination law '{}.{}' sample 'given {}' does not name a parameter of '{}'",
+                                        vb.fn_name, law.name, given.name, vb.fn_name
+                                    ),
+                                );
+                                continue;
+                            };
+                            if !seen.insert(given.name.as_str()) {
+                                self.error_at_line(
+                                    vb.line,
+                                    format!(
+                                        "Verify termination law '{}.{}' samples parameter '{}' more than once",
+                                        vb.fn_name, law.name, given.name
+                                    ),
+                                );
+                            }
+                            let declared = parse_type_str_strict(&given.type_name)
+                                .ok()
+                                .map(|ty| self.canonicalize_named(ty));
+                            let actual = parse_type_str_strict(param_ty)
+                                .ok()
+                                .map(|ty| self.canonicalize_named(ty));
+                            if let (Some(declared), Some(actual)) = (declared, actual)
+                                && !self.compatible(&declared, &actual)
+                            {
+                                self.error_at_line(
+                                    vb.line,
+                                    format!(
+                                        "Verify termination law '{}.{}' sample '{}' declares {}, but the parameter has type {}",
+                                        vb.fn_name,
+                                        law.name,
+                                        given.name,
+                                        declared.display(),
+                                        actual.display()
+                                    ),
+                                );
+                            }
+                        }
+                        self.with_verify_shrinks_params(target_fd, vb.line, |checker| {
+                            if let Some(when_expr) = &law.when {
+                                let ty = checker.infer_type(when_expr);
+                                if !checker.compatible(&ty, &Type::Bool) {
+                                    checker.error_at_line(
+                                        when_expr.line,
+                                        format!(
+                                            "Verify termination law '{}.{}' when condition must have type Bool, got {}",
+                                            vb.fn_name,
+                                            law.name,
+                                            ty.display()
+                                        ),
+                                    );
+                                }
+                                checker.check_effects_in_expr(when_expr, &caller, &[]);
+                            }
+                            for (index, entry) in entries.iter().enumerate() {
+                                let ty = checker.infer_type(entry);
+                                if !checker.compatible(&ty, &Type::Int) {
+                                    checker.error_at_line(
+                                        entry.line,
+                                        format!(
+                                            "Verify termination law '{}.{}' shrinks entry #{} must have type Int, got {}",
+                                            vb.fn_name,
+                                            law.name,
+                                            index + 1,
+                                            ty.display()
+                                        ),
+                                    );
+                                }
+                                checker.check_effects_in_expr(entry, &caller, &[]);
+                            }
+                        });
+                    } else {
+                        self.with_verify_law_givens(&law.givens, vb.line, |checker| {
                         // Proof exporters render the uninstantiated templates,
                         // not just the separately cloned finite cases. Infer
                         // their types from declared givens and normal scoped
@@ -954,6 +1091,7 @@ impl TypeChecker {
                             checker.check_effects_in_expr(when_expr, &caller, &inherited_effects);
                         }
                     });
+                    }
                     if law.when.is_some() && law.sample_guards.len() != vb.cases.len() {
                         self.error_at_line(
                             vb.line,

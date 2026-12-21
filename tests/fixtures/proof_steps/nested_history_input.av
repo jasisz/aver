@@ -1,0 +1,127 @@
+module NestedHistoryInput
+    intent = "Conditional size induction must reach unary children and elements of nested vectors."
+
+type Tree
+    Leaf(Int)
+    One(Tree)
+    Sure(Tree)
+    Possible(Tree)
+    Answer(Bool)
+    Both(Tree, Tree)
+    Either(Tree, Tree)
+    Many(Vector<Tree>)
+
+fn change(tree: Tree, low: List<Int>) -> Tree
+    match tree
+        Tree.Leaf(value) -> Tree.Leaf(value)
+        Tree.One(child) -> Tree.One(change(child, low))
+        Tree.Sure(child) -> Tree.Answer(every(change(child, low), low))
+        Tree.Possible(child) -> Tree.Answer(Bool.not(every(Tree.One(change(child, low)), low)))
+        Tree.Answer(answer) -> Tree.Answer(answer)
+        Tree.Both(left, right) -> Tree.Both(change(left, low), change(right, low))
+        Tree.Either(left, right) -> Tree.Either(change(left, low), change(right, low))
+        Tree.Many(children) -> Tree.Many(Vector.fromList(changeAll(List.fromVector(children), low)))
+
+fn changeAll(trees: List<Tree>, low: List<Int>) -> List<Tree>
+    changes(trees, low)
+
+fn changes(trees: List<Tree>, low: List<Int>) -> List<Tree>
+    match trees
+        [] -> []
+        [first, ..rest] -> List.prepend(change(first, low), changes(rest, low))
+
+fn agrees(tree: Tree, one: List<Int>, two: List<Int>) -> Bool
+    match tree
+        Tree.Leaf(value) -> value >= 0
+        Tree.One(child) -> agrees(child, one, two)
+        Tree.Sure(child) -> agrees(child, one, two)
+        Tree.Possible(child) -> agrees(child, one, two)
+        Tree.Answer(_) -> true
+        Tree.Both(left, right) -> Bool.and(agrees(left, one, two), agrees(right, one, two))
+        Tree.Either(left, right) -> Bool.and(agrees(left, one, two), agrees(right, one, two))
+        Tree.Many(children) -> allAgree(List.fromVector(children), one, two)
+
+fn allAgree(trees: List<Tree>, one: List<Int>, two: List<Int>) -> Bool
+    match trees
+        [] -> true
+        [first, ..rest] -> match agrees(first, one, two)
+            true -> allAgree(rest, one, two)
+            false -> false
+
+verify allAgree law parts
+    given first: Tree = [Tree.Leaf(2)]
+    given rest: List<Tree> = [[]]
+    given one: List<Int> = [[0]]
+    given two: List<Int> = [[1]]
+    using []
+    allAgree(List.prepend(first, rest), one, two) => Bool.and(agrees(first, one, two), allAgree(rest, one, two))
+
+fn every(tree: Tree, values: List<Int>) -> Bool
+    match values
+        [] -> true
+        [first, ..rest] -> Bool.and(tree != Tree.Leaf(first), every(tree, rest))
+
+fn duplicates(values: List<Int>) -> List<Int>
+    match values
+        [] -> []
+        [first, ..rest] -> List.prepend(first, List.prepend(first, duplicates(rest)))
+
+verify every law duplicates
+    given tree: Tree = [Tree.Leaf(0)]
+    given values: List<Int> = [[], [0, 1]]
+    induction values
+    using []
+    every(tree, duplicates(values)) => every(tree, values)
+
+verify change law sureStep
+    given child: Tree = [Tree.Leaf(0)]
+    given values: List<Int> = [[]]
+    when change(child, duplicates(values)) == change(child, values)
+    using [every.duplicates]
+    change(Tree.Sure(child), duplicates(values)) => change(Tree.Sure(child), values)
+
+verify change law possibleStep
+    given child: Tree = [Tree.Leaf(0)]
+    given values: List<Int> = [[]]
+    when change(child, duplicates(values)) == change(child, values)
+    using [every.duplicates]
+    change(Tree.Possible(child), duplicates(values)) => change(Tree.Possible(child), values)
+
+verify change law duplicated
+    given tree: Tree = [Tree.Leaf(0), Tree.Many(Vector.fromList([Tree.Sure(Tree.Leaf(0))]))]
+    given values: List<Int> = [[], [0, 1]]
+    when agrees(tree, values, values)
+    induction tree
+    using [change.sureStep, change.possibleStep, allAgree.parts]
+    change(tree, duplicates(values)) => change(tree, values)
+
+// Refused: for Sure(Leaf(0)) and [], inserting 0 changes true to false.
+verify wrapper law addedObservation
+    given tree: Tree = [Tree.Sure(Tree.Leaf(0))]
+    given values: List<Int> = [[]]
+    when agrees(tree, values, values)
+    induction tree
+    using [change.sureStep, change.possibleStep, allAgree.parts]
+    change(tree, List.prepend(0, values)) => change(tree, values)
+
+// Refused: Leaf(0) and Leaf(1) disagree on the observation [0].
+verify change law changedChild
+    given child: Tree = [Tree.Leaf(0)]
+    given other: Tree = [Tree.Leaf(1)]
+    given values: List<Int> = [[0]]
+    when change(child, duplicates(values)) == change(child, values)
+    using [change.sureStep, change.possibleStep, allAgree.parts]
+    change(Tree.Sure(child), duplicates(values)) => change(Tree.Sure(other), values)
+
+fn wrapper(tree: Tree, values: List<Int>) -> Tree
+    match tree
+        Tree.One(child) -> Tree.One(wrapper(child, values))
+        _ -> change(tree, values)
+
+verify wrapper law followsActualCall
+    given tree: Tree = [Tree.Leaf(0), Tree.Many(Vector.fromList([Tree.Sure(Tree.Leaf(0))]))]
+    given values: List<Int> = [[], [0, 1]]
+    when agrees(tree, values, values)
+    induction tree
+    using [change.sureStep, change.possibleStep, allAgree.parts]
+    change(tree, duplicates(values)) => change(tree, values)

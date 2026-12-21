@@ -1,0 +1,119 @@
+module VectorViewFold
+    intent =
+        "A fold over a vector's list view after an in-range write, and a list fold whose"
+        "non-driver accumulator is updated only in one branch."
+    exposes [falseCount, accumulated]
+    effects []
+
+fn falseCount(bits: List<Bool>) -> Int
+    match bits
+        [] -> 0
+        [flag, ..rest] -> match flag
+            true -> falseCount(rest)
+            false -> 1 + falseCount(rest)
+
+verify falseCount
+    falseCount([false, true, false]) => 2
+
+verify falseCount law trueInSameContextDoesNotRaiseCount
+    given before: List<Bool> = [[], [false, true]]
+    given old: Bool = [false, true]
+    given after: List<Bool> = [[], [false, true]]
+    falseCount(List.concat(before, List.prepend(true, after))) <= falseCount(List.concat(before, List.prepend(old, after))) holds
+
+verify falseCount law setTrueDoesNotRaiseCount
+    given values: Vector<Bool> = [Vector.fromList([false]), Vector.fromList([true, false])]
+    given one: Int = [0, 1]
+    when inRange(one, Vector.len(values))
+    using [Vector.toList.afterSet, Vector.toList.at, falseCount.trueInSameContextDoesNotRaiseCount]
+    falseCount(List.fromVector(Option.withDefault(Vector.set(values, one, true), values))) <= falseCount(List.fromVector(values)) holds
+
+fn inRange(one: Int, size: Int) -> Bool
+    Bool.and(0 <= one, one < size)
+
+verify inRange law falseIsOutside
+    given one: Int = [-1, 0, 1, 2]
+    given size: Int = [0, 1, 2]
+    when inRange(one, size) == false
+    Bool.or(one < 0, one >= size) holds
+
+verify falseCount law setTrueNeverRaisesCount
+    given values: Vector<Bool> = [Vector.fromList([]), Vector.fromList([false]), Vector.fromList([true, false])]
+    given one: Int = [-1, 0, 1, 2]
+    using [falseCount.setTrueDoesNotRaiseCount, inRange.falseIsOutside, Vector.set.outOfRange]
+    falseCount(List.fromVector(Option.withDefault(Vector.set(values, one, true), values))) <= falseCount(List.fromVector(values)) holds
+
+// The fold's induction hypothesis is at the vector updated by this branch.
+// This helper composes that hypothesis with the point update before the next
+// case is checked; the generated Have remains an ordinary checked law use.
+verify falseCount law afterSetTrueNeverRaisesCount
+    given result: Vector<Bool> = [Vector.fromList([]), Vector.fromList([true])]
+    given values: Vector<Bool> = [Vector.fromList([]), Vector.fromList([false])]
+    given one: Int = [-1, 0, 1]
+    when falseCount(List.fromVector(result)) <= falseCount(List.fromVector(Option.withDefault(Vector.set(values, one, true), values)))
+    using [falseCount.setTrueNeverRaisesCount]
+    falseCount(List.fromVector(result)) <= falseCount(List.fromVector(values)) holds
+
+fn setEvery(indices: List<Int>, values: Vector<Bool>) -> Vector<Bool>
+    match indices
+        [] -> values
+        [one, ..rest] -> setEvery(rest, Option.withDefault(Vector.set(values, one, true), values))
+
+verify setEvery
+    setEvery([1, 0], Vector.fromList([false, false])) => Vector.fromList([true, true])
+
+verify setEvery law doesNotRaiseCount
+    given indices: List<Int> = [[], [0], [1, 0]]
+    given values: Vector<Bool> = [Vector.fromList([]), Vector.fromList([false, false])]
+    induction indices
+    using [falseCount.afterSetTrueNeverRaisesCount]
+    falseCount(List.fromVector(setEvery(indices, values))) <= falseCount(List.fromVector(values)) holds
+
+// Replacing an entry by false can raise the count. The vector-view rule must
+// expose the write without manufacturing a monotonicity theorem.
+verify falseCount law setFalseDoesNotRaiseCount
+    given values: Vector<Bool> = [Vector.fromList([true])]
+    given one: Int = [0]
+    when Bool.and(0 <= one, one < Vector.len(values))
+    using [Vector.toList.afterSet, Vector.toList.at, falseCount.trueInSameContextDoesNotRaiseCount]
+    falseCount(List.fromVector(Option.withDefault(Vector.set(values, one, false), values))) <= falseCount(List.fromVector(values)) holds
+
+fn accumulated(xs: List<Int>, total: Int) -> Int
+    match xs
+        [] -> total
+        [x, ..rest] -> match x > 0
+            true -> accumulated(rest, total + x)
+            false -> accumulated(rest, total)
+
+verify accumulated
+    accumulated([2, -1, 3], 4) => 9
+
+verify accumulated law staysNonnegative
+    given xs: List<Int> = [[], [2, -1, 3]]
+    given total: Int = [0, 4]
+    when total >= 0
+    accumulated(xs, total) >= 0 holds
+
+// Generalising the accumulator is sound only at the updated value. This
+// stronger statement is false and must not be obtained from the hypothesis.
+verify accumulated law neverChanges
+    given xs: List<Int> = [[], [2]]
+    given total: Int = [0, 4]
+    accumulated(xs, total) => total
+
+fn subtractPositive(xs: List<Int>, total: Int) -> Int
+    match xs
+        [] -> total
+        [x, ..rest] -> match x > 0
+            true -> subtractPositive(rest, total - x)
+            false -> subtractPositive(rest, total)
+
+verify subtractPositive
+    subtractPositive([2], 0) => -2
+
+// The same branch-local shape with a false preservation claim stays open.
+verify subtractPositive law unsoundGeneralization
+    given xs: List<Int> = [[], [2]]
+    given total: Int = [0, 4]
+    when total >= 0
+    subtractPositive(xs, total) >= 0 holds

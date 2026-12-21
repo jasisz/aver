@@ -24,7 +24,7 @@ verify pick
 
 fn check(ob: Law, defs: List<Def>, proof: Proof) -> Result<String, String>
     ? "The kernel's verdict on one proof of ob."
-    Kernel.Check.checkScript(Script(obligation = ob, defs = defs, consts = [], sums = [], recs = [], sigs = [], laws = [], facts = [], proof = proof))
+    Kernel.Check.checkScript(Script(ends = "", endings = [], obligation = ob, defs = defs, consts = [], sums = [], recs = [], sigs = [], laws = [], shrinks = [], facts = [], proof = proof))
 
 verify check
     check(law([], Term.TInt(1), Term.TInt(1)), [], Proof.PRefl(Term.TInt(1))) => Result.Ok("k")

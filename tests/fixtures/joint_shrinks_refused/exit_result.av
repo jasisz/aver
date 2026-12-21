@@ -1,0 +1,26 @@
+module Nest
+    intent = "The smallest function whose termination needs a fact about its own result."
+    exposes [down]
+    effects []
+
+fn down(n: Int) -> Int
+    ? "Calls itself on its own answer."
+    match n <= 0
+        true -> 0
+        false -> down(down(n - 1))
+
+verify down law ends
+    given n: Int = [0, 1, 5]
+    when 0 <= n
+    using [down.small, down.wrong]
+    shrinks n
+
+verify down law small
+    given n: Int = [0, 1, 5]
+    when 0 <= n
+    Bool.and(0 <= down(n), down(n) <= n) holds
+
+verify down law wrong
+    given n: Int = [0]
+    when 0 <= n
+    down(n) == 1 holds

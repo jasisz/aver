@@ -51,7 +51,9 @@ pub(super) fn reflects_equality(ty: &Type, ctx: &CodegenContext, scope: Option<&
                                 ) == key
                             });
                     itself_held |= itself;
-                    itself || visit(&ty, ctx, owner, seen)
+                    itself
+                        || super::nested_equality::sequence_self(&ty, name, ctx, owner)
+                        || visit(&ty, ctx, owner, seen)
                 };
                 let result = if let Some(refined) =
                     crate::codegen::common::find_refined_type_scoped(ctx, name, owner)

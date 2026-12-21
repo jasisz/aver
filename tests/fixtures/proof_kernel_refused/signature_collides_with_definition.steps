@@ -1,5 +1,5 @@
-(steps 16
- (obligation signatureCollidesWithDefinition () (none)
+(steps 22
+ (obligation signatureCollidesWithDefinition (plain) () (none)
   (i 0)
   (i 0))
  (defs
@@ -8,7 +8,8 @@
  (sums)
  (recs)
  (sigs
-  (f () bool))
+  (f () bool ()))
+ (shrinks)
  (laws)
  (proof
   (refl (i 0))))

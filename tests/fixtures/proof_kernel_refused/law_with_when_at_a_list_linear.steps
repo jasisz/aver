@@ -1,11 +1,12 @@
-(steps 16
- (obligation k () (none) (op >= (call bump (list)) (i 1)) (b true))
+(steps 22
+ (obligation k (plain) () (none) (op >= (call bump (list)) (i 1)) (b true))
  (defs
   (def bump ((x int)) int () (op + (v x) (i 1))))
  (consts)
  (sums)
  (recs)
  (sigs)
+ (shrinks)
  (laws
-  (law bump.staysPositive ((x int)) (op >= (v x) (i 0)) (op >= (call bump (v x)) (i 1)) (b true)))
+  (law bump.staysPositive (plain) ((x int)) (op >= (v x) (i 0)) (op >= (call bump (v x)) (i 1)) (b true)))
  (proof (law bump.staysPositive ((x (list))) (linear (op >= (list) (i 0)) true () (1)))))

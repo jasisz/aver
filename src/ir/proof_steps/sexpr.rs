@@ -11,7 +11,7 @@
 //!                    (consts (const NAME TYPE TERM)…)
 //!                    (sums (sum NAME [eq] (CTOR TYPE…)…)…)
 //!                    (recs (rec NAME [eq] (FIELD TYPE)…)…)
-//!                    (sigs (FN (TYPE…) TYPE)…)
+//!                    (sigs (FN (TYPE…) TYPE (FN…))…)
 //!                    (laws (law KEY (GIVEN…) PREMISE TERM TERM)…
 //!                          (fact KEY (GIVEN…) PREMISE TERM TERM PROOF)…)
 //!   a fact comes after the facts its proof cites, and may cite only them
@@ -25,7 +25,8 @@
 //!          | _                         ; a type the data cannot state: one unknown type, fits only itself
 //!   `sums` and `recs` declare every type a TYPE names, with the types of
 //!   its fields; `eq` marks one whose `==` is equality. `sigs` gives the
-//!   signature of each function a term calls and `defs` does not open.
+//!   signature of each function a term calls and `defs` does not open, then the other
+//!   functions of its recursive loop in the source.
 //!   The kernel types every term from these: a proof states no type.
 //! PREMISE := (none) | TERM
 //! TERM    := (i INT) | (b true|false) | (s "TEXT") | (unit) | (v NAME) | (hole)
@@ -45,9 +46,12 @@
 //!          | (have NAME TERM PROOF PROOF)
 //!          | (enum NAME TERM TERM PROOF…) | (absurd PROOF TERM TERM)
 //!          | (induct FN (TERM…) TERM TERM [(carry NAME…)] (case (NAME…) (IH…) ((INT NAME (TERM…) (PROOF…))…) PROOF)…)
-//!          | (listinduct NAME TERM TERM [(carry NAME…)] PROOF (NAME NAME) (NAME…) ((NAME (TERM…) (PROOF…))…) PROOF)
+//!          | (listinduct TERM NAME TERM TERM [(carry NAME…)] PROOF (NAME NAME) (NAME…) ((NAME (TERM…) (PROOF…))…) PROOF)
 //!          | (listcases NAME TERM TERM PROOF (NAME NAME) PROOF)
 //!          | (leninduct NAME TERM TERM [(carry NAME…)] (NAME…) (NAME NAME NAME) PROOF)
+//!          | (measure (claim (law …) (TERM…) PROOF)…)        (only as a whole proof)
+//!          | (sizeinduct NAME TERM TERM [(carry NAME…)] (NAME…) (NAME NAME NAME) PROOF)
+//!          | (subterm TERM TERM (NAME…))
 //!          | (ring TERM TERM) | (linear TERM BOOL (NAME…) (INT…) (cut INT (INT…))…)
 //! ```
 
@@ -410,6 +414,45 @@ fn bindings(subst: &[(String, Term)], names: &dyn Names) -> Result<String, Strin
 
 pub fn proof(p: &Proof, names: &dyn Names) -> Result<String, String> {
     Ok(match p {
+        Proof::Joint {
+            root,
+            results,
+            goals,
+            evidence,
+        } => {
+            let results = results
+                .iter()
+                .map(|l| law_text(l, names))
+                .collect::<Result<Vec<_>, _>>()?
+                .join(" ");
+            let goals = goals
+                .iter()
+                .map(|p| proof(p, names))
+                .collect::<Result<Vec<_>, _>>()?
+                .join(" ");
+            let evidence = evidence
+                .iter()
+                .map(|s| super::shared::unshare(&script(s, names)?))
+                .collect::<Result<Vec<_>, _>>()?
+                .join(" ");
+            format!(
+                "(joint {} ({results}) ({goals}) ({evidence}))",
+                names.fn_name(*root)
+            )
+        }
+        Proof::Measure { claims } => {
+            let mut s = "(measure".to_string();
+            for c in claims {
+                s.push_str(&format!(
+                    " (claim {} ({}) {})",
+                    law_text(&c.law, names)?,
+                    list(&c.entries, names)?,
+                    proof(&c.proof, names)?
+                ));
+            }
+            s.push(')');
+            s
+        }
         Proof::Refl(t) => format!("(refl {})", term(t, names)?),
         Proof::Symm(p) => format!("(symm {})", proof(p, names)?),
         Proof::Trans { terms, steps } => {
@@ -514,6 +557,7 @@ pub fn proof(p: &Proof, names: &dyn Names) -> Result<String, String> {
                 let ctor = match &c.ctor {
                     super::SplitCtor::Nil => "nil".to_string(),
                     super::SplitCtor::Cons => "cons".to_string(),
+                    super::SplitCtor::Tuple => "tuple".to_string(),
                     super::SplitCtor::Ctor(c) => names.ctor_name(c),
                     // The literal is in the split's list.
                     super::SplitCtor::Lit(_) => "lit".to_string(),
@@ -623,6 +667,7 @@ pub fn proof(p: &Proof, names: &dyn Names) -> Result<String, String> {
             term(rhs, names)?
         ),
         Proof::InductList {
+            on,
             var,
             lhs,
             rhs,
@@ -634,7 +679,8 @@ pub fn proof(p: &Proof, names: &dyn Names) -> Result<String, String> {
             ihs,
             cons,
         } => format!(
-            "(listinduct {var} {} {}{} {} ({head} {tail}) ({}) ({}) {})",
+            "(listinduct {} {var} {} {}{} {} ({head} {tail}) ({}) ({}) {})",
+            term(on, names)?,
             term(lhs, names)?,
             term(rhs, names)?,
             if carried.is_empty() {
@@ -648,6 +694,7 @@ pub fn proof(p: &Proof, names: &dyn Names) -> Result<String, String> {
             proof(cons, names)?
         ),
         Proof::InductLength {
+            structural,
             var,
             lhs,
             rhs,
@@ -658,7 +705,12 @@ pub fn proof(p: &Proof, names: &dyn Names) -> Result<String, String> {
             ih,
             body,
         } => format!(
-            "(leninduct {var} {} {}{} ({}) ({bound} {bound_hyp} {ih}) {})",
+            "({} {var} {} {}{} ({}) ({bound} {bound_hyp} {ih}) {})",
+            if *structural {
+                "sizeinduct"
+            } else {
+                "leninduct"
+            },
             term(lhs, names)?,
             term(rhs, names)?,
             if carried.is_empty() {
@@ -668,6 +720,16 @@ pub fn proof(p: &Proof, names: &dyn Names) -> Result<String, String> {
             },
             general.join(" "),
             proof(body, names)?
+        ),
+        Proof::Subterm {
+            smaller,
+            larger,
+            hyps,
+        } => format!(
+            "(subterm {} {} ({}))",
+            term(smaller, names)?,
+            term(larger, names)?,
+            hyps.join(" ")
         ),
         Proof::ListCases {
             var,
@@ -708,6 +770,13 @@ fn premise(p: &Option<Term>, names: &dyn Names) -> Result<String, String> {
     }
 }
 
+fn ends(id: Option<crate::ir::FnId>, names: &dyn Names) -> String {
+    match id {
+        Some(id) => format!("(ends {})", names.fn_name(id)),
+        None => "(plain)".to_string(),
+    }
+}
+
 pub fn script(s: &Script, names: &dyn Names) -> Result<String, String> {
     let o = &s.obligation;
     let givens: Vec<String> = o.givens.iter().map(|g| given_text(g, o, names)).collect();
@@ -722,8 +791,9 @@ pub fn script(s: &Script, names: &dyn Names) -> Result<String, String> {
         None => String::new(),
     };
     let mut out = format!(
-        "{provenance}(steps {FORMAT_VERSION}\n (obligation {} ({}) {} {} {})\n (defs",
+        "{provenance}(steps {FORMAT_VERSION}\n (obligation {} {} ({}) {} {} {})\n (defs",
         o.key,
+        ends(o.ends, names),
         givens.join(" "),
         premise(&o.premise, names)?,
         term(&o.lhs, names)?,
@@ -783,16 +853,38 @@ pub fn script(s: &Script, names: &dyn Names) -> Result<String, String> {
         out.push(')');
     }
     out.push_str(")\n (sigs");
-    for (id, params, ret) in &s.sigs {
+    for sig in &s.sigs {
         out.push_str(&format!(
-            "\n  ({} ({}) {})",
-            names.fn_name(*id),
-            params
+            "\n  ({} ({}) {} ({}))",
+            names.fn_name(sig.fn_id),
+            sig.params
                 .iter()
                 .map(|t| ty_text(t, names))
                 .collect::<Vec<_>>()
                 .join(" "),
-            ty_text(ret, names)
+            ty_text(&sig.ret, names),
+            sig.in_loop
+                .iter()
+                .map(|id| names.fn_name(*id).to_string())
+                .collect::<Vec<_>>()
+                .join(" ")
+        ));
+    }
+    out.push_str(")\n (shrinks");
+    for spec in &s.shrinks {
+        let guard = premise(&spec.guard, names)?;
+        let entries = spec
+            .entries
+            .iter()
+            .map(|entry| term(entry, names))
+            .collect::<Result<Vec<_>, _>>()?
+            .join(" ");
+        out.push_str(&format!(
+            "\n  (shrink {} ({}) {} ({}))",
+            names.fn_name(spec.fn_id),
+            spec.params.join(" "),
+            guard,
+            entries
         ));
     }
     out.push_str(")\n (laws");
@@ -817,7 +909,7 @@ pub fn script(s: &Script, names: &dyn Names) -> Result<String, String> {
                 .map(|g| given_text(g, &fact.obligation, names))
                 .collect();
             out.push_str(&format!(
-                "\n  (fact {} ({}) {} {} {} {})",
+                "\n  (fact {} (plain) ({}) {} {} {} {})",
                 l.key,
                 givens.join(" "),
                 premise(&l.premise, names)?,
@@ -841,8 +933,9 @@ pub fn script(s: &Script, names: &dyn Names) -> Result<String, String> {
             })
             .collect();
         out.push_str(&format!(
-            "\n  (law {} ({}) {} {} {})",
+            "\n  (law {} {} ({}) {} {} {})",
             l.key,
+            ends(l.ends, names),
             givens.join(" "),
             premise(&l.premise, names)?,
             term(&l.lhs, names)?,
@@ -877,4 +970,21 @@ fn ih_body(ih: &super::IhAt, names: &dyn Names) -> Result<String, String> {
         .collect::<Result<Vec<_>, String>>()?
         .join(" ");
     Ok(format!("{} ({at}) ({carry})", ih.name))
+}
+
+fn law_text(l: &super::LawRef, names: &dyn Names) -> Result<String, String> {
+    let givens = l
+        .types
+        .iter()
+        .map(|(n, t)| format!("({n} {})", ty_text(t, names)))
+        .collect::<Vec<_>>()
+        .join(" ");
+    Ok(format!(
+        "(law {} {} ({givens}) {} {} {})",
+        l.key,
+        ends(l.ends, names),
+        premise(&l.premise, names)?,
+        term(&l.lhs, names)?,
+        term(&l.rhs, names)?
+    ))
 }

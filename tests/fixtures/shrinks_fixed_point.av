@@ -1,0 +1,44 @@
+module ShrinksFixedPoint
+    intent = "A fixed-point style restart whose later work may grow after an earlier measure falls."
+    exposes [grow, grown, joined]
+    effects []
+
+fn grow(unlit: Int, pending: Int, todo: List<Int>) -> Int
+    match todo
+        [] -> grown(unlit, pending, todo)
+        [_, ..rest] -> grow(unlit, pending, rest)
+
+fn grown(unlit: Int, pending: Int, todo: List<Int>) -> Int
+    match pending > 0
+        true -> joined(unlit, pending - 1, [1, 2])
+        false -> unlit
+
+fn joined(unlit: Int, pending: Int, todo: List<Int>) -> Int
+    match unlit > 0
+        true -> grow(unlit - 1, pending, [1, 2, 3])
+        false -> pending
+
+verify grow law ends
+    when Bool.and(unlit >= 0, pending >= 0)
+    shrinks
+        unlit
+        pending
+        List.len(todo)
+        2
+
+verify grown law ends
+    when Bool.and(unlit >= 0, pending >= 0)
+    shrinks
+        unlit
+        pending
+        List.len(todo)
+        1
+
+verify joined law ends
+    when Bool.and(unlit >= 0, pending >= 0)
+    shrinks
+        unlit
+        pending
+        List.len(todo)
+        0
+

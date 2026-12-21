@@ -1,0 +1,19 @@
+module JointExtraGivenRefusal
+    intent = "Version one cannot turn a result law's extra given into a Bool fact."
+    effects []
+
+fn down(n: Int) -> Int
+    match n <= 0
+        true -> 0
+        false -> down(down(n - 1))
+
+verify down law small
+    given n: Int = [0]
+    given z: Int = [0]
+    when 0 <= n
+    Bool.and(0 <= down(n), down(n) <= n) holds
+
+verify down law ends
+    when 0 <= n
+    using [down.small]
+    shrinks n

@@ -1,0 +1,51 @@
+module JointGuardHelper
+    intent = "A joint guard calls a recursive helper with its own termination contract."
+
+fn ready(n: Int) -> Bool
+    match n <= 0
+        true -> true
+        false -> ready(n - 1)
+
+verify ready law ends
+    given n: Int = [-1, 0, 3]
+    shrinks Int.max(n, 0)
+
+fn left(xs: List<Int>, n: Int) -> List<Int>
+    match xs
+        [] -> []
+        [_, ..rest] -> right(left(rest, n), n)
+
+fn right(xs: List<Int>, n: Int) -> List<Int>
+    match xs
+        [] -> []
+        [_, ..rest] -> left(right(rest, n), n)
+
+verify left law bounded
+    given xs: List<Int> = [[], [1], [1, 2]]
+    given n: Int = [-1, 0, 3]
+    when ready(n)
+    List.len(left(xs, n)) <= List.len(xs) holds
+
+verify right law bounded
+    given xs: List<Int> = [[], [1], [1, 2]]
+    given n: Int = [-1, 0, 3]
+    when ready(n)
+    List.len(right(xs, n)) <= List.len(xs) holds
+
+verify left law ends
+    given xs: List<Int> = [[], [1], [1, 2]]
+    given n: Int = [-1, 0, 3]
+    when ready(n)
+    using [ready.ends, left.bounded, right.bounded]
+    shrinks
+        List.len(xs)
+        0
+
+verify right law ends
+    given xs: List<Int> = [[], [1], [1, 2]]
+    given n: Int = [-1, 0, 3]
+    when ready(n)
+    using [ready.ends, left.bounded, right.bounded]
+    shrinks
+        List.len(xs)
+        1

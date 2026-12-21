@@ -1,0 +1,122 @@
+[
+  {
+    "fixture": "same_measure.av",
+    "law": "down.ends",
+    "reason": "strictly smaller"
+  },
+  {
+    "fixture": "larger_measure.av",
+    "law": "down.ends",
+    "reason": "strictly smaller"
+  },
+  {
+    "fixture": "inner_guard.av",
+    "law": "g.ends",
+    "reason": "joint version 1 requires a result law ending in 'holds'"
+  },
+  {
+    "fixture": "extra_premise.av",
+    "law": "down.ends",
+    "reason": "joint version 1 requires a result law ending in 'holds'"
+  },
+  {
+    "fixture": "self_citation.av",
+    "law": "down.lie",
+    "reason": "joint version 1 requires a result law ending in 'holds'"
+  },
+  {
+    "fixture": "result_cycle.av",
+    "law": "down.a",
+    "reason": "joint version 1 requires a result law ending in 'holds'"
+  },
+  {
+    "fixture": "outside_guard.av",
+    "law": "down.nonnegative",
+    "reason": "premise does not imply"
+  },
+  {
+    "fixture": "unrelated_unfold.av",
+    "law": "u.lie",
+    "reason": "joint version 1 requires a result law ending in 'holds'"
+  },
+  {
+    "fixture": "eager_argument.av",
+    "law": "down.ends",
+    "reason": "strictly smaller"
+  },
+  {
+    "fixture": "unused_binding.av",
+    "law": "down.ends",
+    "reason": "strictly smaller"
+  },
+  {
+    "fixture": "match_subject.av",
+    "law": "down.ends",
+    "reason": "strictly smaller"
+  },
+  {
+    "fixture": "one_open.av",
+    "law": "down.lie",
+    "reason": "joint version 1 requires a result law ending in 'holds'"
+  },
+  {
+    "fixture": "nonnegative.av",
+    "law": "fall.ends",
+    "reason": "joint version 1 requires a result law ending in 'holds'"
+  },
+  {
+    "fixture": "lexicographic.av",
+    "law": "flip.ends",
+    "reason": "joint version 1 requires a result law ending in 'holds'"
+  },
+  {
+    "fixture": "missing_member.av",
+    "law": "f.ends",
+    "reason": "no shrinks contract"
+  },
+  {
+    "fixture": "recursive_measure.av",
+    "law": "f.ends",
+    "reason": "measure depends on"
+  },
+  {
+    "fixture": "transitive_measure.av",
+    "law": "f.ends",
+    "reason": "measure depends on"
+  },
+  {
+    "fixture": "branch_scope.av",
+    "law": "f.ends",
+    "reason": "joint version 1 requires a result law ending in 'holds'"
+  },
+  {
+    "fixture": "external_cycle.av",
+    "law": "down.ends",
+    "reason": "cyclic 'using' dependency"
+  },
+  {
+    "fixture": "extra_given.av",
+    "law": "down.small",
+    "reason": "joint version 1 requires exactly the function parameters as givens"
+  },
+  {
+    "fixture": "unadmitted_measure_helper.av",
+    "law": "f.ends",
+    "reason": "measure helper stuck is not independently admitted"
+  },
+  {
+    "fixture": "unadmitted_guard_helper.av",
+    "law": "f.ends",
+    "reason": "guard helper stuck is not independently admitted"
+  },
+  {
+    "fixture": "unadmitted_result_helper.av",
+    "law": "f.ends",
+    "reason": "result law helper stuck is not independently admitted"
+  },
+  {
+    "fixture": "exit_result.av",
+    "law": "down.ends",
+    "reason": "every exit result"
+  }
+]

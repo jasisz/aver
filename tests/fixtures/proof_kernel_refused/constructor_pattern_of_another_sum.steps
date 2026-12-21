@@ -1,5 +1,5 @@
-(steps 16
-  (obligation constructorPatternOfAnotherSum ((x (named C))) (none)
+(steps 22
+  (obligation constructorPatternOfAnotherSum (plain) ((x (named C))) (none)
     (i 0)
     (i 0))
   (defs
@@ -14,6 +14,7 @@
       (D.Box int)))
   (recs)
   (sigs)
+  (shrinks)
   (laws)
   (proof
     (refl (i 0))))

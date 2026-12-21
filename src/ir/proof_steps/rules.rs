@@ -112,10 +112,15 @@ pub enum WallRule {
     VecLenToList,
     VecGetNegative,
     VecGetPastEnd,
+    VecGetNil,
+    VecGetConsZero,
+    VecGetConsNext,
     VecSetOutOfRange,
     VecGetSetSame,
     VecGetSetOther,
     VecLenSet,
+    VecToListAt,
+    VecToListSet,
     VecLenNew,
     VecGetNew,
     // `Option.withDefault` and `Result.withDefault` on each constructor:
@@ -128,7 +133,7 @@ pub enum WallRule {
 }
 
 impl WallRule {
-    pub const ALL: [WallRule; 72] = [
+    pub const ALL: [WallRule; 77] = [
         WallRule::AndTrueL,
         WallRule::AndFalseL,
         WallRule::AndTrueR,
@@ -191,10 +196,15 @@ impl WallRule {
         WallRule::VecLenToList,
         WallRule::VecGetNegative,
         WallRule::VecGetPastEnd,
+        WallRule::VecGetNil,
+        WallRule::VecGetConsZero,
+        WallRule::VecGetConsNext,
         WallRule::VecSetOutOfRange,
         WallRule::VecGetSetSame,
         WallRule::VecGetSetOther,
         WallRule::VecLenSet,
+        WallRule::VecToListAt,
+        WallRule::VecToListSet,
         WallRule::VecLenNew,
         WallRule::VecGetNew,
         WallRule::OptionDefaultSome,
@@ -268,10 +278,15 @@ impl WallRule {
             WallRule::VecLenToList => "vector.len.to_list",
             WallRule::VecGetNegative => "vector.get.negative",
             WallRule::VecGetPastEnd => "vector.get.past_end",
+            WallRule::VecGetNil => "vector.get.nil",
+            WallRule::VecGetConsZero => "vector.get.cons_zero",
+            WallRule::VecGetConsNext => "vector.get.cons_next",
             WallRule::VecSetOutOfRange => "vector.set.out_of_range",
             WallRule::VecGetSetSame => "vector.get.set_same",
             WallRule::VecGetSetOther => "vector.get.set_other",
             WallRule::VecLenSet => "vector.len.set",
+            WallRule::VecToListAt => "vector.to_list.at",
+            WallRule::VecToListSet => "vector.to_list.set",
             WallRule::VecLenNew => "vector.len.new",
             WallRule::VecGetNew => "vector.get.new",
             WallRule::OptionDefaultSome => "option.with_default.some",
@@ -327,10 +342,15 @@ impl WallRule {
             WallRule::VecLenToList => &["v"],
             WallRule::VecGetNegative => &["v", "i"],
             WallRule::VecGetPastEnd => &["v", "i"],
+            WallRule::VecGetNil => &["i"],
+            WallRule::VecGetConsZero => &["x", "l"],
+            WallRule::VecGetConsNext => &["x", "l", "i"],
             WallRule::VecSetOutOfRange => &["v", "i", "x"],
             WallRule::VecGetSetSame => &["v", "i", "x"],
             WallRule::VecGetSetOther => &["v", "i", "x", "j"],
             WallRule::VecLenSet => &["v", "i", "x"],
+            WallRule::VecToListAt => &["v", "i", "x"],
+            WallRule::VecToListSet => &["v", "i", "x"],
             WallRule::VecLenNew => &["n", "x"],
             WallRule::VecGetNew => &["n", "x", "i"],
             WallRule::OptionDefaultSome | WallRule::ResultDefaultOk => &["x", "d"],
@@ -732,6 +752,27 @@ impl WallRule {
                 vec![is(cmp(BinOp::Gte, ii(), vlen(vv())), true)],
                 Eqn::new(vget(vv(), ii()), none()),
             ),
+            WallRule::VecGetNil => (
+                vec![],
+                Eqn::new(vget(vb("Vector.fromList", vec![nil()], None), ii()), none()),
+            ),
+            WallRule::VecGetConsZero => (
+                vec![],
+                Eqn::new(
+                    vget(vb("Vector.fromList", vec![cons(x(), l())], None), i(0)),
+                    some(x()),
+                ),
+            ),
+            WallRule::VecGetConsNext => (
+                vec![is(cmp(BinOp::Neq, ii(), i(0)), true)],
+                Eqn::new(
+                    vget(vb("Vector.fromList", vec![cons(x(), l())], None), ii()),
+                    vget(
+                        vb("Vector.fromList", vec![l()], None),
+                        binop(BinOp::Sub, ii(), i(1)),
+                    ),
+                ),
+            ),
             WallRule::VecSetOutOfRange => (
                 vec![is(
                     bool_or(
@@ -754,6 +795,62 @@ impl WallRule {
                 Eqn::new(vget(written(), jj()), vget(vv(), jj())),
             ),
             WallRule::VecLenSet => (vec![], Eqn::new(vlen(written()), vlen(vv()))),
+            WallRule::VecToListAt => {
+                let list = vb("List.fromVector", vec![vv()], None);
+                (
+                    vec![in_range(ii(), vlen(vv()))],
+                    Eqn::new(
+                        list.clone(),
+                        vb(
+                            "List.concat",
+                            vec![
+                                vb("List.take", vec![list.clone(), ii()], None),
+                                vb(
+                                    "List.prepend",
+                                    vec![
+                                        vb("Option.withDefault", vec![vget(vv(), ii()), x()], None),
+                                        vb(
+                                            "List.drop",
+                                            vec![list, term::binop(BinOp::Add, ii(), i(1))],
+                                            None,
+                                        ),
+                                    ],
+                                    None,
+                                ),
+                            ],
+                            None,
+                        ),
+                    ),
+                )
+            }
+            WallRule::VecToListSet => {
+                let list = vb("List.fromVector", vec![vv()], None);
+                (
+                    vec![in_range(ii(), vlen(vv()))],
+                    Eqn::new(
+                        vb("List.fromVector", vec![written()], None),
+                        vb(
+                            "List.concat",
+                            vec![
+                                vb("List.take", vec![list.clone(), ii()], None),
+                                vb(
+                                    "List.prepend",
+                                    vec![
+                                        x(),
+                                        vb(
+                                            "List.drop",
+                                            vec![list, term::binop(BinOp::Add, ii(), i(1))],
+                                            None,
+                                        ),
+                                    ],
+                                    None,
+                                ),
+                            ],
+                            None,
+                        ),
+                    ),
+                )
+            }
             WallRule::VecLenNew => (
                 vec![is(cmp(BinOp::Lte, i(0), nn()), true)],
                 Eqn::new(vlen(made()), nn()),

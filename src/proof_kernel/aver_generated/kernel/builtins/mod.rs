@@ -191,10 +191,14 @@ pub fn equality(shape @ _: &AverStr) -> bool {
                                     if &*__dispatch_subject == "tuple" {
                                         true
                                     } else {
-                                        if &*__dispatch_subject == "_" {
+                                        if &*__dispatch_subject == "Vector" {
                                             true
                                         } else {
-                                            false
+                                            if &*__dispatch_subject == "_" {
+                                                true
+                                            } else {
+                                                false
+                                            }
                                         }
                                     }
                                 }

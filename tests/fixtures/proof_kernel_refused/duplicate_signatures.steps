@@ -1,5 +1,5 @@
-(steps 16
- (obligation duplicateSignatures () (none)
+(steps 22
+ (obligation duplicateSignatures (plain) () (none)
   (i 0)
   (i 0))
  (defs)
@@ -7,8 +7,9 @@
  (sums)
  (recs)
  (sigs
-  (f () int)
-  (f () bool))
+  (f () int ())
+  (f () bool ()))
+ (shrinks)
  (laws)
  (proof
   (refl (i 0))))

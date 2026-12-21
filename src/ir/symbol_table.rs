@@ -1102,11 +1102,9 @@ impl SymbolTable {
 
     /// Whether a true `a == b` between values of this type makes `a` and
     /// `b` the same value, and Lean's model proves it (`LawfulBEq`): no
-    /// Float anywhere inside, no Map or Vector, and a declared type only
-    /// when it holds itself, if at all, directly as a field: Lean derives
-    /// `LawfulBEq` for such a type, but not for one that holds itself in a
-    /// list, an option or another declared type (a nested or mutual
-    /// inductive). A type this table cannot read answers no.
+    /// Float anywhere inside and no Map. Direct recursion and recursion
+    /// through a List/Vector field have structural Lean proofs; other nested
+    /// and mutual shapes remain conservative. Unknown declarations answer no.
     pub fn beq_is_equality(&self, ty: &crate::ast::Type) -> bool {
         self.beq_reflects(ty, &mut Vec::new())
     }
@@ -1115,12 +1113,20 @@ impl SymbolTable {
         use crate::ast::Type;
         match ty {
             Type::Int | Type::Str | Type::Bool | Type::Unit => true,
-            Type::Option(a) | Type::List(a) => self.beq_reflects(a, seen),
+            Type::Option(a) | Type::List(a) | Type::Vector(a) => self.beq_reflects(a, seen),
             Type::Result(a, b) => self.beq_reflects(a, seen) && self.beq_reflects(b, seen),
             Type::Tuple(items) => items.iter().all(|t| self.beq_reflects(t, seen)),
             Type::Named { id, name } => {
                 let ids = match id {
                     Some(id) => vec![*id],
+                    None if !seen.is_empty() => {
+                        // Field spellings belong to their declaration's scope.
+                        // An unrelated module may declare the same bare name.
+                        let owner = self.type_entry(*seen.last().unwrap());
+                        self.resolve_type_id_in(name, owner.key.scope_str())
+                            .into_iter()
+                            .collect()
+                    }
                     None => {
                         let bare = name.rsplit('.').next().unwrap_or(name);
                         self.type_name_index.get(bare).cloned().unwrap_or_default()
@@ -1141,7 +1147,11 @@ impl SymbolTable {
                             .collect();
                         let all = fields
                             .iter()
-                            .all(|f| self.names_exactly(f, id) || self.beq_reflects(f, seen));
+                            .all(|f| {
+                                self.names_exactly(f, id)
+                                    || matches!(f, Type::List(t) | Type::Vector(t) if self.names_exactly(t, id))
+                                    || self.beq_reflects(f, seen)
+                            });
                         seen.pop();
                         // Lean's handler cannot prove a type that holds
                         // itself lawful when a field is directly a refined
@@ -1150,26 +1160,20 @@ impl SymbolTable {
                             && fields.iter().any(|f| self.names_refined(f)))
                     })
             }
-            Type::Map(..)
-            | Type::Vector(_)
-            | Type::Float
-            | Type::Fn(..)
-            | Type::Var(_)
-            | Type::Invalid => false,
+            Type::Map(..) | Type::Float | Type::Fn(..) | Type::Var(_) | Type::Invalid => false,
         }
     }
 
     /// Whether a field's type is the declared type `id` itself, not inside
-    /// anything: the field a directly recursive type holds itself in. A bare
-    /// name more than one declaration shares answers no.
+    /// anything: the field a directly recursive type holds itself in.
+    /// Unresolved field names are read in that declaration's own scope.
     fn names_exactly(&self, ty: &crate::ast::Type, id: TypeId) -> bool {
         match ty {
             crate::ast::Type::Named {
                 id: Some(found), ..
             } => *found == id,
             crate::ast::Type::Named { id: None, name } => {
-                let bare = name.rsplit('.').next().unwrap_or(name);
-                self.type_name_index.get(bare).map(Vec::as_slice) == Some(&[id][..])
+                self.resolve_type_id_in(name, self.type_entry(id).key.scope_str()) == Some(id)
             }
             _ => false,
         }

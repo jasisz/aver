@@ -1,0 +1,10 @@
+module Good
+    intent = "A lawful recursive type whose bare name is also used elsewhere."
+    exposes [Tree, Entry]
+
+type Tree
+    Leaf(Int)
+    Branch(Vector<Tree>)
+
+record Entry
+    tree: Tree

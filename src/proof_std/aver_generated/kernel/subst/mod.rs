@@ -383,6 +383,532 @@ pub fn freeVarsArms(
     }
 }
 
+/// Whether needle occurs as one free exact subterm of t. A match binder that shadows a free name of needle hides its arm.
+#[inline]
+pub fn containsExact(
+    t @ _: &crate::proof_std::aver_generated::kernel::term::Term,
+    needle @ _: &crate::proof_std::aver_generated::kernel::term::Term,
+) -> bool {
+    let mut t @ _: &crate::proof_std::aver_generated::kernel::term::Term = t;
+    loop {
+        crate::proof_std::cancel_checkpoint();
+        if (t == needle) {
+            return true;
+        } else {
+            {
+                let __t = t;
+                match __t.view() {
+                    crate::proof_std::aver_generated::kernel::term::Term__view::TGet(
+                        __o_fields,
+                    ) => {
+                        let o = &__o_fields.0;
+                        {
+                            let __tco0 = o;
+                            t = __tco0;
+                            continue;
+                        }
+                    }
+                    crate::proof_std::aver_generated::kernel::term::Term__view::TCall(
+                        __xs_fields,
+                    ) => {
+                        let xs = &__xs_fields.0;
+                        return crate::proof_std::aver_generated::kernel::subst::containsExactAll(
+                            xs, needle,
+                        );
+                    }
+                    crate::proof_std::aver_generated::kernel::term::Term__view::TBi(
+                        __xs_fields,
+                    ) => {
+                        let xs = &__xs_fields.0;
+                        return crate::proof_std::aver_generated::kernel::subst::containsExactAll(
+                            xs, needle,
+                        );
+                    }
+                    crate::proof_std::aver_generated::kernel::term::Term__view::TOp(__a_fields) => {
+                        let a = &__a_fields.1;
+                        let b = &__a_fields.2;
+                        return (crate::proof_std::aver_generated::kernel::subst::containsExact(
+                            a, needle,
+                        )
+                            || crate::proof_std::aver_generated::kernel::subst::containsExact(
+                                b, needle,
+                            ));
+                    }
+                    crate::proof_std::aver_generated::kernel::term::Term__view::TNeg(
+                        __a_fields,
+                    ) => {
+                        let a = &__a_fields.0;
+                        {
+                            let __tco0 = a;
+                            t = __tco0;
+                            continue;
+                        }
+                    }
+                    crate::proof_std::aver_generated::kernel::term::Term__view::TCtor(
+                        __xs_fields,
+                    ) => {
+                        let xs = &__xs_fields.0;
+                        return crate::proof_std::aver_generated::kernel::subst::containsExactAll(
+                            xs, needle,
+                        );
+                    }
+                    crate::proof_std::aver_generated::kernel::term::Term__view::TMatch(
+                        __s_fields,
+                    ) => {
+                        let s = &__s_fields.0;
+                        let arms = &__s_fields.1;
+                        return (crate::proof_std::aver_generated::kernel::subst::containsExact(
+                            s, needle,
+                        ) || {
+                            let __arg17 @ _ =
+                                crate::proof_std::aver_generated::kernel::subst::freeVars(needle);
+                            crate::proof_std::aver_generated::kernel::subst::containsExactArms(
+                                arms, needle, &__arg17,
+                            )
+                        });
+                    }
+                    crate::proof_std::aver_generated::kernel::term::Term__view::TParts(
+                        __xs_fields,
+                    ) => {
+                        let xs = &__xs_fields.0;
+                        return crate::proof_std::aver_generated::kernel::subst::containsExactAll(
+                            xs, needle,
+                        );
+                    }
+                    crate::proof_std::aver_generated::kernel::term::Term__view::TList(
+                        __xs_fields,
+                    ) => {
+                        let xs = &__xs_fields.0;
+                        return crate::proof_std::aver_generated::kernel::subst::containsExactAll(
+                            xs, needle,
+                        );
+                    }
+                    crate::proof_std::aver_generated::kernel::term::Term__view::TTuple(
+                        __xs_fields,
+                    ) => {
+                        let xs = &__xs_fields.0;
+                        return crate::proof_std::aver_generated::kernel::subst::containsExactAll(
+                            xs, needle,
+                        );
+                    }
+                    crate::proof_std::aver_generated::kernel::term::Term__view::TRec(
+                        __fs_fields,
+                    ) => {
+                        let fs = &__fs_fields.1;
+                        return crate::proof_std::aver_generated::kernel::subst::containsExactFields(fs, needle);
+                    }
+                    crate::proof_std::aver_generated::kernel::term::Term__view::TUpd(
+                        __b_fields,
+                    ) => {
+                        let b = &__b_fields.1;
+                        let fs = &__b_fields.2;
+                        return (crate::proof_std::aver_generated::kernel::subst::containsExact(b, needle) || crate::proof_std::aver_generated::kernel::subst::containsExactFields(fs, needle));
+                    }
+                    _ => {
+                        return false;
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[inline]
+pub fn containsExactAll(
+    xs @ _: &aver_rt::AverList<crate::proof_std::aver_generated::kernel::term::Term>,
+    needle @ _: &crate::proof_std::aver_generated::kernel::term::Term,
+) -> bool {
+    crate::proof_std::cancel_checkpoint();
+    {
+        let __list_subject = xs;
+        match aver_rt::list_uncons(__list_subject) {
+            Some((x, rest)) => {
+                (crate::proof_std::aver_generated::kernel::subst::containsExact(x, needle)
+                    || crate::proof_std::aver_generated::kernel::subst::containsExactAll(
+                        &rest, needle,
+                    ))
+            }
+            None => false,
+        }
+    }
+}
+
+#[inline]
+pub fn containsExactFields(
+    fs @ _: &aver_rt::AverList<crate::proof_std::aver_generated::kernel::term::Field>,
+    needle @ _: &crate::proof_std::aver_generated::kernel::term::Term,
+) -> bool {
+    crate::proof_std::cancel_checkpoint();
+    {
+        let __list_subject = fs;
+        match aver_rt::list_uncons(__list_subject) {
+            Some((f, rest)) => {
+                (crate::proof_std::aver_generated::kernel::subst::containsExact(&f.value, needle)
+                    || crate::proof_std::aver_generated::kernel::subst::containsExactFields(
+                        &rest, needle,
+                    ))
+            }
+            None => false,
+        }
+    }
+}
+
+#[inline]
+pub fn containsExactArms(
+    arms @ _: &aver_rt::AverList<crate::proof_std::aver_generated::kernel::term::Arm>,
+    needle @ _: &crate::proof_std::aver_generated::kernel::term::Term,
+    free @ _: &aver_rt::AverList<AverStr>,
+) -> bool {
+    let mut __hold0: aver_rt::AverList<crate::proof_std::aver_generated::kernel::term::Arm>;
+    let mut arms @ _: &aver_rt::AverList<crate::proof_std::aver_generated::kernel::term::Arm> =
+        arms;
+    loop {
+        crate::proof_std::cancel_checkpoint();
+        {
+            let __list_subject = arms;
+            match aver_rt::list_uncons(__list_subject) {
+                Some((a, rest)) => {
+                    let __subject = {
+                        let __arg5 @ _ =
+                            crate::proof_std::aver_generated::kernel::subst::patNames(&a.pattern);
+                        crate::proof_std::aver_generated::kernel::subst::firstShared(free, __arg5)
+                    };
+                    match __subject {
+                        Some(_) => {
+                            let __tco0 = rest;
+                            __hold0 = __tco0;
+                            arms = &__hold0;
+                            continue;
+                        }
+                        None => {
+                            return (crate::proof_std::aver_generated::kernel::subst::containsExact(&a.body, needle) || crate::proof_std::aver_generated::kernel::subst::containsExactArms(&rest, needle, free));
+                        }
+                    }
+                }
+                None => {
+                    return false;
+                }
+            }
+        }
+    }
+}
+
+/// Replace every free exact occurrence of from by to, refusing capture by a match binder.
+#[inline(always)]
+pub fn replace(
+    mut t @ _: crate::proof_std::aver_generated::kernel::term::Term,
+    from @ _: &crate::proof_std::aver_generated::kernel::term::Term,
+    mut to @ _: crate::proof_std::aver_generated::kernel::term::Term,
+) -> Result<crate::proof_std::aver_generated::kernel::term::Term, AverStr> {
+    __lent_replace(&t, from, to)
+}
+
+/// Replace every free exact occurrence of from by to, refusing capture by a match binder.
+#[inline]
+pub fn __lent_replace(
+    t @ _: &crate::proof_std::aver_generated::kernel::term::Term,
+    from @ _: &crate::proof_std::aver_generated::kernel::term::Term,
+    mut to @ _: crate::proof_std::aver_generated::kernel::term::Term,
+) -> Result<crate::proof_std::aver_generated::kernel::term::Term, AverStr> {
+    crate::proof_std::cancel_checkpoint();
+    if (t == from) {
+        Ok(to)
+    } else {
+        {
+            let __t = t;
+            match __t.view() {
+                crate::proof_std::aver_generated::kernel::term::Term__view::TGet(__o_fields) => {
+                    let o = &__o_fields.0;
+                    let f = __o_fields.1.clone();
+                    Ok(crate::proof_std::aver_generated::kernel::term::Term::TGet(
+                        crate::proof_std::aver_generated::kernel::term::Term__TGet(
+                            crate::proof_std::aver_generated::kernel::subst::__lent_replace(
+                                o, from, to,
+                            )?,
+                            f,
+                        ),
+                    ))
+                }
+                crate::proof_std::aver_generated::kernel::term::Term__view::TCall(__f_fields) => {
+                    let f = __f_fields.1.clone();
+                    let xs = &__f_fields.0;
+                    Ok(crate::proof_std::aver_generated::kernel::term::Term::TCall(
+                        {
+                            let __field0 = f;
+                            let __field1 =
+                                crate::proof_std::aver_generated::kernel::subst::replaceAll(
+                                    xs, from, &to,
+                                )?;
+                            crate::proof_std::aver_generated::kernel::term::Term__TCall(
+                                __field1, __field0,
+                            )
+                        },
+                    ))
+                }
+                crate::proof_std::aver_generated::kernel::term::Term__view::TBi(__f_fields) => {
+                    let f = __f_fields.1.clone();
+                    let xs = &__f_fields.0;
+                    Ok(crate::proof_std::aver_generated::kernel::term::Term::TBi({
+                        let __field0 = f;
+                        let __field1 = crate::proof_std::aver_generated::kernel::subst::replaceAll(
+                            xs, from, &to,
+                        )?;
+                        crate::proof_std::aver_generated::kernel::term::Term__TBi(
+                            __field1, __field0,
+                        )
+                    }))
+                }
+                crate::proof_std::aver_generated::kernel::term::Term__view::TOp(__o_fields) => {
+                    let o = __o_fields.0.clone();
+                    let a = &__o_fields.1;
+                    let b = &__o_fields.2;
+                    Ok(crate::proof_std::aver_generated::kernel::term::Term::TOp(
+                        crate::proof_std::aver_generated::kernel::term::Term__TOp(
+                            o,
+                            crate::proof_std::aver_generated::kernel::subst::__lent_replace(
+                                a,
+                                from,
+                                to.clone(),
+                            )?,
+                            crate::proof_std::aver_generated::kernel::subst::__lent_replace(
+                                b, from, to,
+                            )?,
+                        ),
+                    ))
+                }
+                crate::proof_std::aver_generated::kernel::term::Term__view::TNeg(__a_fields) => {
+                    let a = &__a_fields.0;
+                    Ok(crate::proof_std::aver_generated::kernel::term::Term::TNeg(
+                        crate::proof_std::aver_generated::kernel::term::Term__TNeg(
+                            crate::proof_std::aver_generated::kernel::subst::__lent_replace(
+                                a, from, to,
+                            )?,
+                        ),
+                    ))
+                }
+                crate::proof_std::aver_generated::kernel::term::Term__view::TCtor(__c_fields) => {
+                    let c = __c_fields.1.clone();
+                    let xs = &__c_fields.0;
+                    Ok(crate::proof_std::aver_generated::kernel::term::Term::TCtor(
+                        {
+                            let __field0 = c;
+                            let __field1 =
+                                crate::proof_std::aver_generated::kernel::subst::replaceAll(
+                                    xs, from, &to,
+                                )?;
+                            crate::proof_std::aver_generated::kernel::term::Term__TCtor(
+                                __field1, __field0,
+                            )
+                        },
+                    ))
+                }
+                crate::proof_std::aver_generated::kernel::term::Term__view::TMatch(__s_fields) => {
+                    let s = &__s_fields.0;
+                    let arms = &__s_fields.1;
+                    Ok(
+                        crate::proof_std::aver_generated::kernel::term::Term::TMatch(
+                            crate::proof_std::aver_generated::kernel::term::Term__TMatch(
+                                crate::proof_std::aver_generated::kernel::subst::__lent_replace(
+                                    s,
+                                    from,
+                                    to.clone(),
+                                )?,
+                                {
+                                    let __arg25 @ _ =
+                                        crate::proof_std::aver_generated::kernel::subst::freeVars(
+                                            from,
+                                        );
+                                    {
+                                        let __arg26 @ _ = crate::proof_std::aver_generated::kernel::subst::freeVars(&to);
+                                        crate::proof_std::aver_generated::kernel::subst::replaceArms(
+                                            arms, from, &to, &__arg25, &__arg26,
+                                        )
+                                    }
+                                }?,
+                            ),
+                        ),
+                    )
+                }
+                crate::proof_std::aver_generated::kernel::term::Term__view::TParts(__xs_fields) => {
+                    let xs = &__xs_fields.0;
+                    Ok(
+                        crate::proof_std::aver_generated::kernel::term::Term::TParts(
+                            crate::proof_std::aver_generated::kernel::term::Term__TParts(
+                                crate::proof_std::aver_generated::kernel::subst::replaceAll(
+                                    xs, from, &to,
+                                )?,
+                            ),
+                        ),
+                    )
+                }
+                crate::proof_std::aver_generated::kernel::term::Term__view::TList(__xs_fields) => {
+                    let xs = &__xs_fields.0;
+                    Ok(crate::proof_std::aver_generated::kernel::term::Term::TList(
+                        crate::proof_std::aver_generated::kernel::term::Term__TList(
+                            crate::proof_std::aver_generated::kernel::subst::replaceAll(
+                                xs, from, &to,
+                            )?,
+                        ),
+                    ))
+                }
+                crate::proof_std::aver_generated::kernel::term::Term__view::TTuple(__xs_fields) => {
+                    let xs = &__xs_fields.0;
+                    Ok(
+                        crate::proof_std::aver_generated::kernel::term::Term::TTuple(
+                            crate::proof_std::aver_generated::kernel::term::Term__TTuple(
+                                crate::proof_std::aver_generated::kernel::subst::replaceAll(
+                                    xs, from, &to,
+                                )?,
+                            ),
+                        ),
+                    )
+                }
+                crate::proof_std::aver_generated::kernel::term::Term__view::TRec(__n_fields) => {
+                    let n = __n_fields.0.clone();
+                    let fs = &__n_fields.1;
+                    Ok(crate::proof_std::aver_generated::kernel::term::Term::TRec(
+                        crate::proof_std::aver_generated::kernel::term::Term__TRec(
+                            n,
+                            crate::proof_std::aver_generated::kernel::subst::replaceFields(
+                                fs, from, &to,
+                            )?,
+                        ),
+                    ))
+                }
+                crate::proof_std::aver_generated::kernel::term::Term__view::TUpd(__n_fields) => {
+                    let n = __n_fields.0.clone();
+                    let b = &__n_fields.1;
+                    let fs = &__n_fields.2;
+                    Ok(crate::proof_std::aver_generated::kernel::term::Term::TUpd(
+                        crate::proof_std::aver_generated::kernel::term::Term__TUpd(
+                            n,
+                            crate::proof_std::aver_generated::kernel::subst::__lent_replace(
+                                b,
+                                from,
+                                to.clone(),
+                            )?,
+                            crate::proof_std::aver_generated::kernel::subst::replaceFields(
+                                fs, from, &to,
+                            )?,
+                        ),
+                    ))
+                }
+                _ => Ok(t.clone()),
+            }
+        }
+    }
+}
+
+#[inline]
+pub fn replaceAll(
+    xs @ _: &aver_rt::AverList<crate::proof_std::aver_generated::kernel::term::Term>,
+    from @ _: &crate::proof_std::aver_generated::kernel::term::Term,
+    to @ _: &crate::proof_std::aver_generated::kernel::term::Term,
+) -> Result<aver_rt::AverList<crate::proof_std::aver_generated::kernel::term::Term>, AverStr> {
+    crate::proof_std::cancel_checkpoint();
+    {
+        let __list_subject = xs;
+        match aver_rt::list_uncons(__list_subject) {
+            Some((x, rest)) => Ok(aver_rt::AverList::prepend_owned(
+                crate::proof_std::aver_generated::kernel::subst::replace(
+                    x.clone(),
+                    from,
+                    to.clone(),
+                )?,
+                crate::proof_std::aver_generated::kernel::subst::replaceAll(&rest, from, to)?,
+            )),
+            None => Ok(aver_rt::AverList::empty()),
+        }
+    }
+}
+
+#[inline]
+pub fn replaceFields(
+    fs @ _: &aver_rt::AverList<crate::proof_std::aver_generated::kernel::term::Field>,
+    from @ _: &crate::proof_std::aver_generated::kernel::term::Term,
+    to @ _: &crate::proof_std::aver_generated::kernel::term::Term,
+) -> Result<aver_rt::AverList<crate::proof_std::aver_generated::kernel::term::Field>, AverStr> {
+    crate::proof_std::cancel_checkpoint();
+    {
+        let __list_subject = fs;
+        match aver_rt::list_uncons(__list_subject) {
+            Some((f, rest)) => Ok(aver_rt::AverList::prepend_owned(
+                crate::proof_std::aver_generated::kernel::term::Field {
+                    name: f.name.clone(),
+                    value: crate::proof_std::aver_generated::kernel::subst::replace(
+                        f.value.clone(),
+                        from,
+                        to.clone(),
+                    )?,
+                },
+                crate::proof_std::aver_generated::kernel::subst::replaceFields(&rest, from, to)?,
+            )),
+            None => Ok(aver_rt::AverList::empty()),
+        }
+    }
+}
+
+#[inline]
+pub fn replaceArms(
+    arms @ _: &aver_rt::AverList<crate::proof_std::aver_generated::kernel::term::Arm>,
+    from @ _: &crate::proof_std::aver_generated::kernel::term::Term,
+    to @ _: &crate::proof_std::aver_generated::kernel::term::Term,
+    fromFree @ _: &aver_rt::AverList<AverStr>,
+    toFree @ _: &aver_rt::AverList<AverStr>,
+) -> Result<aver_rt::AverList<crate::proof_std::aver_generated::kernel::term::Arm>, AverStr> {
+    crate::proof_std::cancel_checkpoint();
+    {
+        let __list_subject = arms;
+        match aver_rt::list_uncons(__list_subject) {
+            Some((a, rest)) => Ok(aver_rt::AverList::prepend_owned(
+                crate::proof_std::aver_generated::kernel::subst::replaceArmExact(
+                    a.clone(),
+                    from,
+                    to.clone(),
+                    fromFree,
+                    toFree,
+                )?,
+                crate::proof_std::aver_generated::kernel::subst::replaceArms(
+                    &rest, from, to, fromFree, toFree,
+                )?,
+            )),
+            None => Ok(aver_rt::AverList::empty()),
+        }
+    }
+}
+
+#[inline]
+pub fn replaceArmExact(
+    mut a @ _: crate::proof_std::aver_generated::kernel::term::Arm,
+    from @ _: &crate::proof_std::aver_generated::kernel::term::Term,
+    mut to @ _: crate::proof_std::aver_generated::kernel::term::Term,
+    fromFree @ _: &aver_rt::AverList<AverStr>,
+    toFree @ _: &aver_rt::AverList<AverStr>,
+) -> Result<crate::proof_std::aver_generated::kernel::term::Arm, AverStr> {
+    crate::proof_std::cancel_checkpoint();
+    let bound @ _ = crate::proof_std::aver_generated::kernel::subst::patNames(&a.pattern);
+    match crate::proof_std::aver_generated::kernel::subst::firstShared(fromFree, bound.clone()) {
+        Some(_) => Ok(a),
+        None => {
+            let __subject = (
+                crate::proof_std::aver_generated::kernel::subst::firstShared(toFree, bound),
+                crate::proof_std::aver_generated::kernel::subst::containsExact(&a.body, from),
+            );
+            match __subject {
+                (Some(_), true) => Err(::aver_rt::str_lit!(
+                    "replacing a term would capture a match binder"
+                )),
+                _ => Ok(crate::proof_std::aver_generated::kernel::term::Arm {
+                    pattern: a.pattern,
+                    body: crate::proof_std::aver_generated::kernel::subst::replace(
+                        a.body, from, to,
+                    )?,
+                }),
+            }
+        }
+    }
+}
+
 /// Names not in the dropped list.
 #[inline(always)]
 pub fn without(

@@ -1,0 +1,13 @@
+module ScopedNestedAccepted
+    intent = "Check structural equality in Lean with unrelated same-named declarations loaded."
+    depends [Good, Bad]
+
+fn good(left: Vector<Good.Entry>, right: Vector<Good.Entry>) -> Bool
+    left == right
+
+verify good law reflect
+    given left: Vector<Good.Entry> = [Vector.fromList([])]
+    given right: Vector<Good.Entry> = [Vector.fromList([])]
+    when good(left, right)
+    using []
+    left => right

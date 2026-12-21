@@ -1,0 +1,25 @@
+module HiddenHelper
+    intent = "Joint helper dependencies are checked transitively."
+    effects []
+
+fn stuck(n: Int) -> Int
+    stuck(n)
+
+fn predicate(n: Int) -> Bool
+    unused = stuck(n)
+    0 <= n
+
+fn f(n: Int) -> Int
+    match n <= 0
+        true -> 0
+        false -> f(n - 1)
+
+verify f law small
+    given n: Int = [0]
+    when 0 <= n
+    Bool.and(0 <= f(n), predicate(n)) holds
+
+verify f law ends
+    when 0 <= n
+    using [f.small]
+    shrinks n

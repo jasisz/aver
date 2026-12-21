@@ -358,6 +358,7 @@ pub(super) fn hint(inputs: &ProofLowerInputs, ir: &ProofIR, i: usize) -> Option<
         let general = LawTheorem {
             fn_id: shape.worker,
             law_name: LAW_NAME.to_string(),
+            termination: None,
             quantifiers,
             claim_lhs: shape.lhs.clone(),
             claim_rhs: rhs.clone(),

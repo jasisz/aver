@@ -289,11 +289,29 @@ fn write_verify(out: &mut String, vb: &VerifyBlock) -> Result<()> {
                 write_expr(out, when_expr, 1)?;
                 writeln!(out)?;
             }
-            write!(out, "{INDENT}")?;
-            write_expr(out, &law.lhs, 1)?;
-            write!(out, " => ")?;
-            write_expr(out, &law.rhs, 1)?;
-            writeln!(out)?;
+            if let Some(using) = &law.using {
+                writeln!(out, "{INDENT}using [{}]", using.join(", "))?;
+            }
+            if let Some(entries) = &law.shrinks {
+                if entries.len() == 1 {
+                    write!(out, "{INDENT}shrinks ")?;
+                    write_expr(out, &entries[0], 1)?;
+                    writeln!(out)?;
+                } else {
+                    writeln!(out, "{INDENT}shrinks")?;
+                    for entry in entries {
+                        write!(out, "{INDENT}{INDENT}")?;
+                        write_expr(out, entry, 2)?;
+                        writeln!(out)?;
+                    }
+                }
+            } else {
+                write!(out, "{INDENT}")?;
+                write_expr(out, &law.lhs, 1)?;
+                write!(out, " => ")?;
+                write_expr(out, &law.rhs, 1)?;
+                writeln!(out)?;
+            }
         }
     }
     Ok(())

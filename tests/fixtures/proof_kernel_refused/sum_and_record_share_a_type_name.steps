@@ -1,5 +1,5 @@
-(steps 16
- (obligation sumLoansEqualityToFloatRecord ((r (named R))) (none)
+(steps 22
+ (obligation sumLoansEqualityToFloatRecord (plain) ((r (named R))) (none)
   (op == (v r) (v r))
   (b true))
  (defs)
@@ -9,6 +9,7 @@
  (recs
   (rec R eq (value float)))
  (sigs)
+ (shrinks)
  (laws)
  (proof
   (rule bool.beq.refl ((a (v r))))))

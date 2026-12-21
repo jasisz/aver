@@ -58,6 +58,25 @@ impl Parser {
             )
     }
 
+    /// `shrinks` is contextual. A valid ordinary law assertion beginning
+    /// with an identifier or function named `shrinks` contains `=>` or the
+    /// `holds` suffix on that line; only the other form starts a termination
+    /// measure clause.
+    fn shrinks_line_ahead(&self) -> bool {
+        if !self.current_ident_is("shrinks") {
+            return false;
+        }
+        let mut at = 1;
+        loop {
+            match &self.peek(at).kind {
+                TokenKind::FatArrow => return false,
+                TokenKind::Ident(name) if name == "holds" => return false,
+                TokenKind::Newline | TokenKind::Dedent | TokenKind::Eof => return true,
+                _ => at += 1,
+            }
+        }
+    }
+
     /// True when current position looks like `name = expr` — an Ident
     /// followed by `=` (Assign), not `=>` (FatArrow). Used in
     /// verify-trace blocks to distinguish local bindings from case
@@ -394,12 +413,6 @@ impl Parser {
                     self.skip_newlines();
                 }
 
-                if givens.is_empty() {
-                    return Err(self.error(
-                        "Law verify block must contain at least one 'given' line".to_string(),
-                    ));
-                }
-
                 // Multiple `when` predicates compose with `Bool.and` — each
                 // line tightens the world. We fold them left-to-right so
                 // the runtime / proof / hostile pipelines see one
@@ -438,6 +451,7 @@ impl Parser {
                 let mut using = None;
                 let mut induction: Option<String> = None;
                 let mut by_plan: Option<String> = None;
+                let mut shrinks: Option<Vec<Spanned<Expr>>> = None;
                 // Law locals remain ordinary expression shortcuts. Resolve
                 // them as they are declared, including in subsequent reasons.
                 let mut law_locals: Vec<(String, Spanned<Expr>)> = Vec::new();
@@ -446,6 +460,7 @@ impl Parser {
                     || self.current_ident_is("using")
                     || self.induction_line_ahead()
                     || self.by_line_ahead()
+                    || self.shrinks_line_ahead()
                 {
                     if self.looks_like_binding() {
                         let name = self.expect_user_identifier(
@@ -502,6 +517,37 @@ impl Parser {
                             )));
                         }
                         induction = Some(name);
+                    } else if self.shrinks_line_ahead() {
+                        self.advance();
+                        if shrinks.is_some() {
+                            return Err(self.error(
+                                "A termination law may have only one 'shrinks' clause".to_string(),
+                            ));
+                        }
+                        let mut entries = Vec::new();
+                        if self.is_newline() {
+                            self.skip_newlines();
+                            self.expect_exact(&TokenKind::Indent)?;
+                            self.skip_newlines();
+                            while !self.is_dedent() && !self.is_eof() {
+                                entries.push(self.parse_expr()?);
+                                if !self.is_newline() && !self.is_dedent() && !self.is_eof() {
+                                    return Err(self.error(
+                                        "Each 'shrinks' entry must be on its own line".to_string(),
+                                    ));
+                                }
+                                self.skip_newlines();
+                            }
+                            self.expect_exact(&TokenKind::Dedent)?;
+                        } else {
+                            entries.push(self.parse_expr()?);
+                        }
+                        if entries.is_empty() {
+                            return Err(self.error(
+                                "'shrinks' must contain at least one expression".to_string(),
+                            ));
+                        }
+                        shrinks = Some(entries);
                     } else {
                         self.advance();
                         if using.is_some() {
@@ -548,14 +594,36 @@ impl Parser {
                             .to_string(),
                     ));
                 }
+                if shrinks.is_some()
+                    && (!because.is_empty()
+                        || induction.is_some()
+                        || by_plan.is_some()
+                        || !law_locals.is_empty())
+                {
+                    return Err(self.error(
+                        "A 'shrinks' termination law cannot also use law locals, 'because', 'induction', or 'by'"
+                            .to_string(),
+                    ));
+                }
+                if givens.is_empty() && shrinks.is_none() {
+                    return Err(self.error(
+                        "Law verify block must contain at least one 'given' line".to_string(),
+                    ));
+                }
                 let law_start_line = self.current().line;
                 let law_start_col = self.current().col;
-                let mut left = self.parse_expr()?;
+                let mut left = if shrinks.is_some() {
+                    Spanned::bare(Expr::Literal(Literal::Unit))
+                } else {
+                    self.parse_expr()?
+                };
                 // Claim form: `lhs => rhs` (Yields — an operational equation) OR
                 // `P holds` (Holds — the Bool predicate `P` is true, sugar for
                 // `P => true`). Both lower to the same `lhs`/`rhs` pair, so the
                 // downstream case-expansion and codegen are unchanged.
-                let mut right = if self.current_ident_is("holds") {
+                let mut right = if shrinks.is_some() {
+                    Spanned::bare(Expr::Literal(Literal::Unit))
+                } else if self.current_ident_is("holds") {
                     self.advance(); // holds
                     Spanned::bare(Expr::Literal(Literal::Bool(true)))
                 } else {
@@ -584,7 +652,15 @@ impl Parser {
                     cases: expanded_cases,
                     sample_guards,
                     case_givens: expanded_givens,
-                } = self.expand_law_cases(&fn_name, &givens, when.as_ref(), &left, &right)?;
+                } = if shrinks.is_some() {
+                    ExpandedLawCases {
+                        cases: Vec::new(),
+                        sample_guards: Vec::new(),
+                        case_givens: Vec::new(),
+                    }
+                } else {
+                    self.expand_law_cases(&fn_name, &givens, when.as_ref(), &left, &right)?
+                };
                 // All generated cases share the law assertion's span
                 let law_span = SourceSpan {
                     line: law_start_line,
@@ -603,6 +679,7 @@ impl Parser {
                     using,
                     induction,
                     by_plan,
+                    shrinks,
                     lhs: left,
                     rhs: right,
                     sample_guards,

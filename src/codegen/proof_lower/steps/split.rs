@@ -25,7 +25,7 @@ pub(crate) struct Stuck {
     /// The definition whose `match` reads the subject; `None` for a
     /// `match` that stands in a side as it is.
     fn_id: Option<FnId>,
-    on: Term,
+    pub(crate) on: Term,
     ctors: Vec<(SplitCtor, Fields)>,
     /// Where `on` is a call of a recursive definition stopped at its own
     /// subject: the split on that subject, tried where this one does not
@@ -37,6 +37,59 @@ fn mentions_any(t: &Term, names: &[String]) -> bool {
     let mut fv = Vec::new();
     term::free_vars(t, &mut fv);
     fv.iter().any(|n| names.contains(n))
+}
+
+/// Substitute a given everywhere, with one ordinary congruence step per
+/// occurrence. Match binders shadow the given; capture is refused by subst.
+fn replace_given_with_proof(
+    t: &Term,
+    var: &str,
+    value: &Term,
+    hyp: &str,
+) -> Result<(Term, Proof), String> {
+    fn first_hole(t: &Term, var: &str) -> Option<Term> {
+        if matches!(&t.node, ResolvedExpr::Ident(n) if n == var) {
+            return Some(term::hole());
+        }
+        let mut found = false;
+        let mut index = 0;
+        let context = term::map_children(t, &mut |child| {
+            let shadowed = match &t.node {
+                ResolvedExpr::Match { arms, .. } if index > 0 => {
+                    term::pattern_binders(&arms[index - 1].pattern)
+                        .iter()
+                        .any(|n| n == var)
+                }
+                _ => false,
+            };
+            index += 1;
+            if !found
+                && !shadowed
+                && let Some(ctx) = first_hole(child, var)
+            {
+                found = true;
+                return Ok(ctx);
+            }
+            Ok(child.clone())
+        })
+        .ok()?;
+        found.then_some(context)
+    }
+    // Validate capture before constructing any step, including occurrences in
+    // arms that the normal evaluator has not selected yet.
+    term::subst(t, &[(var.to_string(), value.clone())])?;
+    let mut chain = super::chain::Chain::new(t);
+    while let Some(ctx) = first_hole(chain.cur(), var) {
+        let next = term::plug(&ctx, value);
+        chain.push(
+            Proof::Congr {
+                ctx,
+                inner: Box::new(Proof::Hyp(hyp.into())),
+            },
+            next,
+        );
+    }
+    Ok(chain.finish())
 }
 
 /// Whether two constructors are the same one of the program.
@@ -195,11 +248,43 @@ pub(crate) fn variants_of(
 }
 
 impl Env<'_> {
+    /// Open a tuple given before evaluating a joint continuation. Its one
+    /// constructor supplies the equality to every later occurrence, including
+    /// projections outside the match that originally reads the tuple.
+    pub(super) fn split_tuple_given(
+        &mut self,
+        typed: &[(String, Type)],
+        lhs: &Term,
+        rhs: &Term,
+        depth: usize,
+    ) -> Option<Result<Proof, String>> {
+        let (name, ty, fields) = typed.iter().find_map(|(name, ty)| {
+            let Type::Tuple(fields) = ty else { return None };
+            Some((name, ty, fields))
+        })?;
+        let on = term::var(name);
+        on.set_ty(ty.clone());
+        Some(self.split_once(
+            Stuck {
+                fn_id: None,
+                on,
+                ctors: vec![(SplitCtor::Tuple, fields.iter().enumerate()
+                .map(|(i, ty)| (format!("{name}Part{i}"), Some(ty.clone())))
+                .collect())],
+                opened: None,
+            },
+            lhs,
+            rhs,
+            depth,
+            true,
+        ))
+    }
+
     /// The cases a `match` with these arms splits its subject into: `[]`
     /// and `[h, ..t]` for a list pattern, every variant of the sum type of
     /// a constructor pattern, and one per arm for Int, text or Bool
-    /// literals with a last catch-all. `None` for tuple patterns, a record,
-    /// or literals without a last catch-all.
+    /// literals with a last catch-all, or the sole constructor of a tuple.
+    /// `None` for a record or literals without a last catch-all.
     fn split_ctors(
         &self,
         arms: &[crate::ir::hir::ResolvedMatchArm],
@@ -207,6 +292,28 @@ impl Env<'_> {
     ) -> Option<Vec<(SplitCtor, Fields)>> {
         use crate::ast::Literal;
         use crate::ir::hir::BuiltinCtor;
+        if let Some(Type::Tuple(fields)) = subject_ty {
+            let parts = arms.iter().find_map(|arm| match &arm.pattern {
+                ResolvedPattern::Tuple(parts) => Some(parts),
+                _ => None,
+            })?;
+            if parts.len() != fields.len() {
+                return None;
+            }
+            let fields = parts
+                .iter()
+                .zip(fields)
+                .map(|(part, ty)| {
+                    let name = match part {
+                        ResolvedPattern::Ident(name) => name.clone(),
+                        ResolvedPattern::Wildcard => "x".into(),
+                        _ => return None,
+                    };
+                    Some((name, Some(ty.clone())))
+                })
+                .collect::<Option<Fields>>()?;
+            return Some(vec![(SplitCtor::Tuple, fields)]);
+        }
         if let [lits @ .., last] = arms
             && !lits.is_empty()
             && crate::ir::proof_steps::claim::is_catch_all(&last.pattern)
@@ -311,15 +418,26 @@ impl Env<'_> {
     /// subject's own calls before the subject). A recursive definition only
     /// when `recursive`: in a goal, induction is the step for those.
     pub(crate) fn stuck_subject(&mut self, t: &Term, recursive: bool) -> Option<Stuck> {
+        self.stuck_subject_for(t, recursive, false)
+    }
+
+    /// In structural induction a list candidate needs a checked size bound.
+    /// Skip unrelated list parameters while walking arguments, so they do
+    /// not hide a later container of children of the inductive value.
+    pub(crate) fn structural_subject(&mut self, t: &Term) -> Option<Stuck> {
+        self.stuck_subject_for(t, true, true)
+    }
+
+    fn stuck_subject_for(&mut self, t: &Term, recursive: bool, bounded: bool) -> Option<Stuck> {
         if let ResolvedExpr::Match { subject, arms } = &t.node {
-            return self.stuck_match(subject, arms, recursive);
+            return self.stuck_match(subject, arms, recursive, bounded);
         }
         let idle = super::eval::idle_count(t);
         for (i, c) in term::children(t).into_iter().enumerate() {
             if idle && i > 0 {
                 break;
             }
-            if let Some(found) = self.stuck_subject(c, recursive) {
+            if let Some(found) = self.stuck_subject_for(c, recursive, bounded) {
                 return Some(found);
             }
         }
@@ -342,8 +460,14 @@ impl Env<'_> {
         {
             on.set_ty(ty.clone());
         }
-        if let Some(inner) = self.stuck_subject(&on, recursive) {
+        if let Some(inner) = self.stuck_subject_for(&on, recursive, bounded) {
             return Some(inner);
+        }
+        if bounded
+            && matches!(on.ty(), Some(Type::List(_)))
+            && self.structural_list_bound(&on).is_none()
+        {
+            return None;
         }
         // A subject that is a call of a recursive definition whose own
         // `match` stops at its subject: where the cases of the call's value
@@ -369,7 +493,17 @@ impl Env<'_> {
             root = o;
         }
         let finite = matches!(&root.node, ResolvedExpr::Ident(n) if self.finite.contains(n));
-        if finite || mentions_any(&on, &self.split_binders) || self.hyp_for(&on).is_some() {
+        let nested_list = matches!(on.ty(), Some(Type::List(_)))
+            && self
+                .length_ih
+                .as_ref()
+                .is_some_and(|ih| ih.structural && ih.nested_lists.len() < 2);
+        let tuple = matches!(on.ty(), Some(Type::Tuple(_)));
+        let indexed = self.structural_indexed_read(&on);
+        if (finite && !tuple)
+            || (mentions_any(&on, &self.split_binders) && !nested_list && !tuple && !indexed)
+            || self.hyp_for(&on).is_some()
+        {
             return None;
         }
         let fuel = self.fuel;
@@ -411,8 +545,9 @@ impl Env<'_> {
         subject: &Term,
         arms: &[crate::ir::hir::ResolvedMatchArm],
         recursive: bool,
+        bounded: bool,
     ) -> Option<Stuck> {
-        if let Some(inner) = self.stuck_subject(subject, recursive) {
+        if let Some(inner) = self.stuck_subject_for(subject, recursive, bounded) {
             return Some(inner);
         }
         let on = canon(subject);
@@ -421,22 +556,57 @@ impl Env<'_> {
         {
             on.set_ty(ty.clone());
         }
-        // Only a subject of a sum or list type: a comparison is split on by
-        // the Bool splits, and a list variable by the list-variable split.
-        // The type must be known: the Lean export reads the split by it.
-        match on.ty() {
-            Some(Type::Named { .. }) => {}
-            Some(Type::List(_)) if !matches!(on.node, ResolvedExpr::Ident(_)) => {}
-            _ => return None,
-        }
-        let ctors = self.split_ctors(arms, on.ty())?;
-        if ctors
-            .iter()
-            .any(|(c, _)| matches!(c, SplitCtor::Lit(_) | SplitCtor::Other))
+        // Keep the ordinary list search first. Its variable split substitutes
+        // into the claim AND the induction hypotheses; a constructor split
+        // here only adds an equality, and can keep splitting the right-hand
+        // tail while hiding the list builtin that blocks the left-hand side.
+        // Joint/nested goals may still need that split in the second search,
+        // and structural induction admits it through its checked size bound.
+        let nested_list = matches!(on.ty(), Some(Type::List(_))) && (self.open_nested || bounded);
+        if matches!(on.ty(), Some(Type::List(_)))
+            && matches!(on.node, ResolvedExpr::Ident(_))
+            && !nested_list
         {
             return None;
         }
-        if mentions_any(&on, &self.split_binders) || self.hyp_for(&on).is_some() {
+        // A typed subject, including a fresh result in a joint goal and
+        // locals bound by an outer match. Literal splits carry inequalities
+        // for the final catch-all, just as a definition's literal match does.
+        // The type must be known: the Lean export reads the split by it.
+        match on.ty() {
+            Some(
+                Type::Int
+                | Type::Str
+                | Type::Bool
+                | Type::Named { .. }
+                | Type::Tuple(_)
+                | Type::Option(_)
+                | Type::Result(_, _)
+                | Type::List(_),
+            ) => {}
+            _ => return None,
+        }
+        if bounded
+            && matches!(on.ty(), Some(Type::List(_)))
+            && self.structural_list_bound(&on).is_none()
+        {
+            return None;
+        }
+        let ctors = self.split_ctors(arms, on.ty())?;
+        // A primitive field bound by an outer constructor match can itself
+        // select a literal arm. This is a finite case split, not descent
+        // into another recursive field; the catch-all keeps every inequality.
+        let literal_field = matches!(&on.node, ResolvedExpr::Ident(_))
+            && ctors
+                .iter()
+                .all(|(ctor, _)| matches!(ctor, SplitCtor::Lit(_) | SplitCtor::Other));
+        if (mentions_any(&on, &self.split_binders)
+            && !matches!(on.ty(), Some(Type::Tuple(_)))
+            && !nested_list
+            && !literal_field
+            && !self.structural_indexed_read(&on))
+            || self.hyp_for(&on).is_some()
+        {
             return None;
         }
         let fuel = self.fuel;
@@ -454,6 +624,16 @@ impl Env<'_> {
         })
     }
 
+    /// An indexed child introduced during size induction is another place
+    /// to use the ordinary Option split. The successful branch still has
+    /// to prove its strict size premise; a repeated subject is excluded by
+    /// hyp_for and the normal depth/fuel budgets still apply.
+    fn structural_indexed_read(&self, on: &Term) -> bool {
+        self.length_ih.as_ref().is_some_and(|ih| ih.structural)
+            && matches!(&on.node, ResolvedExpr::Call(ResolvedCallee::Builtin(b), xs)
+                if b == "Vector.get" && xs.len() == 2)
+    }
+
     /// `lhs = rhs` in one case per constructor of `st.on`, each under the
     /// hypothesis that `st.on` is that constructor applied to fresh names;
     /// where that does not close, by the split `st.opened`, with the script
@@ -466,10 +646,10 @@ impl Env<'_> {
         depth: usize,
     ) -> Result<Proof, String> {
         let Some(opened) = st.opened.take() else {
-            return self.split_once(st, lhs, rhs, depth);
+            return self.split_once(st, lhs, rhs, depth, false);
         };
         let marks = (self.laws.len(), self.used.len(), self.used_consts.len());
-        self.split_once(st, lhs, rhs, depth).or_else(|_| {
+        self.split_once(st, lhs, rhs, depth, false).or_else(|_| {
             self.laws.truncate(marks.0);
             self.used.truncate(marks.1);
             self.used_consts.truncate(marks.2);
@@ -477,13 +657,24 @@ impl Env<'_> {
         })
     }
 
-    fn split_once(
+    /// With `replace_given`, `st.on` is a given and each case states the
+    /// claim about its constructor, as a law about that form is stated.
+    pub(super) fn split_once(
         &mut self,
         st: Stuck,
         lhs: &Term,
         rhs: &Term,
         depth: usize,
+        replace_given: bool,
     ) -> Result<Proof, String> {
+        // The depth bounds the leaves. Opening a tuple makes one case out of
+        // one, so in the second search it costs nothing.
+        let opens_tuple = matches!(st.ctors.as_slice(), [(SplitCtor::Tuple, _)]);
+        let deeper = if self.open_nested && opens_tuple {
+            depth
+        } else {
+            depth - 1
+        };
         let hyp = self.fresh_hyp();
         let mut taken = self.givens.clone();
         for t in [lhs, rhs, &st.on] {
@@ -536,7 +727,10 @@ impl Env<'_> {
             let base = self.hyps.len();
             let cuts = match case.value() {
                 Some(value) => {
-                    if let ResolvedExpr::Ctor(_, vars) | ResolvedExpr::Call(_, vars) = &value.node {
+                    if let ResolvedExpr::Ctor(_, vars)
+                    | ResolvedExpr::Call(_, vars)
+                    | ResolvedExpr::Tuple(vars) = &value.node
+                    {
                         for (v, (_, ty)) in vars.iter().zip(&fields) {
                             if let Some(ty) = ty {
                                 v.set_ty(ty.clone());
@@ -546,7 +740,7 @@ impl Env<'_> {
                     if let Some(ty) = st.on.ty() {
                         value.set_ty(ty.clone());
                     }
-                    self.split_binders.extend(binders);
+                    self.split_binders.extend(binders.iter().cloned());
                     self.hyps
                         .push((hyp.clone(), Eqn::new(st.on.clone(), value.clone())));
                     // Each hypothesis about `st.on` is stated again about
@@ -568,23 +762,87 @@ impl Env<'_> {
                 self.hyps
                     .push((name.clone(), Eqn::new(fact.clone(), term::boolean(*said))));
             }
+            let finite: Vec<_> = binders
+                .iter()
+                .zip(&fields)
+                .filter_map(|(name, (_, ty))| {
+                    Some((
+                        name.clone(),
+                        super::finite::finite_of(
+                            self.inputs,
+                            ty.as_ref()?,
+                            self.law_scope.as_deref(),
+                            4,
+                        )?,
+                    ))
+                })
+                .collect();
+            let attempt = self.mark();
+            let transported = if replace_given {
+                let ResolvedExpr::Ident(var) = &st.on.node else {
+                    return Err("only a given is replaced by its cases".into());
+                };
+                let value = case
+                    .value()
+                    .ok_or("a case without a value replaces nothing")?;
+                if let ResolvedExpr::Ctor(_, vars)
+                | ResolvedExpr::Call(_, vars)
+                | ResolvedExpr::Tuple(vars) = &value.node
+                {
+                    for (v, (_, ty)) in vars.iter().zip(&fields) {
+                        if let Some(ty) = ty {
+                            v.set_ty(ty.clone());
+                        }
+                    }
+                }
+                if let Some(ty) = st.on.ty() {
+                    value.set_ty(ty.clone());
+                }
+                Some((
+                    replace_given_with_proof(lhs, var, &value, &hyp)?,
+                    replace_given_with_proof(rhs, var, &value, &hyp)?,
+                ))
+            } else {
+                None
+            };
+            let (goal_lhs, goal_rhs) = transported
+                .as_ref()
+                .map(|((l, _), (r, _))| (l, r))
+                .unwrap_or((lhs, rhs));
             let proof = match self.refute_a_hypothesis() {
                 Ok(Some(contradiction)) => Ok(Proof::Absurd {
                     contradiction: Box::new(contradiction),
-                    lhs: canon(lhs),
-                    rhs: canon(rhs),
+                    lhs: canon(goal_lhs),
+                    rhs: canon(goal_rhs),
                 }),
                 Ok(None) => match case
                     .value()
                     .is_none()
-                    .then(|| self.covered_by_literals(&st.on, &lits, lhs, rhs))
+                    .then(|| self.covered_by_literals(&st.on, &lits, goal_lhs, goal_rhs))
                     .flatten()
                 {
                     Some(absurd) => Ok(absurd),
-                    None => self.prove_by_evaluation(lhs, rhs, depth - 1),
+                    None => self.prove_by_evaluation(goal_lhs, goal_rhs, deeper),
                 },
                 Err(e) => Err(e),
             }
+            .or_else(|why| {
+                if finite.is_empty() {
+                    return Err(why);
+                }
+                // The constructor has introduced typed local variables. The
+                // existing enum step covers them just as it covers parameters.
+                // Keep the ordinary proof first and the same finite-case cap.
+                self.rewind(attempt);
+                self.prove_by_cases(&finite, goal_lhs, goal_rhs, deeper)
+            })
+            .map(|body| match transported {
+                Some(((l, lp), (r, rp))) => Proof::Trans {
+                    terms: vec![canon(lhs), l, r, canon(rhs)],
+                    steps: vec![lp, body, Proof::Symm(Box::new(rp))],
+                },
+                None => body,
+            })
             .map(|body| {
                 cuts.into_iter()
                     .rev()
@@ -1056,6 +1314,7 @@ impl Env<'_> {
                 })
                 .collect();
             env.hyps = scoped?;
+            let condition = env.measure_at(&at)?;
             let marks = env.split_binders.len();
             if head_too {
                 env.split_binders.push(head.clone());
@@ -1068,6 +1327,9 @@ impl Env<'_> {
             })();
             env.split_binders.truncate(marks);
             env.hyps = saved;
+            if let Some(ih) = env.measure_ih.as_mut() {
+                ih.ends = condition;
+            }
             out
         };
         // A case that does not close leaves the script as it was, for what

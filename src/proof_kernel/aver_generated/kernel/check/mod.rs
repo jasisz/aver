@@ -7,6 +7,7 @@ pub type Env = aver_rt::Counted<Env__Fields>;
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Env__Fields {
     pub __count: aver_rt::Count,
+    pub endings: aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Ending>,
     pub defs: aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Def>,
     pub consts: aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Const>,
     pub laws: aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Law>,
@@ -35,6 +36,7 @@ impl Ord for Env__Fields {
         std::cmp::Ordering::Equal
             .then_with(|| self.consts.cmp(&other.consts))
             .then_with(|| self.defs.cmp(&other.defs))
+            .then_with(|| self.endings.cmp(&other.endings))
             .then_with(|| self.hyps.cmp(&other.hyps))
             .then_with(|| self.laws.cmp(&other.laws))
             .then_with(|| self.recs.cmp(&other.recs))
@@ -49,6 +51,7 @@ impl aver_rt::AverDisplay for Env__Fields {
         format!(
             "Env({})",
             vec![
+                format!("endings: {}", self.endings.aver_display_inner()),
                 format!("defs: {}", self.defs.aver_display_inner()),
                 format!("consts: {}", self.consts.aver_display_inner()),
                 format!("laws: {}", self.laws.aver_display_inner()),
@@ -93,13 +96,24 @@ fn __mutual_tco_trampoline_1(
                 {
                     let __t = p;
                     match __t.view() {
+        crate::proof_kernel::aver_generated::kernel::proof::Proof__view::PJoint(__root_fields) => {
+            let root = __root_fields.0.clone();
+            let results = __root_fields.1.clone();
+            let proofs = __root_fields.2.clone();
+            let evidence = __root_fields.3.clone();
+            return crate::proof_kernel::aver_generated::kernel::check::refuse(path, ::aver_rt::str_lit!("a joint proof must be the whole script"))
+        },
+        crate::proof_kernel::aver_generated::kernel::proof::Proof__view::PMeasure(__claims_fields) => {
+            let claims = __claims_fields.0.clone();
+            return crate::proof_kernel::aver_generated::kernel::check::refuse(path, ::aver_rt::str_lit!("a measure induction must be the whole script"))
+        },
         crate::proof_kernel::aver_generated::kernel::proof::Proof__view::PRefl(_) => {
             let (t,) = match __t.try_take::<crate::proof_kernel::aver_generated::kernel::proof::Proof__PRefl>() { Ok(__f) => (__f.0,), Err(__t) => match __t.view() { crate::proof_kernel::aver_generated::kernel::proof::Proof__view::PRefl(__f) => (__f.0.clone(),), _ => unreachable!() } };
             return Ok(crate::proof_kernel::aver_generated::kernel::term::Eqn { lhs: t.clone(), rhs: t })
         },
         crate::proof_kernel::aver_generated::kernel::proof::Proof__view::PSymm(_) => {
             let (q,) = match __t.try_take::<crate::proof_kernel::aver_generated::kernel::proof::Proof__PSymm>() { Ok(__f) => (__f.0,), Err(__t) => match __t.view() { crate::proof_kernel::aver_generated::kernel::proof::Proof__view::PSymm(__f) => (__f.0.clone(),), _ => unreachable!() } };
-            { let __arg89 @ _ = { let __arg88 @ _ = (path + &::aver_rt::str_lit!("/symm")); crate::proof_kernel::aver_generated::kernel::check::conclude(q, env, __arg88) }?; return crate::proof_kernel::aver_generated::kernel::check::flip(__arg89) }
+            { let __arg106 @ _ = { let __arg105 @ _ = (path + &::aver_rt::str_lit!("/symm")); crate::proof_kernel::aver_generated::kernel::check::conclude(q, env, __arg105) }?; return crate::proof_kernel::aver_generated::kernel::check::flip(__arg106) }
         },
         crate::proof_kernel::aver_generated::kernel::proof::Proof__view::PTrans(_) => {
             let (ts, ps,) = match __t.try_take::<crate::proof_kernel::aver_generated::kernel::proof::Proof__PTrans>() { Ok(__f) => (__f.0, __f.1,), Err(__t) => match __t.view() { crate::proof_kernel::aver_generated::kernel::proof::Proof__view::PTrans(__f) => (__f.0.clone(), __f.1.clone(),), _ => unreachable!() } };
@@ -170,7 +184,7 @@ fn __mutual_tco_trampoline_1(
         },
         crate::proof_kernel::aver_generated::kernel::proof::Proof__view::PAbsurd(_) => {
             let (q, l, r,) = match __t.try_take::<crate::proof_kernel::aver_generated::kernel::proof::Proof__PAbsurd>() { Ok(__f) => (__f.0, __f.1, __f.2,), Err(__t) => match __t.view() { crate::proof_kernel::aver_generated::kernel::proof::Proof__view::PAbsurd(__f) => (__f.0.clone(), __f.1.clone(), __f.2.clone(),), _ => unreachable!() } };
-            { let __arg91 @ _ = { let __arg90 @ _ = aver_rt::AverStr::from({ let mut __b = { let mut __b = aver_rt::Buffer::with_capacity(23usize); __b.push_display(&(path)); __b }; __b.push_str(&::aver_rt::str_lit!("/absurd")); __b }); crate::proof_kernel::aver_generated::kernel::check::conclude(q, env, __arg90) }?; return crate::proof_kernel::aver_generated::kernel::check::absurd(__arg91, l, r, path) }
+            { let __arg108 @ _ = { let __arg107 @ _ = aver_rt::AverStr::from({ let mut __b = { let mut __b = aver_rt::Buffer::with_capacity(23usize); __b.push_display(&(path)); __b }; __b.push_str(&::aver_rt::str_lit!("/absurd")); __b }); crate::proof_kernel::aver_generated::kernel::check::conclude(q, env, __arg107) }?; return crate::proof_kernel::aver_generated::kernel::check::absurd(__arg108, l, r, path) }
         },
         crate::proof_kernel::aver_generated::kernel::proof::Proof__view::PInduct(__f_fields) => {
             let f = __f_fields.0.clone();
@@ -179,24 +193,24 @@ fn __mutual_tco_trampoline_1(
             let r = &__f_fields.3;
             let carry = &__f_fields.4;
             let cs = &__f_fields.5;
-            { let __arg92 @ _ = crate::proof_kernel::aver_generated::kernel::term::Eqn { lhs: l.clone(), rhs: r.clone() }; return crate::proof_kernel::aver_generated::kernel::check::induct(f, xs.clone(), __arg92, carry, cs.clone(), &env, path) }
+            { let __arg109 @ _ = crate::proof_kernel::aver_generated::kernel::term::Eqn { lhs: l.clone(), rhs: r.clone() }; return crate::proof_kernel::aver_generated::kernel::check::induct(f, xs.clone(), __arg109, carry, cs.clone(), &env, path) }
         },
-        crate::proof_kernel::aver_generated::kernel::proof::Proof__view::PListInduct(__v_fields) => {
-            let v = __v_fields.0.clone();
-            let l = &__v_fields.1;
-            let r = &__v_fields.2;
-            let carry = &__v_fields.3;
-            let n = &__v_fields.4;
-            let h = __v_fields.5.clone();
-            let t = __v_fields.6.clone();
-            let general = &__v_fields.7;
-            let ihs = &__v_fields.8;
-            let c = &__v_fields.9;
-            { let __arg93 @ _ = crate::proof_kernel::aver_generated::kernel::term::Eqn { lhs: l.clone(), rhs: r.clone() }; return crate::proof_kernel::aver_generated::kernel::check::listInduct(v, __arg93, carry, n.clone(), h, t, general.clone(), ihs, c.clone(), &env, path) }
+        crate::proof_kernel::aver_generated::kernel::proof::Proof__view::PListInduct(__subject_fields) => {
+            let subject = &__subject_fields.0;
+            let l = &__subject_fields.1;
+            let r = &__subject_fields.2;
+            let carry = &__subject_fields.3;
+            let n = &__subject_fields.4;
+            let h = __subject_fields.5.clone();
+            let t = __subject_fields.6.clone();
+            let general = &__subject_fields.7;
+            let ihs = &__subject_fields.8;
+            let c = &__subject_fields.9;
+            { let __arg110 @ _ = crate::proof_kernel::aver_generated::kernel::term::Eqn { lhs: l.clone(), rhs: r.clone() }; return crate::proof_kernel::aver_generated::kernel::check::listInductPacked(subject, __arg110, carry, n.clone(), h, t, general.clone(), ihs, c.clone(), &env, path) }
         },
         crate::proof_kernel::aver_generated::kernel::proof::Proof__view::PListCases(_) => {
             let (v, l, r, n, h, t, c,) = match __t.try_take::<crate::proof_kernel::aver_generated::kernel::proof::Proof__PListCases>() { Ok(__f) => (__f.0, __f.1, __f.2, __f.3, __f.4, __f.5, __f.6,), Err(__t) => match __t.view() { crate::proof_kernel::aver_generated::kernel::proof::Proof__view::PListCases(__f) => (__f.0.clone(), __f.1.clone(), __f.2.clone(), __f.3.clone(), __f.4.clone(), __f.5.clone(), __f.6.clone(),), _ => unreachable!() } };
-            { let __arg94 @ _ = crate::proof_kernel::aver_generated::kernel::term::Eqn { lhs: l, rhs: r }; return crate::proof_kernel::aver_generated::kernel::check::splitList(v, __arg94, n, h, t, c, &env, path) }
+            { let __arg111 @ _ = crate::proof_kernel::aver_generated::kernel::term::Eqn { lhs: l, rhs: r }; return crate::proof_kernel::aver_generated::kernel::check::splitList(v, __arg111, n, h, t, c, &env, path) }
         },
         crate::proof_kernel::aver_generated::kernel::proof::Proof__view::PLenInduct(__v_fields) => {
             let v = __v_fields.0.clone();
@@ -208,7 +222,25 @@ fn __mutual_tco_trampoline_1(
             let hn = __v_fields.6.clone();
             let ih = __v_fields.7.clone();
             let c = &__v_fields.8;
-            { let __arg95 @ _ = crate::proof_kernel::aver_generated::kernel::term::Eqn { lhs: l.clone(), rhs: r.clone() }; { let __arg96 @ _ = aver_rt::AverList::from_array([n, hn, ih]); return crate::proof_kernel::aver_generated::kernel::check::lenInduct(v, __arg95, carry, general.clone(), &__arg96, c.clone(), &env, path) } }
+            { let __arg112 @ _ = crate::proof_kernel::aver_generated::kernel::term::Eqn { lhs: l.clone(), rhs: r.clone() }; { let __arg113 @ _ = aver_rt::AverList::from_array([n, hn, ih]); return crate::proof_kernel::aver_generated::kernel::check::lenInduct(v, __arg112, carry, general.clone(), &__arg113, c.clone(), &env, path) } }
+        },
+        crate::proof_kernel::aver_generated::kernel::proof::Proof__view::PSizeInduct(__v_fields) => {
+            let v = __v_fields.0.clone();
+            let l = &__v_fields.1;
+            let r = &__v_fields.2;
+            let carry = &__v_fields.3;
+            let general = &__v_fields.4;
+            let n = __v_fields.5.clone();
+            let hn = __v_fields.6.clone();
+            let ih = __v_fields.7.clone();
+            let c = &__v_fields.8;
+            { let __arg114 @ _ = crate::proof_kernel::aver_generated::kernel::term::Eqn { lhs: l.clone(), rhs: r.clone() }; { let __arg115 @ _ = aver_rt::AverList::from_array([n, hn, ih]); return crate::proof_kernel::aver_generated::kernel::check::sizeInduct(v, __arg114, carry, general.clone(), &__arg115, c.clone(), &env, path) } }
+        },
+        crate::proof_kernel::aver_generated::kernel::proof::Proof__view::PSubterm(__a_fields) => {
+            let a = &__a_fields.0;
+            let b = &__a_fields.1;
+            let hs = &__a_fields.2;
+            return crate::proof_kernel::aver_generated::kernel::check::subterm(a.clone(), b.clone(), hs, &env, path)
         },
         crate::proof_kernel::aver_generated::kernel::proof::Proof__view::PRing(_) => {
             let (l, r,) = match __t.try_take::<crate::proof_kernel::aver_generated::kernel::proof::Proof__PRing>() { Ok(__f) => (__f.0, __f.1,), Err(__t) => match __t.view() { crate::proof_kernel::aver_generated::kernel::proof::Proof__view::PRing(__f) => (__f.0.clone(), __f.1.clone(),), _ => unreachable!() } };
@@ -1079,7 +1111,7 @@ fn __mutual_tco_trampoline_7(mut __state: __MutualTco7) -> Result<(), AverStr> {
         __state = match __state {
             __MutualTco7::CheckFacts(mut fs @ _, mut earlier @ _) => {
                 crate::proof_kernel::cancel_checkpoint();
-                aver_list_match!(fs, [] => { return Ok(()) }, [f, rest] => { { let __arg5 @ _ = { let __arg4 @ _ = Box::new(crate::proof_kernel::aver_generated::kernel::proof::Script__Fields { obligation: f.law.clone(), defs: aver_rt::AverList::empty(), consts: aver_rt::AverList::empty(), sums: aver_rt::AverList::empty(), recs: aver_rt::AverList::empty(), sigs: aver_rt::AverList::empty(), laws: earlier.clone(), facts: aver_rt::AverList::empty(), proof: f.proof }); crate::proof_kernel::aver_generated::kernel::check::checkScript(__arg4) }; __MutualTco7::CheckFactThen(__arg5, f.law, rest, earlier) } })
+                aver_list_match!(fs, [] => { return Ok(()) }, [f, rest] => { { let __arg5 @ _ = { let __arg4 @ _ = Box::new(crate::proof_kernel::aver_generated::kernel::proof::Script__Fields { ends: ::aver_rt::str_lit!(""), endings: aver_rt::AverList::empty(), obligation: f.law.clone(), defs: aver_rt::AverList::empty(), consts: aver_rt::AverList::empty(), sums: aver_rt::AverList::empty(), recs: aver_rt::AverList::empty(), sigs: aver_rt::AverList::empty(), laws: earlier.clone(), shrinks: aver_rt::AverList::empty(), facts: aver_rt::AverList::empty(), proof: f.proof }); crate::proof_kernel::aver_generated::kernel::check::checkScript(__arg4) }; __MutualTco7::CheckFactThen(__arg5, f.law, rest, earlier) } })
             }
             __MutualTco7::CheckFactThen(
                 mut done @ _,
@@ -1145,6 +1177,7 @@ pub fn emptyEnv() -> Env {
     aver_rt::Counted::new(
         crate::proof_kernel::aver_generated::kernel::check::Env__Fields {
             __count: aver_rt::Count::new(),
+            endings: aver_rt::AverList::empty(),
             defs: aver_rt::AverList::empty(),
             consts: aver_rt::AverList::empty(),
             laws: aver_rt::AverList::empty(),
@@ -1181,6 +1214,7 @@ pub fn withVars(
     aver_rt::Counted::new(
         crate::proof_kernel::aver_generated::kernel::check::Env__Fields {
             __count: aver_rt::Count::new(),
+            endings: env.endings.clone(),
             defs: env.defs.clone(),
             consts: env.consts.clone(),
             laws: env.laws.clone(),
@@ -1378,6 +1412,7 @@ pub fn declarationsTyped(env @ _: &Env, path @ _: AverStr) -> Result<(), AverStr
     let scope @ _ = aver_rt::Counted::new(
         crate::proof_kernel::aver_generated::kernel::check::Env__Fields {
             __count: aver_rt::Count::new(),
+            endings: env.endings.clone(),
             defs: env.defs.clone(),
             consts: env.consts.clone(),
             laws: aver_rt::AverList::empty(),
@@ -1389,11 +1424,11 @@ pub fn declarationsTyped(env @ _: &Env, path @ _: AverStr) -> Result<(), AverStr
         },
     );
     {
-        let __arg16 @ _ = crate::proof_kernel::aver_generated::kernel::check::defNames(&scope.defs);
+        let __arg17 @ _ = crate::proof_kernel::aver_generated::kernel::check::defNames(&scope.defs);
         {
-            let __arg17 @ _ = <aver_rt::AverList<AverStr>>::empty();
+            let __arg18 @ _ = <aver_rt::AverList<AverStr>>::empty();
             {
-                let __arg18 @ _ = aver_rt::AverStr::from({
+                let __arg19 @ _ = aver_rt::AverStr::from({
                     let mut __b = {
                         let mut __b = {
                             let mut __b = aver_rt::Buffer::with_capacity(43usize);
@@ -1407,17 +1442,17 @@ pub fn declarationsTyped(env @ _: &Env, path @ _: AverStr) -> Result<(), AverStr
                     __b
                 });
                 crate::proof_kernel::aver_generated::kernel::types::unique(
-                    &__arg16, __arg17, __arg18,
+                    &__arg17, __arg18, __arg19,
                 )
             }
         }
     }?;
     {
-        let __arg19 @ _ = crate::proof_kernel::aver_generated::kernel::check::sigNames(&scope.sigs);
+        let __arg20 @ _ = crate::proof_kernel::aver_generated::kernel::check::sigNames(&scope.sigs);
         {
-            let __arg20 @ _ = <aver_rt::AverList<AverStr>>::empty();
+            let __arg21 @ _ = <aver_rt::AverList<AverStr>>::empty();
             {
-                let __arg21 @ _ = aver_rt::AverStr::from({
+                let __arg22 @ _ = aver_rt::AverStr::from({
                     let mut __b = {
                         let mut __b = {
                             let mut __b = aver_rt::Buffer::with_capacity(42usize);
@@ -1431,20 +1466,20 @@ pub fn declarationsTyped(env @ _: &Env, path @ _: AverStr) -> Result<(), AverStr
                     __b
                 });
                 crate::proof_kernel::aver_generated::kernel::types::unique(
-                    &__arg19, __arg20, __arg21,
+                    &__arg20, __arg21, __arg22,
                 )
             }
         }
     }?;
     {
-        let __arg22 @ _ = aver_rt::AverList::concat(
+        let __arg23 @ _ = aver_rt::AverList::concat(
             &crate::proof_kernel::aver_generated::kernel::check::defNames(&scope.defs),
             &crate::proof_kernel::aver_generated::kernel::check::sigNames(&scope.sigs),
         );
         {
-            let __arg23 @ _ = <aver_rt::AverList<AverStr>>::empty();
+            let __arg24 @ _ = <aver_rt::AverList<AverStr>>::empty();
             {
-                let __arg24 @ _ = aver_rt::AverStr::from({
+                let __arg25 @ _ = aver_rt::AverStr::from({
                     let mut __b = {
                         let mut __b = {
                             let mut __b = aver_rt::Buffer::with_capacity(58usize);
@@ -1460,18 +1495,18 @@ pub fn declarationsTyped(env @ _: &Env, path @ _: AverStr) -> Result<(), AverStr
                     __b
                 });
                 crate::proof_kernel::aver_generated::kernel::types::unique(
-                    &__arg22, __arg23, __arg24,
+                    &__arg23, __arg24, __arg25,
                 )
             }
         }
     }?;
     {
-        let __arg25 @ _ =
+        let __arg26 @ _ =
             crate::proof_kernel::aver_generated::kernel::check::constNames(&scope.consts);
         {
-            let __arg26 @ _ = <aver_rt::AverList<AverStr>>::empty();
+            let __arg27 @ _ = <aver_rt::AverList<AverStr>>::empty();
             {
-                let __arg27 @ _ = aver_rt::AverStr::from({
+                let __arg28 @ _ = aver_rt::AverStr::from({
                     let mut __b = {
                         let mut __b = {
                             let mut __b = aver_rt::Buffer::with_capacity(53usize);
@@ -1485,20 +1520,20 @@ pub fn declarationsTyped(env @ _: &Env, path @ _: AverStr) -> Result<(), AverStr
                     __b
                 });
                 crate::proof_kernel::aver_generated::kernel::types::unique(
-                    &__arg25, __arg26, __arg27,
+                    &__arg26, __arg27, __arg28,
                 )
             }
         }
     }?;
     {
-        let __arg28 @ _ = aver_rt::AverList::concat(
+        let __arg29 @ _ = aver_rt::AverList::concat(
             &crate::proof_kernel::aver_generated::kernel::check::constNames(&scope.consts),
             &crate::proof_kernel::aver_generated::kernel::proof::givenNames(&env.vars),
         );
         {
-            let __arg29 @ _ = <aver_rt::AverList<AverStr>>::empty();
+            let __arg30 @ _ = <aver_rt::AverList<AverStr>>::empty();
             {
-                let __arg30 @ _ = aver_rt::AverStr::from({
+                let __arg31 @ _ = aver_rt::AverStr::from({
                     let mut __b = {
                         let mut __b = {
                             let mut __b = aver_rt::Buffer::with_capacity(67usize);
@@ -1514,7 +1549,7 @@ pub fn declarationsTyped(env @ _: &Env, path @ _: AverStr) -> Result<(), AverStr
                     __b
                 });
                 crate::proof_kernel::aver_generated::kernel::types::unique(
-                    &__arg28, __arg29, __arg30,
+                    &__arg29, __arg30, __arg31,
                 )
             }
         }
@@ -1526,12 +1561,20 @@ pub fn declarationsTyped(env @ _: &Env, path @ _: AverStr) -> Result<(), AverStr
         path.clone(),
     )?;
     {
-        let __arg31 @ _ =
+        let __arg32 @ _ = crate::proof_kernel::aver_generated::kernel::check::defNames(&scope.defs);
+        crate::proof_kernel::aver_generated::kernel::check::loopsShown(
+            &scope.sigs,
+            &__arg32,
+            path.clone(),
+        )
+    }?;
+    {
+        let __arg33 @ _ =
             crate::proof_kernel::aver_generated::kernel::check::typeNames(&scope.sums, &scope.recs);
         {
-            let __arg32 @ _ = <aver_rt::AverList<AverStr>>::empty();
+            let __arg34 @ _ = <aver_rt::AverList<AverStr>>::empty();
             {
-                let __arg33 @ _ = aver_rt::AverStr::from({
+                let __arg35 @ _ = aver_rt::AverStr::from({
                     let mut __b = {
                         let mut __b = {
                             let mut __b = aver_rt::Buffer::with_capacity(49usize);
@@ -1545,16 +1588,16 @@ pub fn declarationsTyped(env @ _: &Env, path @ _: AverStr) -> Result<(), AverStr
                     __b
                 });
                 crate::proof_kernel::aver_generated::kernel::types::unique(
-                    &__arg31, __arg32, __arg33,
+                    &__arg33, __arg34, __arg35,
                 )
             }
         }
     }?;
     {
-        let __arg34 @ _ = crate::proof_kernel::aver_generated::kernel::check::tyEnv(&scope);
+        let __arg36 @ _ = crate::proof_kernel::aver_generated::kernel::check::tyEnv(&scope);
         crate::proof_kernel::aver_generated::kernel::types::sumVariantsTyped(
             &scope.sums,
-            &__arg34,
+            &__arg36,
             path.clone(),
         )
     }?;
@@ -1574,8 +1617,8 @@ pub fn declarationsTyped(env @ _: &Env, path @ _: AverStr) -> Result<(), AverStr
     )?;
     {
         let __subject = {
-            let __arg35 @ _ = crate::proof_kernel::aver_generated::kernel::check::tyEnv(&scope);
-            crate::proof_kernel::aver_generated::kernel::inhabited::check(&__arg35)
+            let __arg37 @ _ = crate::proof_kernel::aver_generated::kernel::check::tyEnv(&scope);
+            crate::proof_kernel::aver_generated::kernel::inhabited::check(&__arg37)
         };
         match __subject {
             Ok(u @ _) => Ok(()),
@@ -1614,6 +1657,142 @@ pub fn defNames(
                 crate::proof_kernel::aver_generated::kernel::check::defNames(&rest),
             ),
             None => aver_rt::AverList::empty(),
+        }
+    }
+}
+
+/// No function given by its signature alone belongs to the recursive loop of a defined one. Opened one at a time, each with the other hidden, the members of a loop that never ends would each look like plain definitions, and together prove anything.
+#[inline(always)]
+pub fn loopsShown(
+    ss @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::FnSig>,
+    defined @ _: &aver_rt::AverList<AverStr>,
+    mut path @ _: AverStr,
+) -> Result<(), AverStr> {
+    let mut __hold0: aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::FnSig> =
+        <aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::FnSig>>::empty();
+    let mut ss @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::FnSig> =
+        ss;
+    loop {
+        crate::proof_kernel::cancel_checkpoint();
+        {
+            let __list_subject = ss;
+            match aver_rt::list_uncons_lent_head(__list_subject) {
+                Some((s, rest)) => {
+                    match crate::proof_kernel::aver_generated::kernel::check::firstOf(
+                        &s.r#loop,
+                        defined.clone(),
+                    ) {
+                        Some(d @ _) => {
+                            return Err(aver_rt::AverStr::from({
+                                let mut __b = {
+                                    let mut __b = {
+                                        let mut __b = {
+                                            let mut __b = {
+                                                let mut __b = {
+                                                    let mut __b = {
+                                                        let mut __b =
+                                                            aver_rt::Buffer::with_capacity(
+                                                                111usize,
+                                                            );
+                                                        __b.push_str(&::aver_rt::str_lit!("step "));
+                                                        __b
+                                                    };
+                                                    __b.push_display(&(path));
+                                                    __b
+                                                };
+                                                __b.push_str(&::aver_rt::str_lit!(": function "));
+                                                __b
+                                            };
+                                            __b.push_display(&(s.name));
+                                            __b
+                                        };
+                                        __b.push_str(&::aver_rt::str_lit!(" calls back into "));
+                                        __b
+                                    };
+                                    __b.push_display(&(d));
+                                    __b
+                                };
+                                __b.push_str(&::aver_rt::str_lit!(
+                                    ", so the script must define it"
+                                ));
+                                __b
+                            }));
+                        }
+                        None => {
+                            let __tco0 = rest;
+                            match __tco0 {
+                                aver_rt::ListRest::Lent(__rest) => {
+                                    ss = __rest;
+                                }
+                                aver_rt::ListRest::Owned(__rest) => {
+                                    __hold0 = __rest;
+                                    ss = &__hold0;
+                                }
+                                aver_rt::ListRest::Next => {
+                                    if ::core::ptr::eq(ss, &__hold0) {
+                                        aver_rt::list_step_rest(&mut __hold0);
+                                    } else {
+                                        __hold0 = aver_rt::list_rest(ss);
+                                    }
+                                    ss = &__hold0;
+                                }
+                            }
+                            continue;
+                        }
+                    }
+                }
+                None => {
+                    return Ok(());
+                }
+            }
+        }
+    }
+}
+
+/// The first of names found among the others.
+#[inline(always)]
+pub fn firstOf(
+    names @ _: &aver_rt::AverList<AverStr>,
+    mut among @ _: aver_rt::AverList<AverStr>,
+) -> Option<AverStr> {
+    let mut __hold0: aver_rt::AverList<AverStr> = <aver_rt::AverList<AverStr>>::empty();
+    let mut names @ _: &aver_rt::AverList<AverStr> = names;
+    loop {
+        crate::proof_kernel::cancel_checkpoint();
+        {
+            let __list_subject = names;
+            match aver_rt::list_uncons_lent(__list_subject) {
+                Some((n, rest)) => {
+                    if among.contains(&n) {
+                        return Some(n);
+                    } else {
+                        {
+                            let __tco0 = rest;
+                            match __tco0 {
+                                aver_rt::ListRest::Lent(__rest) => {
+                                    names = __rest;
+                                }
+                                aver_rt::ListRest::Owned(__rest) => {
+                                    __hold0 = __rest;
+                                    names = &__hold0;
+                                }
+                                aver_rt::ListRest::Next => {
+                                    if ::core::ptr::eq(names, &__hold0) {
+                                        aver_rt::list_step_rest(&mut __hold0);
+                                    } else {
+                                        __hold0 = aver_rt::list_rest(names);
+                                    }
+                                    names = &__hold0;
+                                }
+                            }
+                            continue;
+                        }
+                    }
+                }
+                None => {
+                    return None;
+                }
+            }
         }
     }
 }
@@ -3611,6 +3790,7 @@ pub fn sumEnv() -> Env {
     aver_rt::Counted::new(
         crate::proof_kernel::aver_generated::kernel::check::Env__Fields {
             __count: aver_rt::Count::new(),
+            endings: aver_rt::AverList::empty(),
             defs: aver_rt::AverList::empty(),
             consts: aver_rt::AverList::empty(),
             laws: aver_rt::AverList::empty(),
@@ -3834,16 +4014,26 @@ pub fn splitValue(
                         }
                     }
                 } else {
-                    crate::proof_kernel::aver_generated::kernel::term::Term::TCtor({
-                        let __field0 = c.ctor.clone();
-                        let __field1 =
-                            crate::proof_kernel::aver_generated::kernel::check::namesToVars(
-                                &c.binders,
-                            );
-                        crate::proof_kernel::aver_generated::kernel::term::Term__TCtor(
-                            __field1, __field0,
+                    if &*__dispatch_subject == "tuple" {
+                        crate::proof_kernel::aver_generated::kernel::term::Term::TTuple(
+                            crate::proof_kernel::aver_generated::kernel::term::Term__TTuple(
+                                crate::proof_kernel::aver_generated::kernel::check::namesToVars(
+                                    &c.binders,
+                                ),
+                            ),
                         )
-                    })
+                    } else {
+                        crate::proof_kernel::aver_generated::kernel::term::Term::TCtor({
+                            let __field0 = c.ctor.clone();
+                            let __field1 =
+                                crate::proof_kernel::aver_generated::kernel::check::namesToVars(
+                                    &c.binders,
+                                );
+                            crate::proof_kernel::aver_generated::kernel::term::Term__TCtor(
+                                __field1, __field0,
+                            )
+                        })
+                    }
                 }
             }
         }
@@ -4081,6 +4271,7 @@ pub fn withHyp(
     aver_rt::Counted::new(
         crate::proof_kernel::aver_generated::kernel::check::Env__Fields {
             __count: aver_rt::Count::new(),
+            endings: env.endings.clone(),
             defs: env.defs.clone(),
             consts: env.consts.clone(),
             laws: env.laws.clone(),
@@ -4419,6 +4610,7 @@ pub fn withHyps(
     aver_rt::Counted::new(
         crate::proof_kernel::aver_generated::kernel::check::Env__Fields {
             __count: aver_rt::Count::new(),
+            endings: env.endings.clone(),
             defs: env.defs.clone(),
             consts: env.consts.clone(),
             laws: env.laws.clone(),
@@ -4580,23 +4772,42 @@ pub fn unfold(
             crate::proof_kernel::aver_generated::kernel::check::refuse(path, __arg10)
         }
         Some(d @ _) => {
-            let __subject = (
-                crate::proof_kernel::aver_generated::kernel::check::argsFit(
-                    &d,
-                    xs.clone(),
-                    &env,
-                    path.clone(),
-                ),
-                crate::proof_kernel::aver_generated::kernel::induct::openGate(&d, &env.defs),
-            );
-            match __subject {
-                (_, Err(why)) => {
-                    crate::proof_kernel::aver_generated::kernel::check::refuse(path, why)
+            match crate::proof_kernel::aver_generated::kernel::check::argsFit(
+                &d,
+                xs.clone(),
+                &env,
+                path.clone(),
+            ) {
+                Err(why @ _) => Err(why),
+                Ok(_) => {
+                    match crate::proof_kernel::aver_generated::kernel::induct::openGate(
+                        &d, &env.defs,
+                    ) {
+                        Ok(_) => crate::proof_kernel::aver_generated::kernel::check::unfoldArm(
+                            d, k, xs, ys, pre, env, path,
+                        ),
+                        Err(autoWhy @ _) => {
+                            match crate::proof_kernel::aver_generated::kernel::terminate::gate(
+                                f,
+                                xs.clone(),
+                                &env.endings,
+                                &env.defs,
+                                &env.hyps,
+                            ) {
+                                Ok(_) => {
+                                    crate::proof_kernel::aver_generated::kernel::check::unfoldArm(
+                                        d, k, xs, ys, pre, env, path,
+                                    )
+                                }
+                                Err(_) => {
+                                    crate::proof_kernel::aver_generated::kernel::check::refuse(
+                                        path, autoWhy,
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
-                (Err(why), _) => Err(why),
-                _ => crate::proof_kernel::aver_generated::kernel::check::unfoldArm(
-                    d, k, xs, ys, pre, env, path,
-                ),
             }
         }
     }
@@ -6086,58 +6297,98 @@ pub fn checkScript(
     mut s @ _: crate::proof_kernel::aver_generated::kernel::proof::Script,
 ) -> Result<AverStr, AverStr> {
     crate::proof_kernel::cancel_checkpoint();
-    crate::proof_kernel::aver_generated::kernel::induct::refuseMutualRecursion(&s.defs)?;
     {
-        let __arg9 @ _ = {
-            let __arg8 @ _ = aver_rt::AverList::concat(
+        let __int_match_subject = (s.shrinks.clone(), s.endings.clone(), s.ends.clone());
+        let (__lit0, __lit1, __lit2) = &__int_match_subject;
+        if (*__lit0).is_empty() && (*__lit1).is_empty() && str::eq(&(*__lit2), "") {
+            crate::proof_kernel::aver_generated::kernel::induct::refuseMutualRecursion(&s.defs)?
+        } else {
+            crate::proof_kernel::aver_generated::kernel::terminate::check(&s)?
+        }
+    };
+    {
+        let __arg15 @ _ = {
+            let __arg14 @ _ = aver_rt::AverList::concat(
                 &s.laws.clone(),
                 &crate::proof_kernel::aver_generated::kernel::check::factLaws(&s.facts),
             );
-            crate::proof_kernel::aver_generated::kernel::check::lawKeys(&__arg8)
+            crate::proof_kernel::aver_generated::kernel::check::lawKeys(&__arg14)
         };
         {
-            let __arg10 @ _ = <aver_rt::AverList<AverStr>>::empty();
+            let __arg16 @ _ = <aver_rt::AverList<AverStr>>::empty();
             crate::proof_kernel::aver_generated::kernel::types::unique(
-                &__arg9,
-                __arg10,
+                &__arg15,
+                __arg16,
                 ::aver_rt::str_lit!("step proof: cited laws repeat key"),
             )
         }
     }?;
     {
-        let __arg11 @ _ =
+        let __arg17 @ _ =
             <aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Law>>::empty();
-        crate::proof_kernel::aver_generated::kernel::check::checkFacts(s.facts.clone(), __arg11)
+        crate::proof_kernel::aver_generated::kernel::check::checkFacts(s.facts.clone(), __arg17)
     }?;
     let env @ _ = aver_rt::Counted::new(
         crate::proof_kernel::aver_generated::kernel::check::Env__Fields {
             __count: aver_rt::Count::new(),
-            defs: s.defs,
-            consts: s.consts,
+            endings: s.endings.clone(),
+            defs: s.defs.clone(),
+            consts: s.consts.clone(),
             laws: aver_rt::AverList::concat(
-                &s.laws,
+                &s.laws.clone(),
                 &crate::proof_kernel::aver_generated::kernel::check::factLaws(&s.facts),
             ),
             hyps: crate::proof_kernel::aver_generated::kernel::check::lawHyps(&s.obligation),
             vars: crate::proof_kernel::aver_generated::kernel::types::rigidVars(
                 &s.obligation.givens,
             ),
-            sums: s.sums,
-            recs: s.recs,
-            sigs: s.sigs,
+            sums: s.sums.clone(),
+            recs: s.recs.clone(),
+            sigs: s.sigs.clone(),
         },
     );
     crate::proof_kernel::aver_generated::kernel::check::declarationsTyped(
         &env,
         ::aver_rt::str_lit!("proof"),
     )?;
+    crate::proof_kernel::aver_generated::kernel::check::shrinksTyped(&s.shrinks, &s.defs, &env)?;
     crate::proof_kernel::aver_generated::kernel::check::statementTyped(&s.obligation, &env)?;
-    let e @ _ = crate::proof_kernel::aver_generated::kernel::check::conclude(
-        s.proof,
-        env,
-        ::aver_rt::str_lit!("proof"),
-    )?;
-    if (e
+    let e @ _ = {
+        let __t = &s.proof;
+        match __t.view() {
+            crate::proof_kernel::aver_generated::kernel::proof::Proof__view::PJoint(
+                __root_fields,
+            ) => {
+                let root = __root_fields.0.clone();
+                let results = __root_fields.1.clone();
+                let proofs = __root_fields.2.clone();
+                let evidence = __root_fields.3.clone();
+                crate::proof_kernel::aver_generated::kernel::check::checkJoint(
+                    s.clone(),
+                    root,
+                    &results,
+                    proofs,
+                    &evidence,
+                )
+            }
+            crate::proof_kernel::aver_generated::kernel::proof::Proof__view::PMeasure(
+                __claims_fields,
+            ) => {
+                let claims = __claims_fields.0.clone();
+                crate::proof_kernel::aver_generated::kernel::check::checkMeasure(
+                    s.clone(),
+                    &claims,
+                    &env,
+                )
+            }
+            _ => crate::proof_kernel::aver_generated::kernel::check::conclude(
+                s.proof.clone(),
+                env,
+                ::aver_rt::str_lit!("proof"),
+            ),
+        }
+    };
+    if (e?
         == crate::proof_kernel::aver_generated::kernel::term::Eqn {
             lhs: s.obligation.lhs,
             rhs: s.obligation.rhs,
@@ -6148,6 +6399,132 @@ pub fn checkScript(
         Err(::aver_rt::str_lit!(
             "step proof: the proof ends at a different equation than the claim"
         ))
+    }
+}
+
+/// Every guard is Bool and every lexicographic entry is Int in the function parameter scope.
+#[inline]
+pub fn shrinksTyped(
+    hs @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Shrink>,
+    ds @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Def>,
+    env @ _: &Env,
+) -> Result<(), AverStr> {
+    let mut __hold0: aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Shrink> =
+        <aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Shrink>>::empty();
+    let mut hs @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Shrink> =
+        hs;
+    loop {
+        crate::proof_kernel::cancel_checkpoint();
+        {
+            let __list_subject = hs;
+            match aver_rt::list_uncons_lent_head(__list_subject) {
+                Some((h, rest)) => {
+                    match crate::proof_kernel::aver_generated::kernel::proof::findDef(&h.f, ds) {
+                        None => {
+                            return Err(aver_rt::AverStr::from({
+                                let mut __b = {
+                                    let mut __b = aver_rt::Buffer::with_capacity(57usize);
+                                    __b.push_str(&::aver_rt::str_lit!(
+                                        "step proof: shrinks has no definition of "
+                                    ));
+                                    __b
+                                };
+                                __b.push_display(&(h.f));
+                                __b
+                            }));
+                        }
+                        Some(d @ _) => {
+                            let (__pat0, es) = (
+                                {
+                                    let __arg10 @ _ = crate::proof_kernel::aver_generated::kernel::check::withVars(env, &d.params);
+                                    crate::proof_kernel::aver_generated::kernel::check::typesOf(
+                                        &h.guard,
+                                        &__arg10,
+                                        ::aver_rt::str_lit!("proof"),
+                                    )
+                                }?,
+                                {
+                                    let __arg11 @ _ = crate::proof_kernel::aver_generated::kernel::check::withVars(env, &d.params);
+                                    crate::proof_kernel::aver_generated::kernel::check::typesOf(
+                                        &h.entries,
+                                        &__arg11,
+                                        ::aver_rt::str_lit!("proof"),
+                                    )
+                                }?,
+                            );
+                            aver_list_match!(__pat0, [] => { if crate::proof_kernel::aver_generated::kernel::check::allInt(&es) { {
+            let __tco0 = rest;
+            match __tco0 { aver_rt::ListRest::Lent(__rest) => { hs = __rest; } aver_rt::ListRest::Owned(__rest) => { __hold0 = __rest; hs = &__hold0; } aver_rt::ListRest::Next => { if ::core::ptr::eq(hs, &__hold0) { aver_rt::list_step_rest(&mut __hold0); } else { __hold0 = aver_rt::list_rest(hs); } hs = &__hold0; } }
+            continue;
+        } } else { return Err(::aver_rt::str_lit!("step proof: a shrinks entry is not an Int")); } }, [__pat1, __pat2] => { { let __t = __pat1; match __t.view() {
+        crate::proof_kernel::aver_generated::kernel::term::Ty__view::TyBool => {
+            { let __list_subject = __pat2; if __list_subject.is_empty() { if crate::proof_kernel::aver_generated::kernel::check::allInt(&es) { {
+            let __tco0 = rest;
+            match __tco0 { aver_rt::ListRest::Lent(__rest) => { hs = __rest; } aver_rt::ListRest::Owned(__rest) => { __hold0 = __rest; hs = &__hold0; } aver_rt::ListRest::Next => { if ::core::ptr::eq(hs, &__hold0) { aver_rt::list_step_rest(&mut __hold0); } else { __hold0 = aver_rt::list_rest(hs); } hs = &__hold0; } }
+            continue;
+        } } else { return Err(::aver_rt::str_lit!("step proof: a shrinks entry is not an Int")); } } else { return Err(::aver_rt::str_lit!("step proof: a shrinks guard is not a Bool")); } }
+        },
+        _ => {
+            return Err(::aver_rt::str_lit!("step proof: a shrinks guard is not a Bool"));
+        }
+    } } })
+                        }
+                    }
+                }
+                None => {
+                    return Ok(());
+                }
+            }
+        }
+    }
+}
+
+#[inline(always)]
+pub fn allInt(
+    ts @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::term::Ty>,
+) -> bool {
+    let mut __hold0: aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::term::Ty> =
+        <aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::term::Ty>>::empty();
+    let mut ts @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::term::Ty> = ts;
+    loop {
+        crate::proof_kernel::cancel_checkpoint();
+        {
+            let __list_subject = ts;
+            match aver_rt::list_uncons_lent_head(__list_subject) {
+                Some((__pat0, rest)) => {
+                    let __t = __pat0;
+                    match __t.view() {
+                        crate::proof_kernel::aver_generated::kernel::term::Ty__view::TyInt => {
+                            let __tco0 = rest;
+                            match __tco0 {
+                                aver_rt::ListRest::Lent(__rest) => {
+                                    ts = __rest;
+                                }
+                                aver_rt::ListRest::Owned(__rest) => {
+                                    __hold0 = __rest;
+                                    ts = &__hold0;
+                                }
+                                aver_rt::ListRest::Next => {
+                                    if ::core::ptr::eq(ts, &__hold0) {
+                                        aver_rt::list_step_rest(&mut __hold0);
+                                    } else {
+                                        __hold0 = aver_rt::list_rest(ts);
+                                    }
+                                    ts = &__hold0;
+                                }
+                            }
+                            continue;
+                        }
+                        _ => {
+                            return false;
+                        }
+                    }
+                }
+                None => {
+                    return true;
+                }
+            }
+        }
     }
 }
 
@@ -7811,23 +8188,26 @@ pub fn partAt(
     }
 }
 
-/// Whether the call passes, at a varied place, a name an inner match binds: its hypothesis cannot be stated where the case starts, so it is a law over the varied givens, cited where the name is in scope.
+/// Whether the call must defer its hypothesis until an inner branch: a varied argument reads a name bound there, or a carried guard must be re-established using that branch's condition.
 #[inline(always)]
 pub fn overInner(
     c @ _: &crate::proof_kernel::aver_generated::kernel::induct::Call,
     vr @ _: &crate::proof_kernel::aver_generated::kernel::induct::Varied,
+    carried @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Hyp>,
 ) -> bool {
     crate::proof_kernel::cancel_checkpoint();
-    let __arg3 @ _ = {
-        let __arg2 @ _ = crate::proof_kernel::aver_generated::kernel::check::readArgs(
-            &c.args,
-            aver_rt::AverInt::from_i64(-1),
-            &vr.general,
-            aver_rt::AverInt::from_i64(0),
-        );
-        crate::proof_kernel::aver_generated::kernel::subst::freeVarsAll(&__arg2)
-    };
-    crate::proof_kernel::aver_generated::kernel::check::anyIn(&__arg3, &c.inner)
+    (((((carried).len() as i64) > 0i64) && c.inner.contains(&::aver_rt::str_lit!(""))) || {
+        let __arg4 @ _ = {
+            let __arg3 @ _ = crate::proof_kernel::aver_generated::kernel::check::readArgs(
+                &c.args,
+                aver_rt::AverInt::from_i64(-1),
+                &vr.general,
+                aver_rt::AverInt::from_i64(0),
+            );
+            crate::proof_kernel::aver_generated::kernel::subst::freeVarsAll(&__arg3)
+        };
+        crate::proof_kernel::aver_generated::kernel::check::anyIn(&__arg4, &c.inner)
+    })
 }
 
 /// One law per recursive call that passes at a varied place a name an inner match binds, unless it is named _: the claim at the part the call recurses on, for every value of the varied givens at which the carried hypotheses hold. The induction proves the claim at each part for all of them, so the case may cite it at any.
@@ -7855,7 +8235,9 @@ pub fn ihLaws(
                     unreachable!("Aver Rust codegen: tuple element list mismatch")
                 };
                 if ((&*h != "_")
-                    && crate::proof_kernel::aver_generated::kernel::check::overInner(&c, vr))
+                    && crate::proof_kernel::aver_generated::kernel::check::overInner(
+                        &c, vr, carried,
+                    ))
                 {
                     return Ok(aver_rt::AverList::prepend_owned(
                         crate::proof_kernel::aver_generated::kernel::check::ihLaw(
@@ -7980,6 +8362,7 @@ pub fn withLaws(
     aver_rt::Counted::new(
         crate::proof_kernel::aver_generated::kernel::check::Env__Fields {
             __count: aver_rt::Count::new(),
+            endings: env.endings.clone(),
             defs: env.defs.clone(),
             consts: env.consts.clone(),
             laws: aver_rt::AverList::concat(&ls.clone(), &env.laws.clone()),
@@ -8009,7 +8392,7 @@ pub fn ihTaken(
     {
         let __subject = (
             (&*h == "_"),
-            crate::proof_kernel::aver_generated::kernel::check::overInner(c, vr),
+            crate::proof_kernel::aver_generated::kernel::check::overInner(c, vr, &carried),
             (((ps).len() as i64) == ((carried).len() as i64)),
         );
         match __subject {
@@ -8340,8 +8723,282 @@ pub fn caseProves(
     }
 }
 
-/// Induction on a given of list type, for every value of the names in general: the claim at [], and at List.prepend(h, t) under one hypothesis per entry of ihs, the claim at t and that entry's values of general. The hypotheses named in carry hold in each case; an entry's hypothesis holds once they are proved at its values. Any other hypothesis that mentions v or what it generalises is out of scope.
+/// Read the subject and its fresh binder from proof metadata before checking list induction.
+pub fn listInductPacked(
+    subject @ _: &crate::proof_kernel::aver_generated::kernel::term::Term,
+    mut claim @ _: crate::proof_kernel::aver_generated::kernel::term::Eqn,
+    carry @ _: &aver_rt::AverList<AverStr>,
+    mut n @ _: crate::proof_kernel::aver_generated::kernel::proof::Proof,
+    h @ _: AverStr,
+    t @ _: AverStr,
+    mut general @ _: aver_rt::AverList<AverStr>,
+    ihs @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::IhAt>,
+    mut c @ _: crate::proof_kernel::aver_generated::kernel::proof::Proof,
+    env @ _: &Env,
+    path @ _: AverStr,
+) -> Result<crate::proof_kernel::aver_generated::kernel::term::Eqn, AverStr> {
+    crate::proof_kernel::cancel_checkpoint();
+    {
+        let __t = subject;
+        match __t.view() {
+            crate::proof_kernel::aver_generated::kernel::term::Term__view::TParts(
+                ____pat0_fields,
+            ) => {
+                let __pat0 = &____pat0_fields.0;
+                {
+                    let __list_subject = __pat0;
+                    match aver_rt::list_uncons(__list_subject) {
+                        Some((on, __pat1)) => {
+                            let __list_subject = __pat1;
+                            match aver_rt::list_uncons(&__list_subject) {
+                                Some((__pat2, __pat3)) => {
+                                    let __t = __pat2;
+                                    match __t.view() {
+        crate::proof_kernel::aver_generated::kernel::term::Term__view::TVar(__v_fields) => {
+            let v = __v_fields.0.clone();
+            { let __list_subject = __pat3; if __list_subject.is_empty() { crate::proof_kernel::aver_generated::kernel::check::listInduct(on, v, claim, carry, n, h, t, general, ihs, c, env, path) } else { crate::proof_kernel::aver_generated::kernel::check::refuse(path, ::aver_rt::str_lit!("malformed list induction subject")) } }
+        },
+        _ => {
+            crate::proof_kernel::aver_generated::kernel::check::refuse(path, ::aver_rt::str_lit!("malformed list induction subject"))
+        }
+    }
+                                }
+                                None => crate::proof_kernel::aver_generated::kernel::check::refuse(
+                                    path,
+                                    ::aver_rt::str_lit!("malformed list induction subject"),
+                                ),
+                            }
+                        }
+                        None => crate::proof_kernel::aver_generated::kernel::check::refuse(
+                            path,
+                            ::aver_rt::str_lit!("malformed list induction subject"),
+                        ),
+                    }
+                }
+            }
+            _ => crate::proof_kernel::aver_generated::kernel::check::refuse(
+                path,
+                ::aver_rt::str_lit!("malformed list induction subject"),
+            ),
+        }
+    }
+}
+
+/// Induction on a typed list expression. A bare given keeps its name. Otherwise the exact expression is replaced by the fresh list binder v in the claim and hypotheses, ordinary list induction checks that generalised claim, and the result is specialised back to on.
+#[inline(always)]
 pub fn listInduct(
+    on @ _: &crate::proof_kernel::aver_generated::kernel::term::Term,
+    v @ _: AverStr,
+    mut claim @ _: crate::proof_kernel::aver_generated::kernel::term::Eqn,
+    carry @ _: &aver_rt::AverList<AverStr>,
+    mut n @ _: crate::proof_kernel::aver_generated::kernel::proof::Proof,
+    h @ _: AverStr,
+    t @ _: AverStr,
+    mut general @ _: aver_rt::AverList<AverStr>,
+    ihs @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::IhAt>,
+    mut c @ _: crate::proof_kernel::aver_generated::kernel::proof::Proof,
+    env @ _: &Env,
+    path @ _: AverStr,
+) -> Result<crate::proof_kernel::aver_generated::kernel::term::Eqn, AverStr> {
+    crate::proof_kernel::cancel_checkpoint();
+    if (on
+        == &(crate::proof_kernel::aver_generated::kernel::term::Term::TVar(
+            crate::proof_kernel::aver_generated::kernel::term::Term__TVar(v.clone()),
+        )))
+    {
+        crate::proof_kernel::aver_generated::kernel::check::listInductVar(
+            v, claim, carry, n, h, t, general, ihs, c, env, path,
+        )
+    } else {
+        crate::proof_kernel::aver_generated::kernel::check::listInductOn(
+            on, v, claim, carry, n, h, t, general, ihs, c, env, path,
+        )
+    }
+}
+
+pub fn listInductOn(
+    on @ _: &crate::proof_kernel::aver_generated::kernel::term::Term,
+    v @ _: AverStr,
+    mut claim @ _: crate::proof_kernel::aver_generated::kernel::term::Eqn,
+    carry @ _: &aver_rt::AverList<AverStr>,
+    mut n @ _: crate::proof_kernel::aver_generated::kernel::proof::Proof,
+    h @ _: AverStr,
+    t @ _: AverStr,
+    mut general @ _: aver_rt::AverList<AverStr>,
+    ihs @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::IhAt>,
+    mut c @ _: crate::proof_kernel::aver_generated::kernel::proof::Proof,
+    env @ _: &Env,
+    path @ _: AverStr,
+) -> Result<crate::proof_kernel::aver_generated::kernel::term::Eqn, AverStr> {
+    crate::proof_kernel::cancel_checkpoint();
+    let taken @ _ = aver_rt::AverList::concat(
+        &aver_rt::AverList::concat(
+            &crate::proof_kernel::aver_generated::kernel::check::takenNames(&claim, &env.hyps),
+            &crate::proof_kernel::aver_generated::kernel::check::hypLabels(&env.hyps),
+        ),
+        &crate::proof_kernel::aver_generated::kernel::subst::freeVars(on),
+    );
+    {
+        let __subject = (
+            {
+                let __arg18 @ _ = crate::proof_kernel::aver_generated::kernel::check::typeOf(
+                    on,
+                    env,
+                    path.clone(),
+                )?;
+                crate::proof_kernel::aver_generated::kernel::types::elemOf(&__arg18)
+            },
+            {
+                let __arg19 @ _ =
+                    aver_rt::AverList::prepend_owned(v.clone(), aver_rt::AverList::empty());
+                {
+                    let __arg20 @ _ = <aver_rt::AverList<AverStr>>::empty();
+                    crate::proof_kernel::aver_generated::kernel::check::freshAll(
+                        &__arg19, &taken, env, __arg20,
+                    )
+                }
+            },
+        );
+        match __subject {
+            (None, _) => crate::proof_kernel::aver_generated::kernel::check::refuse(
+                path,
+                ::aver_rt::str_lit!("the induction subject is not a list"),
+            ),
+            (_, false) => crate::proof_kernel::aver_generated::kernel::check::refuse(
+                path,
+                ::aver_rt::str_lit!("the generalised list name is not fresh"),
+            ),
+            (Some(e), true) => {
+                let __subject = (
+                    {
+                        let __arg21 @ _ =
+                            crate::proof_kernel::aver_generated::kernel::term::Term::TVar(
+                                crate::proof_kernel::aver_generated::kernel::term::Term__TVar(
+                                    v.clone(),
+                                ),
+                            );
+                        crate::proof_kernel::aver_generated::kernel::check::replaceEqn(
+                            claim.clone(),
+                            on,
+                            __arg21,
+                        )
+                    },
+                    {
+                        let __arg22 @ _ =
+                            crate::proof_kernel::aver_generated::kernel::term::Term::TVar(
+                                crate::proof_kernel::aver_generated::kernel::term::Term__TVar(
+                                    v.clone(),
+                                ),
+                            );
+                        crate::proof_kernel::aver_generated::kernel::check::replaceHyps(
+                            &env.hyps, on, &__arg22,
+                        )
+                    },
+                );
+                match __subject {
+                    (Err(why), _) => {
+                        crate::proof_kernel::aver_generated::kernel::check::refuse(path, why)
+                    }
+                    (_, Err(why)) => {
+                        crate::proof_kernel::aver_generated::kernel::check::refuse(path, why)
+                    }
+                    (Ok(generalClaim), Ok(generalHyps)) => {
+                        let __arg27 @ _ = {
+                            let __arg26 @ _ = {
+                                let __arg24 @ _ =
+                                    crate::proof_kernel::aver_generated::kernel::check::withHyps(
+                                        env,
+                                        generalHyps,
+                                    );
+                                {
+                                    let __arg25 @ _ = aver_rt::AverList::prepend_owned(
+                                        {
+                                            let __arg23 @ _ = crate::proof_kernel::aver_generated::kernel::term::Ty::TyList(crate::proof_kernel::aver_generated::kernel::term::Ty__TyList(e));
+                                            crate::proof_kernel::aver_generated::kernel::term::typed(
+                                                v.clone(),
+                                                __arg23,
+                                            )
+                                        },
+                                        aver_rt::AverList::empty(),
+                                    );
+                                    crate::proof_kernel::aver_generated::kernel::check::withVars(
+                                        &__arg24, &__arg25,
+                                    )
+                                }
+                            };
+                            crate::proof_kernel::aver_generated::kernel::check::listInductVar(
+                                v,
+                                generalClaim,
+                                carry,
+                                n,
+                                h,
+                                t,
+                                general,
+                                ihs,
+                                c,
+                                &__arg26,
+                                path,
+                            )
+                        };
+                        crate::proof_kernel::aver_generated::kernel::check::listInductOnChecked(
+                            &__arg27, claim,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+pub fn listInductOnChecked(
+    done @ _: &Result<crate::proof_kernel::aver_generated::kernel::term::Eqn, AverStr>,
+    mut claim @ _: crate::proof_kernel::aver_generated::kernel::term::Eqn,
+) -> Result<crate::proof_kernel::aver_generated::kernel::term::Eqn, AverStr> {
+    crate::proof_kernel::cancel_checkpoint();
+    done.clone()?;
+    Ok(claim)
+}
+
+pub fn replaceEqn(
+    mut e @ _: crate::proof_kernel::aver_generated::kernel::term::Eqn,
+    from @ _: &crate::proof_kernel::aver_generated::kernel::term::Term,
+    mut to @ _: crate::proof_kernel::aver_generated::kernel::term::Term,
+) -> Result<crate::proof_kernel::aver_generated::kernel::term::Eqn, AverStr> {
+    crate::proof_kernel::cancel_checkpoint();
+    Ok(crate::proof_kernel::aver_generated::kernel::term::Eqn {
+        lhs: crate::proof_kernel::aver_generated::kernel::subst::replace(e.lhs, from, to.clone())?,
+        rhs: crate::proof_kernel::aver_generated::kernel::subst::replace(e.rhs, from, to)?,
+    })
+}
+
+#[inline(always)]
+pub fn replaceHyps(
+    hs @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Hyp>,
+    from @ _: &crate::proof_kernel::aver_generated::kernel::term::Term,
+    to @ _: &crate::proof_kernel::aver_generated::kernel::term::Term,
+) -> Result<aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Hyp>, AverStr> {
+    crate::proof_kernel::cancel_checkpoint();
+    {
+        let __list_subject = hs;
+        match aver_rt::list_uncons(__list_subject) {
+            Some((h, rest)) => Ok(aver_rt::AverList::prepend_owned(
+                crate::proof_kernel::aver_generated::kernel::proof::Hyp {
+                    name: h.name.clone(),
+                    eqn: crate::proof_kernel::aver_generated::kernel::check::replaceEqn(
+                        h.eqn.clone(),
+                        from,
+                        to.clone(),
+                    )?,
+                },
+                crate::proof_kernel::aver_generated::kernel::check::replaceHyps(&rest, from, to)?,
+            )),
+            None => Ok(aver_rt::AverList::empty()),
+        }
+    }
+}
+
+/// Ordinary induction on a given of list type, for every value of the names in general.
+pub fn listInductVar(
     v @ _: AverStr,
     mut claim @ _: crate::proof_kernel::aver_generated::kernel::term::Eqn,
     carry @ _: &aver_rt::AverList<AverStr>,
@@ -8701,6 +9358,7 @@ pub fn withRec(env @ _: &Env) -> Env {
     aver_rt::Counted::new(
         crate::proof_kernel::aver_generated::kernel::check::Env__Fields {
             __count: aver_rt::Count::new(),
+            endings: env.endings.clone(),
             defs: env.defs.clone(),
             consts: env.consts.clone(),
             laws: env.laws.clone(),
@@ -9158,6 +9816,490 @@ pub fn factLaws(
                 crate::proof_kernel::aver_generated::kernel::check::factLaws(&rest),
             ),
             None => aver_rt::AverList::empty(),
+        }
+    }
+}
+
+/// Strong induction on the natural structural size of a typed value. The case proves the claim at size at most n, assuming it for every value of size less than n. Only facts explicitly carried survive generalisation. Natural-number induction justifies this rule, including the zero-size case; it assumes no equation about a recursive function.
+pub fn sizeInduct(
+    v @ _: AverStr,
+    mut claim @ _: crate::proof_kernel::aver_generated::kernel::term::Eqn,
+    carry @ _: &aver_rt::AverList<AverStr>,
+    mut general @ _: aver_rt::AverList<AverStr>,
+    names @ _: &aver_rt::AverList<AverStr>,
+    mut c @ _: crate::proof_kernel::aver_generated::kernel::proof::Proof,
+    env @ _: &Env,
+    path @ _: AverStr,
+) -> Result<crate::proof_kernel::aver_generated::kernel::term::Eqn, AverStr> {
+    crate::proof_kernel::cancel_checkpoint();
+    let carried @ _ = crate::proof_kernel::aver_generated::kernel::check::namedHyps(
+        carry,
+        &env.hyps,
+        path.clone(),
+    )?;
+    {
+        let __arg18 @ _ = aver_rt::AverList::prepend_owned(v.clone(), aver_rt::AverList::empty());
+        crate::proof_kernel::aver_generated::kernel::check::typedNames(&__arg18, env, path.clone())
+    }?;
+    {
+        let (__pat0, __pat1) = (general.contains(&v), names.clone());
+        if __pat0 {
+            {
+                let __arg19 @ _ = {
+                    let __s = v;
+                    let mut __b = aver_rt::Buffer::with_capacity(52usize);
+                    __b.push_str(&::aver_rt::str_lit!(" is both inducted on and generalised"));
+                    __s.append_buffer(__b)
+                };
+                crate::proof_kernel::aver_generated::kernel::check::refuse(path, __arg19)
+            }
+        } else {
+            {
+                let __list_subject = __pat1;
+                match aver_rt::list_uncons_cloned(&__list_subject) {
+                    Some((n, __pat2)) => {
+                        let __list_subject = __pat2;
+                        match aver_rt::list_uncons_cloned(&__list_subject) {
+                            Some((hn, __pat3)) => {
+                                let __list_subject = __pat3;
+                                match aver_rt::list_uncons_cloned(&__list_subject) {
+                                    Some((ih, __pat4)) => {
+                                        let __list_subject = __pat4;
+                                        if __list_subject.is_empty() {
+                                            if {
+                                                let __arg20 @ _ = aver_rt::AverList::concat(&crate::proof_kernel::aver_generated::kernel::check::takenNames(&claim, &env.hyps), &crate::proof_kernel::aver_generated::kernel::check::hypLabels(&env.hyps));
+                                                {
+                                                    let __arg21 @ _ =
+                                                        <aver_rt::AverList<AverStr>>::empty();
+                                                    crate::proof_kernel::aver_generated::kernel::check::freshAll(names, &__arg20, env, __arg21)
+                                                }
+                                            } {
+                                                {
+                                                    let __arg25 @ _ = crate::proof_kernel::aver_generated::kernel::proof::Law { key: ih, givens: { let __arg22 @ _ = aver_rt::AverList::prepend(v.clone(), &general); crate::proof_kernel::aver_generated::kernel::check::typedNames(&__arg22, env, path.clone()) }?, premise: aver_rt::AverList::prepend_owned({ let __arg23 @ _ = crate::proof_kernel::aver_generated::kernel::term::Term::TOp(crate::proof_kernel::aver_generated::kernel::term::Term__TOp(::aver_rt::str_lit!("<"), crate::proof_kernel::aver_generated::kernel::term::Term::TBi({ let __field0 = ::aver_rt::str_lit!("__proof_size"); let __field1 = aver_rt::AverList::prepend_owned(crate::proof_kernel::aver_generated::kernel::term::Term::TVar(crate::proof_kernel::aver_generated::kernel::term::Term__TVar(v.clone())), aver_rt::AverList::empty()); crate::proof_kernel::aver_generated::kernel::term::Term__TBi(__field1, __field0) }), crate::proof_kernel::aver_generated::kernel::term::Term::TVar(crate::proof_kernel::aver_generated::kernel::term::Term__TVar(n.clone())))); { let __arg24 @ _ = crate::proof_kernel::aver_generated::kernel::check::factsOf(&carried, path.clone())?; crate::proof_kernel::aver_generated::kernel::check::conjoined(__arg23, &__arg24) } }, aver_rt::AverList::empty()), lhs: claim.lhs.clone(), rhs: claim.rhs.clone() };
+                                                    crate::proof_kernel::aver_generated::kernel::check::sizeCase(v, claim, carried, general, n, hn, __arg25, c, env, path)
+                                                }
+                                            } else {
+                                                crate::proof_kernel::aver_generated::kernel::check::refuse(path, ::aver_rt::str_lit!("the names are not fresh"))
+                                            }
+                                        } else {
+                                            crate::proof_kernel::aver_generated::kernel::check::refuse(path, ::aver_rt::str_lit!("a size induction names a bound, its hypothesis and its law"))
+                                        }
+                                    }
+                                    None => {
+                                        crate::proof_kernel::aver_generated::kernel::check::refuse(
+                                            path,
+                                            ::aver_rt::str_lit!(
+                                                "a size induction names a bound, its hypothesis and its law"
+                                            ),
+                                        )
+                                    }
+                                }
+                            }
+                            None => crate::proof_kernel::aver_generated::kernel::check::refuse(
+                                path,
+                                ::aver_rt::str_lit!(
+                                    "a size induction names a bound, its hypothesis and its law"
+                                ),
+                            ),
+                        }
+                    }
+                    None => crate::proof_kernel::aver_generated::kernel::check::refuse(
+                        path,
+                        ::aver_rt::str_lit!(
+                            "a size induction names a bound, its hypothesis and its law"
+                        ),
+                    ),
+                }
+            }
+        }
+    }
+}
+
+/// The one case of a size induction: c proves the claim with the Int n and the hypothesis hn in scope, and the law ih cited as any other.
+pub fn sizeCase(
+    v @ _: AverStr,
+    mut claim @ _: crate::proof_kernel::aver_generated::kernel::term::Eqn,
+    mut carried @ _: aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Hyp>,
+    mut general @ _: aver_rt::AverList<AverStr>,
+    n @ _: AverStr,
+    hn @ _: AverStr,
+    mut ih @ _: crate::proof_kernel::aver_generated::kernel::proof::Law,
+    mut c @ _: crate::proof_kernel::aver_generated::kernel::proof::Proof,
+    env @ _: &Env,
+    path @ _: AverStr,
+) -> Result<crate::proof_kernel::aver_generated::kernel::term::Eqn, AverStr> {
+    crate::proof_kernel::cancel_checkpoint();
+    let bounded @ _ = crate::proof_kernel::aver_generated::kernel::proof::Hyp {
+        name: hn,
+        eqn: crate::proof_kernel::aver_generated::kernel::term::Eqn {
+            lhs: crate::proof_kernel::aver_generated::kernel::term::Term::TOp(
+                crate::proof_kernel::aver_generated::kernel::term::Term__TOp(
+                    ::aver_rt::str_lit!("<="),
+                    crate::proof_kernel::aver_generated::kernel::term::Term::TBi({
+                        let __field0 = ::aver_rt::str_lit!("__proof_size");
+                        let __field1 = aver_rt::AverList::prepend_owned(
+                            crate::proof_kernel::aver_generated::kernel::term::Term::TVar(
+                                crate::proof_kernel::aver_generated::kernel::term::Term__TVar(
+                                    v.clone(),
+                                ),
+                            ),
+                            aver_rt::AverList::empty(),
+                        );
+                        crate::proof_kernel::aver_generated::kernel::term::Term__TBi(
+                            __field1, __field0,
+                        )
+                    }),
+                    crate::proof_kernel::aver_generated::kernel::term::Term::TVar(
+                        crate::proof_kernel::aver_generated::kernel::term::Term__TVar(n.clone()),
+                    ),
+                ),
+            ),
+            rhs: crate::proof_kernel::aver_generated::kernel::term::Term::TBool(
+                crate::proof_kernel::aver_generated::kernel::term::Term__TBool(true),
+            ),
+        },
+    };
+    let scope @ _ = {
+        let __arg13 @ _ = aver_rt::AverList::prepend_owned(bounded, carried);
+        {
+            let __arg14 @ _ = aver_rt::AverList::prepend_owned(v, general);
+            crate::proof_kernel::aver_generated::kernel::check::apartFrom(env, &__arg13, &__arg14)
+        }
+    };
+    {
+        let __arg19 @ _ = {
+            let __arg17 @ _ = {
+                let __arg16 @ _ = aver_rt::AverList::prepend_owned(
+                    {
+                        let __arg15 @ _ =
+                            crate::proof_kernel::aver_generated::kernel::term::Ty::TyInt;
+                        crate::proof_kernel::aver_generated::kernel::term::typed(n, __arg15)
+                    },
+                    aver_rt::AverList::empty(),
+                );
+                crate::proof_kernel::aver_generated::kernel::check::withVars(&scope, &__arg16)
+            };
+            {
+                let __arg18 @ _ = aver_rt::AverList::prepend_owned(ih, aver_rt::AverList::empty());
+                crate::proof_kernel::aver_generated::kernel::check::withLaws(&__arg17, &__arg18)
+            }
+        };
+        {
+            let __arg20 @ _ = {
+                let __s = path;
+                let mut __b = aver_rt::Buffer::with_capacity(22usize);
+                __b.push_str(&::aver_rt::str_lit!("/below"));
+                __s.append_buffer(__b)
+            };
+            crate::proof_kernel::aver_generated::kernel::check::caseProves(
+                c, &claim, __arg19, __arg20,
+            )
+        }
+    }?;
+    Ok(claim)
+}
+
+pub fn subterm(
+    mut a @ _: crate::proof_kernel::aver_generated::kernel::term::Term,
+    mut b @ _: crate::proof_kernel::aver_generated::kernel::term::Term,
+    hs @ _: &aver_rt::AverList<AverStr>,
+    env @ _: &Env,
+    path @ _: AverStr,
+) -> Result<crate::proof_kernel::aver_generated::kernel::term::Eqn, AverStr> {
+    crate::proof_kernel::cancel_checkpoint();
+    crate::proof_kernel::aver_generated::kernel::check::typeOf(&a, env, path.clone())?;
+    crate::proof_kernel::aver_generated::kernel::check::typeOf(&b, env, path.clone())?;
+    if {
+        let __arg8 @ _ = {
+            let __arg7 @ _ = crate::proof_kernel::aver_generated::kernel::check::namedHyps(
+                hs,
+                &env.hyps,
+                path.clone(),
+            )?;
+            crate::proof_kernel::aver_generated::kernel::check::hypEquations(&__arg7)
+        };
+        crate::proof_kernel::aver_generated::kernel::structural::below(
+            a.clone(),
+            b.clone(),
+            &__arg8,
+        )
+    } {
+        Ok(crate::proof_kernel::aver_generated::kernel::term::Eqn {
+            lhs: crate::proof_kernel::aver_generated::kernel::term::Term::TOp(
+                crate::proof_kernel::aver_generated::kernel::term::Term__TOp(
+                    ::aver_rt::str_lit!("<"),
+                    crate::proof_kernel::aver_generated::kernel::term::Term::TBi({
+                        let __field0 = ::aver_rt::str_lit!("__proof_size");
+                        let __field1 =
+                            aver_rt::AverList::prepend_owned(a, aver_rt::AverList::empty());
+                        crate::proof_kernel::aver_generated::kernel::term::Term__TBi(
+                            __field1, __field0,
+                        )
+                    }),
+                    crate::proof_kernel::aver_generated::kernel::term::Term::TBi({
+                        let __field0 = ::aver_rt::str_lit!("__proof_size");
+                        let __field1 =
+                            aver_rt::AverList::prepend_owned(b, aver_rt::AverList::empty());
+                        crate::proof_kernel::aver_generated::kernel::term::Term__TBi(
+                            __field1, __field0,
+                        )
+                    }),
+                ),
+            ),
+            rhs: crate::proof_kernel::aver_generated::kernel::term::Term::TBool(
+                crate::proof_kernel::aver_generated::kernel::term::Term__TBool(true),
+            ),
+        })
+    } else {
+        crate::proof_kernel::aver_generated::kernel::check::refuse(
+            path,
+            ::aver_rt::str_lit!("not a strict structural part"),
+        )
+    }
+}
+
+#[inline(always)]
+pub fn hypEquations(
+    hs @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Hyp>,
+) -> aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::term::Eqn> {
+    crate::proof_kernel::cancel_checkpoint();
+    {
+        let __list_subject = hs;
+        match aver_rt::list_uncons(__list_subject) {
+            Some((h, rest)) => aver_rt::AverList::prepend_owned(
+                h.eqn.clone(),
+                crate::proof_kernel::aver_generated::kernel::check::hypEquations(&rest),
+            ),
+            None => aver_rt::AverList::empty(),
+        }
+    }
+}
+
+/// Every claim of a measure induction, each as an ordinary script with the claims at smaller measures among its laws.
+pub fn checkMeasure(
+    mut s @ _: crate::proof_kernel::aver_generated::kernel::proof::Script,
+    claims @ _: &aver_rt::AverList<
+        crate::proof_kernel::aver_generated::kernel::proof::MeasureClaim,
+    >,
+    env @ _: &Env,
+) -> Result<crate::proof_kernel::aver_generated::kernel::term::Eqn, AverStr> {
+    crate::proof_kernel::cancel_checkpoint();
+    crate::proof_kernel::aver_generated::kernel::check::measuresTyped(claims, env)?;
+    {
+        let __arg5 @ _ = crate::proof_kernel::aver_generated::kernel::measure::goals(&s, claims)?;
+        crate::proof_kernel::aver_generated::kernel::check::measureClaims(&__arg5)
+    }?;
+    Ok(crate::proof_kernel::aver_generated::kernel::term::Eqn {
+        lhs: s.obligation.lhs,
+        rhs: s.obligation.rhs,
+    })
+}
+
+/// Every entry of a measure is an Int in the scope of its claim's givens.
+#[inline(always)]
+pub fn measuresTyped(
+    claims @ _: &aver_rt::AverList<
+        crate::proof_kernel::aver_generated::kernel::proof::MeasureClaim,
+    >,
+    env @ _: &Env,
+) -> Result<(), AverStr> {
+    let mut __hold0: aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::MeasureClaim> = <aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::MeasureClaim>>::empty();
+    let mut claims @ _: &aver_rt::AverList<
+        crate::proof_kernel::aver_generated::kernel::proof::MeasureClaim,
+    > = claims;
+    loop {
+        crate::proof_kernel::cancel_checkpoint();
+        {
+            let __list_subject = claims;
+            match aver_rt::list_uncons_lent_head(__list_subject) {
+                Some((c, rest)) => {
+                    if {
+                        let __arg5 @ _ = {
+                            let __arg4 @ _ = {
+                                let __field0 =
+                                    crate::proof_kernel::aver_generated::kernel::types::rigidVars(
+                                        &c.law.givens,
+                                    );
+                                let mut __record0 = aver_rt::Counted::into_box(env.clone());
+                                __record0.vars = __field0;
+                                aver_rt::Counted::from_box(__record0)
+                            };
+                            crate::proof_kernel::aver_generated::kernel::check::typesOf(
+                                &c.entries,
+                                &__arg4,
+                                ::aver_rt::str_lit!("proof"),
+                            )
+                        }?;
+                        crate::proof_kernel::aver_generated::kernel::check::allInt(&__arg5)
+                    } {
+                        {
+                            let __tco0 = rest;
+                            match __tco0 {
+                                aver_rt::ListRest::Lent(__rest) => {
+                                    claims = __rest;
+                                }
+                                aver_rt::ListRest::Owned(__rest) => {
+                                    __hold0 = __rest;
+                                    claims = &__hold0;
+                                }
+                                aver_rt::ListRest::Next => {
+                                    if ::core::ptr::eq(claims, &__hold0) {
+                                        aver_rt::list_step_rest(&mut __hold0);
+                                    } else {
+                                        __hold0 = aver_rt::list_rest(claims);
+                                    }
+                                    claims = &__hold0;
+                                }
+                            }
+                            continue;
+                        }
+                    } else {
+                        return Err(aver_rt::AverStr::from({
+                            let mut __b = {
+                                let mut __b = {
+                                    let mut __b = aver_rt::Buffer::with_capacity(61usize);
+                                    __b.push_str(&::aver_rt::str_lit!(
+                                        "step proof: a measure entry of "
+                                    ));
+                                    __b
+                                };
+                                __b.push_display(&(c.law.key));
+                                __b
+                            };
+                            __b.push_str(&::aver_rt::str_lit!(" is not an Int"));
+                            __b
+                        }));
+                    }
+                }
+                None => {
+                    return Ok(());
+                }
+            }
+        }
+    }
+}
+
+/// Check the claims one by one; none may be a whole-script proof of its own.
+#[inline(always)]
+pub fn measureClaims(
+    ss @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Script>,
+) -> Result<(), AverStr> {
+    let mut __hold0: aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Script> =
+        <aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Script>>::empty();
+    let mut ss @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Script> =
+        ss;
+    loop {
+        crate::proof_kernel::cancel_checkpoint();
+        {
+            let __list_subject = ss;
+            match aver_rt::list_uncons_lent_head(__list_subject) {
+                Some((s, rest)) => {
+                    let __t = &s.proof;
+                    match __t.view() {
+        crate::proof_kernel::aver_generated::kernel::proof::Proof__view::PJoint(__root_fields) => {
+            let root = __root_fields.0.clone();
+            let ls = __root_fields.1.clone();
+            let qs = __root_fields.2.clone();
+            let es = __root_fields.3.clone();
+            return Err(::aver_rt::str_lit!("a claim of a measure induction requires an ordinary proof"));
+        },
+        crate::proof_kernel::aver_generated::kernel::proof::Proof__view::PMeasure(__claims_fields) => {
+            let claims = __claims_fields.0.clone();
+            return Err(::aver_rt::str_lit!("a claim of a measure induction requires an ordinary proof"));
+        },
+        _ => {
+            match crate::proof_kernel::aver_generated::kernel::check::checkScript(s.clone()) { Err(why @ _) => { return Err(aver_rt::AverStr::from({ let mut __b = { let mut __b = { let mut __b = { let mut __b = aver_rt::Buffer::with_capacity(48usize); __b.push_str(&::aver_rt::str_lit!("measure claim ")); __b }; __b.push_display(&(s.obligation.key)); __b }; __b.push_str(&::aver_rt::str_lit!(": ")); __b }; __b.push_display(&(why)); __b })); }, Ok(_) => { {
+            let __tco0 = rest;
+            match __tco0 { aver_rt::ListRest::Lent(__rest) => { ss = __rest; } aver_rt::ListRest::Owned(__rest) => { __hold0 = __rest; ss = &__hold0; } aver_rt::ListRest::Next => { if ::core::ptr::eq(ss, &__hold0) { aver_rt::list_step_rest(&mut __hold0); } else { __hold0 = aver_rt::list_rest(ss); } ss = &__hold0; } }
+            continue;
+        } } }
+        }
+    }
+                }
+                None => {
+                    return Ok(());
+                }
+            }
+        }
+    }
+}
+
+pub fn checkJoint(
+    mut s @ _: crate::proof_kernel::aver_generated::kernel::proof::Script,
+    root @ _: AverStr,
+    results @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Law>,
+    mut proofs @ _: aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Proof>,
+    evidence @ _: &aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Script>,
+) -> Result<crate::proof_kernel::aver_generated::kernel::term::Eqn, AverStr> {
+    crate::proof_kernel::cancel_checkpoint();
+    let goals @ _ = crate::proof_kernel::aver_generated::kernel::joint::goals(&s, root, results)?;
+    {
+        let __arg8 @ _ = crate::proof_kernel::aver_generated::kernel::check::lawKeys(results);
+        {
+            let __arg9 @ _ = <aver_rt::AverList<AverStr>>::empty();
+            crate::proof_kernel::aver_generated::kernel::types::unique(
+                &__arg8,
+                __arg9,
+                ::aver_rt::str_lit!("joint result laws repeat key"),
+            )
+        }
+    }?;
+    crate::proof_kernel::aver_generated::kernel::check::jointGoals(goals, proofs, &s)?;
+    Ok(crate::proof_kernel::aver_generated::kernel::term::Eqn {
+        lhs: s.obligation.lhs,
+        rhs: s.obligation.rhs,
+    })
+}
+
+pub fn jointGoals(
+    mut goals @ _: aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Law>,
+    mut proofs @ _: aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::proof::Proof>,
+    s @ _: &crate::proof_kernel::aver_generated::kernel::proof::Script,
+) -> Result<(), AverStr> {
+    loop {
+        crate::proof_kernel::cancel_checkpoint();
+        {
+            let __int_match_subject = (goals, proofs);
+            let (__lit0, __lit1) = &__int_match_subject;
+            if (*__lit0).is_empty() && (*__lit1).is_empty() {
+                return Ok(());
+            } else if !(*__lit0).is_empty() && !(*__lit1).is_empty() {
+                let Some((g, gs)) = aver_rt::list_uncons_cloned(&(*__lit0)) else {
+                    unreachable!("Aver Rust codegen: tuple element list mismatch")
+                };
+                let Some((p, ps)) = aver_rt::list_uncons_cloned(&(*__lit1)) else {
+                    unreachable!("Aver Rust codegen: tuple element list mismatch")
+                };
+                {
+                    let __t = &p;
+                    match __t.view() {
+        crate::proof_kernel::aver_generated::kernel::proof::Proof__view::PJoint(__root_fields) => {
+            let root = __root_fields.0.clone();
+            let ls = __root_fields.1.clone();
+            let qs = __root_fields.2.clone();
+            let es = __root_fields.3.clone();
+            return Err(::aver_rt::str_lit!("joint generated goals require ordinary proofs"));
+        },
+        crate::proof_kernel::aver_generated::kernel::proof::Proof__view::PMeasure(__claims_fields) => {
+            let claims = __claims_fields.0.clone();
+            return Err(::aver_rt::str_lit!("joint generated goals require ordinary proofs"));
+        },
+        _ => {
+            { let __subject = { let __arg13 @ _ = { let mut __record0 = s.clone(); let __field0 = ::aver_rt::str_lit!(""); let __field1 = g.clone(); let __field2 = p; __record0.ends = __field0; __record0.obligation = __field1; __record0.proof = __field2; __record0 }; crate::proof_kernel::aver_generated::kernel::check::checkScript(__arg13) }; match __subject { Err(why @ _) => { return Err(aver_rt::AverStr::from({ let mut __b = { let mut __b = { let mut __b = { let mut __b = aver_rt::Buffer::with_capacity(45usize); __b.push_str(&::aver_rt::str_lit!("joint goal ")); __b }; __b.push_display(&(g.key)); __b }; __b.push_str(&::aver_rt::str_lit!(": ")); __b }; __b.push_display(&(why)); __b })); }, Ok(_) => { {
+            let __tco0 = gs;
+            let __tco1 = ps;
+            goals = __tco0;
+            proofs = __tco1;
+            continue;
+        } } } }
+        }
+    }
+                }
+            } else {
+                return Err(::aver_rt::str_lit!(
+                    "joint proof count differs from the generated goals"
+                ));
+            }
         }
     }
 }

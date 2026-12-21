@@ -2519,7 +2519,20 @@ pub fn listCases(
         Ok(
             crate::proof_std::aver_generated::kernel::proof::Proof::PListInduct(
                 crate::proof_std::aver_generated::kernel::proof::Proof__PListInduct(
-                    v,
+                    crate::proof_std::aver_generated::kernel::term::Term::TParts(
+                        crate::proof_std::aver_generated::kernel::term::Term__TParts(
+                            aver_rt::AverList::from_array([
+                                crate::proof_std::aver_generated::kernel::term::Term::TVar(
+                                    crate::proof_std::aver_generated::kernel::term::Term__TVar(
+                                        v.clone(),
+                                    ),
+                                ),
+                                crate::proof_std::aver_generated::kernel::term::Term::TVar(
+                                    crate::proof_std::aver_generated::kernel::term::Term__TVar(v),
+                                ),
+                            ]),
+                        ),
+                    ),
                     ob.lhs,
                     ob.rhs,
                     aver_rt::AverList::empty(),

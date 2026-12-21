@@ -28,6 +28,7 @@ own module. The hand-written `mod.rs` of each tree is its only interface:
 from __future__ import annotations
 
 import argparse
+from contextlib import ExitStack
 import filecmp
 import shutil
 import subprocess
@@ -83,8 +84,16 @@ def reroot(text: str, module: str) -> str:
 
 def generate(aver_bin: Path, entry: str, module: str, destination: Path) -> None:
     """Write the generated parts of src/<module> into `destination`."""
-    with tempfile.TemporaryDirectory(prefix="aver-proof-kernel-") as temp:
+    with tempfile.TemporaryDirectory(prefix="aver-proof-kernel-") as temp, ExitStack() as cleanup:
         project = Path(temp) / "out"
+        # The bootstrap binary may embed an older proof-data type. Resolve the
+        # current library beside the kernel sources for this compilation only.
+        # Exclusive creation protects any existing project file from overwrite.
+        for library in (KERNEL_DIR / "lib").glob("*.av"):
+            local = KERNEL_DIR / "kernel" / library.name
+            with local.open("x") as output:
+                cleanup.callback(local.unlink)
+                output.write(library.read_text())
         run(
             [
                 str(aver_bin),

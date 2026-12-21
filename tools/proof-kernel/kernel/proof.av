@@ -8,11 +8,13 @@ module Proof
         "Each step names its rule and writes out every instance; see src/ir/proof_steps/mod.rs."
         "A linear step's cuts each divide a weighted sum of the rows before it by a divisor, its"
         "constant rounded down, which holds because every atom is an integer."
-    exposes [Proof, Cut, Case, SplitCase, More, IhAt, Def, Const, Variant, Sum, Rec, FnSig, Law, Fact, Script, Goal, Given, Hyp, premiseOf, givenNames, findDef, variantNames]
+    exposes [Proof, MeasureClaim, Cut, Case, SplitCase, More, IhAt, Def, Const, Variant, Sum, Rec, FnSig, Law, Ending, Shrink, Fact, Script, Goal, Given, Hyp, premiseOf, givenNames, findDef, variantNames]
     depends [Kernel.Term]
     effects []
 
 type Proof
+    PJoint(String, List<Law>, List<Proof>, List<Script>)
+    PMeasure(List<MeasureClaim>)
     PRefl(Term)
     PSymm(Proof)
     PTrans(List<Term>, List<Proof>)
@@ -32,11 +34,18 @@ type Proof
     PEnum(String, Term, Term, List<Proof>)
     PAbsurd(Proof, Term, Term)
     PInduct(String, List<Term>, Term, Term, List<String>, List<Case>)
-    PListInduct(String, Term, Term, List<String>, Proof, String, String, List<String>, List<IhAt>, Proof)
+    PListInduct(Term, Term, Term, List<String>, Proof, String, String, List<String>, List<IhAt>, Proof)
     PListCases(String, Term, Term, Proof, String, String, Proof)
     PLenInduct(String, Term, Term, List<String>, List<String>, String, String, String, Proof)
+    PSizeInduct(String, Term, Term, List<String>, List<String>, String, String, String, Proof)
+    PSubterm(Term, Term, List<String>)
     PRing(Term, Term)
     PLinear(Term, Bool, List<String>, List<Int>, List<Cut>)
+
+record MeasureClaim
+    law: Law // the claim, under the name its hypothesis is cited by
+    entries: List<Term>
+    proof: Proof
 
 record Cut
     divisor: Int
@@ -93,6 +102,7 @@ record FnSig
     name: String
     params: List<Ty>
     ret: Ty
+    loop: List<String>
 
 record Law
     key: String
@@ -101,11 +111,23 @@ record Law
     lhs: Term
     rhs: Term
 
+record Ending
+    f: String
+    law: Law
+
+record Shrink
+    f: String
+    params: List<String>
+    guard: List<Term>
+    entries: List<Term>
+
 record Fact
     law: Law
     proof: Proof
 
 record Script
+    ends: String // the function the obligation says ends, or empty
+    endings: List<Ending> // which cited laws say which function ends
     obligation: Law
     defs: List<Def>
     consts: List<Const>
@@ -113,6 +135,7 @@ record Script
     recs: List<Rec>
     sigs: List<FnSig>
     laws: List<Law>
+    shrinks: List<Shrink>
     facts: List<Fact>
     proof: Proof
 

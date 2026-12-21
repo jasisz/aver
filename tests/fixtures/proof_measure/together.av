@@ -1,0 +1,54 @@
+module Together
+    intent = "Laws of two functions that call each other, proved together by their measures."
+    exposes [up, down]
+    effects []
+
+fn up(n: Int, acc: Int) -> Int
+    ? "One half of the walk."
+    match n <= 0
+        true -> acc
+        false -> down(n - 3, acc + 1)
+
+fn down(n: Int, acc: Int) -> Int
+    ? "The other half."
+    match n <= 0
+        true -> acc
+        false -> up(n + 1, acc + 1)
+
+verify up law ends
+    given n: Int = [0, 3]
+    given acc: Int = [0]
+    shrinks
+        Int.max(n, 0)
+        1
+
+verify down law ends
+    given n: Int = [0, 3]
+    given acc: Int = [0]
+    shrinks
+        Int.max(n + 1, 0)
+        2
+
+verify up law atLeast
+    given n: Int = [0, 3]
+    given acc: Int = [0]
+    using [down.atLeast]
+    up(n, acc) >= acc holds
+
+verify down law atLeast
+    given n: Int = [0, 3]
+    given acc: Int = [0]
+    using [up.atLeast]
+    down(n, acc) >= acc holds
+
+verify up law wrong
+    given n: Int = [0]
+    given acc: Int = [0]
+    using [down.wrong]
+    up(n, acc) <= acc holds
+
+verify down law wrong
+    given n: Int = [0]
+    given acc: Int = [0]
+    using [up.wrong]
+    down(n, acc) <= acc holds

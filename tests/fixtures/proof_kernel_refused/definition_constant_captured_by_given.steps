@@ -1,5 +1,5 @@
-(steps 16
- (obligation definitionConstantCapturedByGiven ((a int)) (none)
+(steps 22
+ (obligation definitionConstantCapturedByGiven (plain) ((a int)) (none)
   (call f)
   (v a))
  (defs
@@ -9,6 +9,7 @@
  (sums)
  (recs)
  (sigs)
+ (shrinks)
  (laws)
  (proof
   (unfold f 0 () ())))

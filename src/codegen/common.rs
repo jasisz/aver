@@ -3538,6 +3538,7 @@ mod tests {
             using: None,
             induction: None,
             by_plan: None,
+            shrinks: None,
             sample_guards: Vec::new(),
         }
     }

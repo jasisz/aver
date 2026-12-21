@@ -1,0 +1,37 @@
+module NestedBuiltinSumsRefused
+    intent = "Every nested Option and Result branch remains required."
+
+fn optional(answer: Option<Int>, flag: Bool) -> Int
+    match flag
+        true -> match answer
+            Option.None -> -1
+            Option.Some(_) -> 0
+        false -> 0
+
+verify optional law notAlwaysZero
+    given answer: Option<Int> = [Option.Some(7)]
+    given flag: Bool = [true]
+    using []
+    optional(answer, flag) => 0
+
+fn result(answer: Result<Int, String>, flag: Bool) -> Int
+    match flag
+        true -> match answer
+            Result.Ok(_) -> 0
+            Result.Err(_) -> -1
+        false -> 0
+
+verify result law notAlwaysZero
+    given answer: Result<Int, String> = [Result.Ok(7)]
+    given flag: Bool = [true]
+    using []
+    result(answer, flag) => 0
+
+fn increasing(left: Int) -> Int
+    match left <= 0
+        true -> 0
+        false -> increasing(left + 1)
+
+verify increasing law doesNotEnd
+    using []
+    shrinks Int.max(left, 0)

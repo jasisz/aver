@@ -47,7 +47,7 @@ use super::term::{self, Term};
 use super::{Def, Eqn};
 
 /// A recursive call: its arguments, and the names inner match arms bind
-/// around it.
+/// around it. An empty name marks an enclosing arm that binds no name.
 pub type Call = (Vec<Term>, Vec<String>);
 
 /// The self-calls in `t`, in pre-order (a call before the calls inside
@@ -213,6 +213,7 @@ fn walk(
             for arm in arms {
                 let names = term::pattern_binders(&arm.pattern);
                 let before = bound.len();
+                bound.push(String::new());
                 bound.extend(names);
                 walk(&arm.body, read, fuel, bound, out)?;
                 bound.truncate(before);
@@ -875,6 +876,7 @@ pub fn case(
     args: &[Term],
     v: &str,
     general: &[(usize, String)],
+    defer_inner_arms: bool,
     arm: &ResolvedMatchArm,
     binders: &[String],
     ihs: &[String],
@@ -930,6 +932,7 @@ pub fn case(
     let mut out = Vec::new();
     let mut at = Vec::new();
     let mut over = Vec::new();
+    let mut at_start = Vec::new();
     for ((call, inner), ih) in calls.iter().zip(ihs) {
         // Only the argument at the recursive place and those at the varied
         // places enter the hypothesis; a name an inner match binds may sit
@@ -949,12 +952,30 @@ pub fn case(
                 term::free_vars(a, &mut fv);
             }
         }
-        if fv.iter().any(|n| inner.contains(n)) {
+        if (defer_inner_arms && inner.iter().any(String::is_empty))
+            || fv.iter().any(|n| inner.contains(n))
+        {
             let tau = vec![(v.to_string(), term::subst(&call[j], &map)?)];
             out.push((
                 ih.clone(),
                 Eqn::new(term::subst(lhs, &tau)?, term::subst(rhs, &tau)?),
             ));
+            // Where the varied arguments read no name of an inner arm, the
+            // law has an instance that can be stated before the branch.
+            at_start.push(if fv.iter().any(|n| inner.contains(n)) {
+                None
+            } else {
+                let c: Vec<Term> = call
+                    .iter()
+                    .map(|a| term::subst(a, &map))
+                    .collect::<Result<_, _>>()?;
+                Some(
+                    general
+                        .iter()
+                        .map(|(k, g)| (g.clone(), at_place(&c, *k, g)))
+                        .collect(),
+                )
+            });
             at.push(tau);
             over.push(true);
             continue;
@@ -975,6 +996,7 @@ pub fn case(
         ));
         at.push(tau);
         over.push(false);
+        at_start.push(None);
     }
     Ok(Case {
         value,
@@ -983,6 +1005,7 @@ pub fn case(
         ihs: out,
         at,
         over,
+        at_start,
     })
 }
 
@@ -1010,6 +1033,7 @@ pub fn ih_law(
     });
     super::LawRef {
         key: ih.to_string(),
+        ends: None,
         types: givens
             .iter()
             .filter_map(|g| types.iter().find(|(n, _)| n == g).cloned())
@@ -1026,7 +1050,12 @@ pub fn ih_law(
 /// Whether some recursive call of `def` passes, at one of the varied
 /// places `general`, a name an inner match binds: its hypothesis is then
 /// a law ([`ih_law`]).
-pub fn over_inner(def: &Def, ds: &[Def], general: &[(usize, String)]) -> bool {
+pub fn over_inner(
+    def: &Def,
+    ds: &[Def],
+    general: &[(usize, String)],
+    defer_inner_arms: bool,
+) -> bool {
     self_calls(&def.body, def.fn_id, ds)
         .unwrap_or_default()
         .iter()
@@ -1037,7 +1066,8 @@ pub fn over_inner(def: &Def, ds: &[Def], general: &[(usize, String)]) -> bool {
                     term::free_vars(a, &mut fv);
                 }
             }
-            fv.iter().any(|n| inner.contains(n))
+            (defer_inner_arms && inner.iter().any(String::is_empty))
+                || fv.iter().any(|n| inner.contains(n))
         })
 }
 
@@ -1061,6 +1091,10 @@ pub struct Case {
     /// with the varied givens left as they are, and its entry of `at` puts
     /// the given inducted on alone.
     pub over: Vec<bool>,
+    /// For a hypothesis that is a law, the values of the varied givens at its
+    /// call, when they can be read before any inner match: its instance there
+    /// may be stated as an ordinary fact of the case.
+    pub at_start: Vec<Option<Vec<(String, Term)>>>,
 }
 
 /// For each recursive call in `arm`, in the order of [`case`]'s

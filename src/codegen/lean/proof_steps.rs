@@ -23,6 +23,9 @@ use crate::ir::proof_steps::{Eqn, Proof, Script, WallRule};
 use super::expr::{aver_name_to_lean, emit_expr};
 use super::types::type_to_lean;
 
+mod finite_locals;
+mod tuple_split;
+
 /// The prelude section the rendered terms rely on. Each lemma is the Lean
 /// statement of one wall rule (`crate::ir::proof_steps::rules`).
 pub(crate) const LEAN_PRELUDE_AVER_STEPS: &str = r#"namespace AverSteps
@@ -143,6 +146,105 @@ theorem list_measure_induct {α : Type} {motive : List α → Prop}
       exact step (x.length : Int) x (decide_eq_true (Int.le_refl _))
         (fun w hw => ih w (by have := of_decide_eq_true hw; omega))
   exact key l.length l (Nat.le_refl _)
+theorem size_measure_induct {α : Type} [SizeOf α] {motive : α → Prop}
+    (step : ∀ (n : Int) (v : α), decide ((sizeOf v : Int) ≤ n) = true →
+      (∀ w : α, decide ((sizeOf w : Int) < n) = true → motive w) → motive v)
+    (l : α) : motive l := by
+  have key : ∀ (k : Nat) (x : α), sizeOf x ≤ k → motive x := by
+    intro k
+    induction k with
+    | zero =>
+      intro x hx
+      exact step (sizeOf x : Int) x (decide_eq_true (Int.le_refl _))
+        (fun w hw => absurd (of_decide_eq_true hw) (by omega))
+    | succ k ih =>
+      intro x hx
+      exact step (sizeOf x : Int) x (decide_eq_true (Int.le_refl _))
+        (fun w hw => ih w (by have := of_decide_eq_true hw; omega))
+  exact key (sizeOf l) l (Nat.le_refl _)
+def lex_less : List Int → List Int → Bool
+  | a :: as, b :: bs => decide (a < b) || (a == b && lex_less as bs)
+  | _, _ => false
+def none_negative : List Int → Bool → Bool
+  | [], rest => rest
+  | a :: as, rest => decide (0 <= a) && none_negative as rest
+theorem none_negative_rest (w : List Int) (b : Bool) (h : none_negative w b = true) : b = true := by
+  induction w with
+  | nil => exact h
+  | cons a as ih => exact ih (Bool.and_eq_true_iff.mp h).2
+theorem none_negative_same (w : List Int) (b c : Bool) (h : none_negative w b = true) (hc : c = true) :
+    none_negative w c = true := by
+  induction w with
+  | nil => exact hc
+  | cons a as ih =>
+    have h := Bool.and_eq_true_iff.mp h
+    exact Bool.and_eq_true_iff.mpr ⟨h.1, ih h.2⟩
+def measure_below (w m : List Int) : Prop :=
+  w.length = m.length ∧ none_negative w (lex_less w m) = true
+theorem measure_below_acc (k : Nat) : ∀ m : List Int, m.length = k → Acc measure_below m := by
+  induction k with
+  | zero =>
+    intro m hm
+    cases m with
+    | nil =>
+      refine Acc.intro _ (fun w hw => ?_)
+      have := none_negative_rest _ _ hw.2
+      cases w <;> simp [lex_less] at this
+    | cons a as => simp at hm
+  | succ k ih =>
+    have heads : ∀ (n : Nat) (b : Int), b.toNat ≤ n → ∀ t : List Int, t.length = k →
+        Acc measure_below (b :: t) := by
+      intro n
+      induction n with
+      | zero =>
+        intro b hb t ht
+        have inner := ih t ht
+        induction inner with
+        | intro t _ again =>
+          refine Acc.intro _ (fun w hw => ?_)
+          cases w with
+          | nil => have := hw.1; simp at this
+          | cons a s =>
+            have parts := Bool.and_eq_true_iff.mp hw.2
+            have a0 := of_decide_eq_true parts.1
+            have len : s.length = t.length := by have := hw.1; simpa using this
+            cases Bool.or_eq_true_iff.mp (none_negative_rest _ _ parts.2) with
+            | inl lt => exact absurd (of_decide_eq_true lt) (by omega)
+            | inr same =>
+              have same := Bool.and_eq_true_iff.mp same
+              have eq : a = b := beq_iff_eq.mp same.1
+              subst eq
+              exact again s ⟨len, none_negative_same _ _ _ parts.2 same.2⟩ (len.trans ht)
+      | succ n below =>
+        intro b hb t ht
+        have inner := ih t ht
+        induction inner with
+        | intro t _ again =>
+          refine Acc.intro _ (fun w hw => ?_)
+          cases w with
+          | nil => have := hw.1; simp at this
+          | cons a s =>
+            have parts := Bool.and_eq_true_iff.mp hw.2
+            have a0 := of_decide_eq_true parts.1
+            have len : s.length = t.length := by have := hw.1; simpa using this
+            cases Bool.or_eq_true_iff.mp (none_negative_rest _ _ parts.2) with
+            | inl lt =>
+              have lt := of_decide_eq_true lt
+              exact below a (by omega) s (len.trans ht)
+            | inr same =>
+              have same := Bool.and_eq_true_iff.mp same
+              have eq : a = b := beq_iff_eq.mp same.1
+              subst eq
+              exact again s ⟨len, none_negative_same _ _ _ parts.2 same.2⟩ (len.trans ht)
+    intro m hm
+    cases m with
+    | nil => simp at hm
+    | cons b t => exact heads b.toNat b (Nat.le_refl _) t (by simpa using hm)
+theorem measure_induct {P : List Int → Prop}
+    (step : ∀ m : List Int, (∀ w : List Int, w.length = m.length →
+      none_negative w (lex_less w m) = true → P w) → P m) (m : List Int) : P m := by
+  induction measure_below_acc m.length m rfl with
+  | intro m _ ih => exact step m (fun w len low => ih w ⟨len, low⟩)
 theorem pos_of_le_false {n : Int} (h : decide (n <= 0) = false) : 0 < n := by
   have := of_decide_eq_false h
   omega
@@ -218,6 +320,22 @@ theorem list_contains_cons_other {α : Type} [BEq α] (x : α) (a : List α) (y 
 theorem vector_to_list_of_list {α : Type} (l : List α) : l.toArray.toList = l := List.toList_toArray
 theorem vector_of_list_to_list {α : Type} (v : Array α) : v.toList.toArray = v := Array.toArray_toList
 theorem vector_len_as_list {α : Type} (v : Array α) : (v.size : Int) = (v.toList.length : Int) := by simp
+theorem vector_get_nil {α : Type} (i : Int) :
+    (if i < 0 then Option.none else ([] : List α).toArray[i.toNat]?) = none := by
+  split <;> simp
+theorem vector_get_cons_zero {α : Type} (x : α) (l : List α) :
+    (if (0 : Int) < 0 then Option.none else (x :: l).toArray[(0 : Int).toNat]?) = some x := by simp
+theorem vector_get_cons_next {α : Type} (x : α) (l : List α) (i : Int)
+    (h : (i != 0) = true) :
+    (if i < 0 then Option.none else (x :: l).toArray[i.toNat]?) =
+      (if i - 1 < 0 then Option.none else l.toArray[(i - 1).toNat]?) := by
+  have hi : i ≠ 0 := by simpa using h
+  by_cases hn : i < 0
+  · simp [hn, show i - 1 < 0 by omega]
+  · have hs : i.toNat = (i - 1).toNat + 1 := by omega
+    simp only [if_neg hn, if_neg (show ¬ i - 1 < 0 by omega), List.getElem?_toArray]
+    rw [hs]
+    rfl
 theorem vector_get_negative {α : Type} (v : Array α) (i : Int) (h : decide (i < 0) = true) :
     (if i < 0 then Option.none else v[Int.toNat i]?) = Option.none := by
   simp [of_decide_eq_true h]
@@ -260,6 +378,33 @@ theorem vector_len_set {α : Type} (v : Array α) (i : Int) (x : α) :
   split
   · rfl
   · split <;> simp
+theorem vector_to_list_set {α : Type} (v : Array α) (i : Int) (x : α)
+    (h : (decide (0 <= i) && decide (i < (v.size : Int))) = true) :
+    ((if i < 0 then Option.none else if i < v.size then Option.some (v.set! (Int.toNat i) x) else Option.none).getD v).toList =
+      v.toList.take (Int.toNat i) ++ x :: v.toList.drop (Int.toNat (i + 1)) := by
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+  have h0 : ¬ i < 0 := by omega
+  have hi : i.toNat < v.size := by omega
+  have hone : (i + 1).toNat = i.toNat + 1 := by omega
+  simp [h0, h.2, Array.set!, List.set_eq_take_append_cons_drop, hi, hone]
+theorem vector_to_list_at {α : Type} (v : Array α) (i : Int) (d : α)
+    (h : (decide (0 <= i) && decide (i < (v.size : Int))) = true) :
+    v.toList = v.toList.take (Int.toNat i) ++
+      (if i < 0 then Option.none else v[Int.toNat i]?).getD d ::
+        v.toList.drop (Int.toNat (i + 1)) := by
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+  have h0 : ¬ i < 0 := by omega
+  have hiA : i.toNat < v.size := by omega
+  have hi : i.toNat < v.toList.length := by simpa using hiA
+  have hone : (i + 1).toNat = i.toNat + 1 := by omega
+  simp only [h0, ↓reduceIte, Array.getElem?_eq_getElem hiA, Option.getD_some, hone]
+  have hget : v[i.toNat] = v.toList[i.toNat] := by simp
+  rw [hget]
+  calc
+    v.toList = v.toList.take i.toNat ++ v.toList.drop i.toNat :=
+      (List.take_append_drop i.toNat v.toList).symm
+    _ = v.toList.take i.toNat ++ v.toList[i.toNat] :: v.toList.drop (i.toNat + 1) := by
+      rw [List.drop_eq_getElem_cons hi]
 theorem vector_len_new {α : Type} (n : Int) (x : α) (h : decide (0 <= n) = true) :
     ((Array.replicate (Int.toNat n) x).size : Int) = n := by
   have := of_decide_eq_true h
@@ -434,10 +579,15 @@ fn lemma(rule: WallRule) -> &'static str {
         WallRule::VecLenToList => "AverSteps.vector_len_as_list",
         WallRule::VecGetNegative => "AverSteps.vector_get_negative",
         WallRule::VecGetPastEnd => "AverSteps.vector_get_past_end",
+        WallRule::VecGetNil => "AverSteps.vector_get_nil",
+        WallRule::VecGetConsZero => "AverSteps.vector_get_cons_zero",
+        WallRule::VecGetConsNext => "AverSteps.vector_get_cons_next",
         WallRule::VecSetOutOfRange => "AverSteps.vector_set_out_of_range",
         WallRule::VecGetSetSame => "AverSteps.vector_get_set_same",
         WallRule::VecGetSetOther => "AverSteps.vector_get_set_other",
         WallRule::VecLenSet => "AverSteps.vector_len_set",
+        WallRule::VecToListAt => "AverSteps.vector_to_list_at",
+        WallRule::VecToListSet => "AverSteps.vector_to_list_set",
         WallRule::VecLenNew => "AverSteps.vector_len_new",
         WallRule::VecGetNew => "AverSteps.vector_get_new",
         // `Option.getD` and `Except.withDefault` on a constructor reduce
@@ -473,9 +623,11 @@ impl Rendered {
 
 struct Renderer<'a> {
     script: &'a Script,
+    local_finite: Vec<(String, crate::ir::proof_steps::Finite)>,
     ctx: &'a CodegenContext,
     /// Lean theorem names of cited laws, by law key.
     laws: BTreeMap<String, String>,
+    raw_laws: std::collections::HashSet<String>,
     /// Emitted unfold lemmas, by (function, arm).
     /// Emitted unfold lemmas, by (function, arm, chosen value of a
     /// catch-all arm).
@@ -671,6 +823,7 @@ impl Renderer<'_> {
                     args,
                     v,
                     general,
+                    !carried.is_empty(),
                     arm,
                     &case.binders,
                     &case.ihs,
@@ -718,7 +871,14 @@ impl Renderer<'_> {
                         }
                         let types = &self.script.obligation.types;
                         let law = induct::ih_law(ih, general, types, &facts, &e.lhs, &e.rhs);
-                        let mut ih_type = String::from("∀");
+                        // An inner match can defer a carried premise even
+                        // when no given varies. Then the IH is an implication,
+                        // without a universal binder in front of it.
+                        let mut ih_type = if general.is_empty() {
+                            String::new()
+                        } else {
+                            String::from("∀")
+                        };
                         for (_, g) in general {
                             ih_type.push(' ');
                             ih_type.push_str(&match types.iter().find(|(n, _)| n == g) {
@@ -730,7 +890,9 @@ impl Renderer<'_> {
                                 None => lean(g),
                             });
                         }
-                        ih_type.push_str(", ");
+                        if !general.is_empty() {
+                            ih_type.push_str(", ");
+                        }
                         if let Some(premise) = &law.premise {
                             ih_type.push_str(&format!(
                                 "{} → ",
@@ -1019,6 +1181,7 @@ impl Renderer<'_> {
                     args,
                     v,
                     general,
+                    !carried.is_empty(),
                     arm,
                     &case.binders,
                     &case.ihs,
@@ -1197,6 +1360,7 @@ impl Renderer<'_> {
                 args,
                 v,
                 general,
+                !carried.is_empty(),
                 arm,
                 &case.binders,
                 &case.ihs,
@@ -1304,6 +1468,7 @@ impl Renderer<'_> {
     #[allow(clippy::too_many_arguments)]
     fn induct_on_length(
         &mut self,
+        structural: bool,
         var: &str,
         lhs: &Term,
         rhs: &Term,
@@ -1337,8 +1502,9 @@ impl Renderer<'_> {
         }
         let types = &self.script.obligation.types;
         let facts: Vec<Term> = held.iter().map(|(_, e)| e.lhs.clone()).collect();
-        let law =
-            crate::ir::proof_steps::length_ih(ih, var, general, types, bound, &facts, lhs, rhs);
+        let law = crate::ir::proof_steps::measure_ih(
+            structural, ih, var, general, types, bound, &facts, lhs, rhs,
+        );
         let n = term::var(bound);
         n.set_ty(crate::ast::Type::Int);
         let list = term::var(var);
@@ -1347,7 +1513,7 @@ impl Renderer<'_> {
         }
         let at_most = term::binop(
             BinOp::Lte,
-            term::builtin("List.len", vec![list], Some(crate::ast::Type::Int)),
+            crate::ir::proof_steps::structural::measure(structural, list),
             n,
         );
         let mut scope: Hyps = hyps.iter().filter(|(_, e)| !mentions(e)).cloned().collect();
@@ -1428,7 +1594,12 @@ impl Renderer<'_> {
             format!("fun {} => ", inner.join(" "))
         };
         Ok(format!(
-            "(AverSteps.list_measure_induct (motive := fun {v} => {motive}) (fun {} {v} {} {below} => {inner}have {} : {ih_type} := ({ih_value}); {step}) {v}{}{})",
+            "(AverSteps.{} (motive := fun {v} => {motive}) (fun {} {v} {} {below} => {inner}have {} : {ih_type} := ({ih_value}); {step}) {v}{}{})",
+            if structural {
+                "size_measure_induct"
+            } else {
+                "list_measure_induct"
+            },
             lean(bound),
             self.hyp_name(bound_hyp),
             lean(ih),
@@ -1436,6 +1607,178 @@ impl Renderer<'_> {
             outer.iter().map(|p| format!(" {p}")).collect::<String>(),
             v = lean(var),
         ))
+    }
+
+    /// The claims of a [`Proof::Measure`], proved together by
+    /// `AverSteps.measure_induct` on the list of their entries: where the
+    /// entries are `m`, each claim holds, if every claim holds at every
+    /// list below `m` with no negative entry. The law proved is the claim
+    /// that states it, at its own entries.
+    fn induct_on_measure(&mut self, hyps: &Hyps) -> Result<String, String> {
+        let lean = super::syntax::aver_name_to_lean;
+        let script = self.script;
+        let Proof::Measure { claims } = &script.proof else {
+            return Err("a measure induction is the whole proof of a law".into());
+        };
+        let statements =
+            crate::ir::proof_steps::measure::statements(script, &self.ctx.symbol_table)?;
+        let width = claims.first().map_or(0, |c| c.entries.len());
+        let binders = |types: &[(String, crate::ast::Type)]| -> String {
+            types
+                .iter()
+                .map(|(n, ty)| format!(" ({} : {})", lean(n), super::types::term_type_to_lean(ty)))
+                .collect()
+        };
+        // The premise of a claim: its own `when`, then one part per entry.
+        let has_when = |c: &crate::ir::proof_steps::MeasureClaim| {
+            c.law
+                .premise
+                .as_ref()
+                .is_some_and(|p| *p != term::boolean(true))
+        };
+        let place = |k: usize, of: &str| {
+            let mut out = of.to_string();
+            for _ in 0..k {
+                out.push_str(".2");
+            }
+            if k + 1 < claims.len() {
+                out.push_str(".1");
+            }
+            out
+        };
+        // `own`, where the claim has a `when`, then every entry equal to
+        // itself.
+        let at_entries = |own: Option<String>| {
+            let mut parts: Vec<String> = own.into_iter().collect();
+            parts.extend((0..width).map(|_| "(AverSteps.beq_refl _)".to_string()));
+            let last = parts.pop().unwrap_or_default();
+            parts.iter().rev().fold(last, |rest, p| {
+                format!("(Bool.and_eq_true_iff.mpr ⟨{p}, {rest}⟩)")
+            })
+        };
+        let (own_types, names): (Vec<_>, Vec<_>) = statements
+            .iter()
+            .zip(claims)
+            .map(|((stated, _), c)| stated.types.split_at(c.law.givens.len()))
+            .unzip();
+        let names = names.first().copied().unwrap_or_default();
+        let bound: Vec<String> = names.iter().map(|(n, _)| lean(n)).collect();
+        let mut stated_types = Vec::new();
+        let mut proofs = Vec::new();
+        for (k, ((stated, smaller), c)) in statements.iter().zip(claims).enumerate() {
+            let premise = stated
+                .premise
+                .clone()
+                .ok_or("a measure claim has no premise")?;
+            let when = Eqn::new(premise, term::boolean(true));
+            stated_types.push(format!(
+                "(∀{} (_ : {}), {})",
+                binders(own_types[k]),
+                self.eqn(&when),
+                self.eqn(&Eqn::new(stated.lhs.clone(), stated.rhs.clone()))
+            ));
+            let mut sub = script.clone();
+            sub.obligation.givens = stated.givens.clone();
+            sub.obligation.types = stated.types.clone();
+            sub.obligation.premise = stated.premise.clone();
+            sub.obligation.lhs = stated.lhs.clone();
+            sub.obligation.rhs = stated.rhs.clone();
+            sub.proof = c.proof.clone();
+            let mut r = Renderer {
+                script: &sub,
+                local_finite: Vec::new(),
+                ctx: self.ctx,
+                laws: self.laws.clone(),
+                raw_laws: self.raw_laws.clone(),
+                unfolds: std::mem::take(&mut self.unfolds),
+                support: std::mem::take(&mut self.support),
+                generic: self.generic,
+                prop_hyps: Vec::new(),
+                state_next: true,
+                local_laws: smaller.clone(),
+            };
+            let mut cited = String::new();
+            for (j, (law, of)) in smaller.iter().zip(claims).enumerate() {
+                r.laws.insert(law.key.clone(), lean(&law.key));
+                let renamed: Vec<(String, Term)> = of
+                    .law
+                    .givens
+                    .iter()
+                    .cloned()
+                    .zip(law.givens.iter().map(|n| term::var(n)))
+                    .collect();
+                let at = of
+                    .entries
+                    .iter()
+                    .map(|e| term::subst(e, &renamed).map(|e| r.expr(&e)))
+                    .collect::<Result<Vec<_>, _>>()?
+                    .join(", ");
+                let (own, low) = if has_when(of) {
+                    (
+                        Some("(AverSteps.and_elim_l _ _ steps_p)".to_string()),
+                        "(AverSteps.and_elim_r _ _ steps_p)",
+                    )
+                } else {
+                    (None, "steps_p")
+                };
+                let premise = law
+                    .premise
+                    .clone()
+                    .ok_or("a measure claim has no premise")?;
+                let given: String = law.givens.iter().map(|g| format!(" {}", lean(g))).collect();
+                let below = format!("(steps_below [{at}] rfl {low}{} rfl)", " _".repeat(width));
+                cited.push_str(&format!(
+                    "have {} : ∀{} (_ : {}), {} := fun{given} steps_p => {}{given} {}; ",
+                    lean(&law.key),
+                    binders(&law.types),
+                    r.eqn(&Eqn::new(premise, term::boolean(true))),
+                    r.eqn(&Eqn::new(law.lhs.clone(), law.rhs.clone())),
+                    place(j, &below),
+                    at_entries(own)
+                ));
+            }
+            let rendered = r.proof(&sub.proof, &vec![("when".to_string(), when)]);
+            self.unfolds = r.unfolds;
+            self.support = r.support;
+            let given: String = c
+                .law
+                .givens
+                .iter()
+                .map(|g| format!(" {}", lean(g)))
+                .collect();
+            proofs.push(format!("(fun{given} h_when => {cited}{})", rendered?));
+        }
+        let ob = &script.obligation;
+        let own = claims
+            .iter()
+            .position(|c| {
+                c.law.givens == ob.givens
+                    && c.law.premise == ob.premise
+                    && c.law.lhs == ob.lhs
+                    && c.law.rhs == ob.rhs
+            })
+            .ok_or("no claim is the law")?;
+        let when = if has_when(&claims[own]) {
+            Some(self.proof(&Proof::Hyp("when".into()), hyps)?)
+        } else {
+            None
+        };
+        let entries: Vec<String> = claims[own].entries.iter().map(|e| self.expr(e)).collect();
+        let all = format!(
+            "(AverSteps.measure_induct (P := fun steps_m => ∀ {0} : Int, steps_m = [{1}] → {2}) (fun _ steps_below {0} steps_at => by subst steps_at; exact {3}) [{4}]{5} rfl)",
+            bound.join(" "),
+            bound.join(", "),
+            stated_types.join(" ∧ "),
+            if proofs.len() == 1 {
+                proofs.remove(0)
+            } else {
+                format!("⟨{}⟩", proofs.join(", "))
+            },
+            entries.join(", "),
+            " _".repeat(width),
+        );
+        let given: String = ob.givens.iter().map(|g| format!(" {}", lean(g))).collect();
+        Ok(format!("{}{given} {}", place(own, &all), at_entries(when)))
     }
 
     fn hyp_name(&self, name: &str) -> String {
@@ -1447,6 +1790,14 @@ impl Renderer<'_> {
     }
 
     fn concl(&self, p: &Proof, hyps: &Hyps) -> Result<Eqn, String> {
+        // Joint and Measure are whole-script proofs, not an ordinary equation step. Its
+        // separately elaborated publication must have precisely this type.
+        if matches!(p, Proof::Joint { .. } | Proof::Measure { .. }) && p == &self.script.proof {
+            return Ok(Eqn::new(
+                self.script.obligation.lhs.clone(),
+                self.script.obligation.rhs.clone(),
+            ));
+        }
         claim_with(p, self.script, hyps, &self.local_laws)
     }
 
@@ -1484,6 +1835,24 @@ impl Renderer<'_> {
                 _ => false,
             };
         let body = match p {
+            Proof::Measure { .. } => self.induct_on_measure(hyps)?,
+            Proof::Joint { .. } => {
+                let ob = &self.script.obligation;
+                let mut application = super::joint::publication_name(self.ctx, self.script);
+                for n in &ob.givens {
+                    application.push_str(&format!(" {}", aver_name_to_lean(n)));
+                }
+                if let Some(p) = &ob.premise {
+                    application.push_str(if is_prop_comparison(p) {
+                        " (decide_eq_true (Eq.mpr h_when rfl))"
+                    } else {
+                        " h_when"
+                    });
+                }
+                format!(
+                    "(by simpa only [beq_iff_eq, Bool.beq_eq_decide_eq, decide_eq_true_eq] using ({application}))"
+                )
+            }
             // A module-level binding is a Lean `def` with no parameters;
             // its value is its definitional unfolding.
             // `[x, y]` is notation for `x :: [y]`.
@@ -1491,6 +1860,29 @@ impl Renderer<'_> {
             | Proof::Proj { .. }
             | Proof::Cell { .. }
             | Proof::UnfoldConst { .. } => "rfl".to_string(),
+            Proof::Subterm { hyps: names, .. } => {
+                let mut local = String::new();
+                for (i, n) in names.iter().enumerate() {
+                    let (_, e) = hyps
+                        .iter()
+                        .rev()
+                        .find(|(h, _)| h == n)
+                        .ok_or_else(|| format!("subterm: {n} is not in scope"))?;
+                    local.push_str(&format!(
+                        "have steps_part_{i} : {} := {}; ",
+                        self.eqn(e),
+                        self.proof(&Proof::Hyp(n.clone()), hyps)?
+                    ));
+                    // The lemma only elaborates on an actual successful
+                    // indexed-read equation. It is proved from Lean core's
+                    // Array membership size bound, not an added axiom.
+                    local.push_str(&format!(
+                        "(try have steps_index_{i} := AverMeasure.indexed_size steps_part_{i}); \
+                         (try have steps_index_rev_{i} := AverMeasure.indexed_size steps_part_{i}.symm); "
+                    ));
+                }
+                format!("by {local}simp_all [AverMeasure.array_size_eq]; omega")
+            }
             Proof::Symm(inner) => {
                 let flipped = Eqn::new(eq.rhs.clone(), eq.lhs.clone());
                 format!("Eq.symm {}", self.proof_in(inner, hyps, Some(&flipped))?)
@@ -1576,6 +1968,11 @@ impl Renderer<'_> {
                     s.push(' ');
                     s.push_str(&self.hyp_name(h));
                 }
+                if super::joint::member_script(self.ctx, *fn_id).is_some() {
+                    s.push_str(
+                        " (by simp_all only [Bool.and_eq_true, decide_eq_true_eq] <;> omega)",
+                    );
+                }
                 s
             }
             Proof::Arm {
@@ -1608,6 +2005,45 @@ impl Renderer<'_> {
                 // premise, the function's type is unified with the stated
                 // equation before a `match` on either side is elaborated,
                 // and Lean then takes the premise for that `match`.
+                // The last arm takes what no literal before it is, by the
+                // hypotheses that say so of each.
+                let ruled_out: Vec<String> = match binders.as_slice() {
+                    [v] if crate::ir::proof_steps::claim::is_catch_all(pat) => arms
+                        [..*arm as usize - 1]
+                        .iter()
+                        .filter(|a| !crate::ir::proof_steps::claim::excludes(&a.pattern, v))
+                        .filter_map(|a| {
+                            let ResolvedPattern::Literal(l) = &a.pattern else {
+                                return None;
+                            };
+                            let k = Spanned::bare(ResolvedExpr::Literal(l.clone()));
+                            let lhs = term::canon(&crate::ir::proof_steps::unequal(v, &k).lhs);
+                            hyps.iter()
+                                .rev()
+                                .find(|(_, h)| {
+                                    term::canon(&h.lhs) == lhs
+                                        && term::bool_value(&h.rhs) == Some(false)
+                                })
+                                .map(|(h, _)| self.hyp_name(h))
+                        })
+                        .collect(),
+                    _ => Vec::new(),
+                };
+                if !ruled_out.is_empty() {
+                    let refuted = ruled_out
+                        .iter()
+                        .map(|h| {
+                            format!("(rename_i h_is; have h_no := {h}; rw [h_is] at h_no; exact absurd h_no (by decide))")
+                        })
+                        .collect::<Vec<_>>()
+                        .join(" | ");
+                    // `split` may substitute the literal throughout the
+                    // context, leaving no equation to rename and rewrite.
+                    // In that case the exclusion is already contradictory.
+                    return Ok(format!(
+                        "(by split <;> first | rfl | contradiction | {refuted})"
+                    ));
+                }
                 let tactic = arm_tactic(pat, subject, "h_arm")?;
                 format!(
                     "(have h_arm := {}; by {tactic})",
@@ -1664,7 +2100,8 @@ impl Renderer<'_> {
                 if let Some(p) = premise {
                     let p = self.proof(p, hyps)?;
                     // A bare comparison as `when` is a Prop in the theorem.
-                    let prop = cited.and_then(|l| l.when()).is_some_and(is_prop_comparison);
+                    let prop = !self.raw_laws.contains(law)
+                        && cited.and_then(|l| l.when()).is_some_and(is_prop_comparison);
                     s.push(' ');
                     if prop {
                         s.push_str(&format!(
@@ -1677,7 +2114,7 @@ impl Renderer<'_> {
                 match cited {
                     // A fact is stated as the equation of Bools the steps
                     // read.
-                    Some(l) if l.fact.is_some() => s,
+                    Some(l) if l.fact.is_some() || self.raw_laws.contains(law) => s,
                     Some(l) => from_statement(&l.lhs, &l.rhs, format!("({s})")),
                     None => s,
                 }
@@ -1755,6 +2192,30 @@ impl Renderer<'_> {
                 }
                 acc
             }
+            Proof::Split { on, hyp, cases, .. }
+                if matches!(on.ty(), Some(crate::ast::Type::Tuple(_))) =>
+            {
+                let [case] = cases.as_slice() else {
+                    return Err("tuple split: exactly one case".into());
+                };
+                if !matches!(case.ctor, crate::ir::proof_steps::SplitCtor::Tuple) {
+                    return Err("tuple split: expected the tuple constructor".into());
+                }
+                let mut scope = hyps.clone();
+                scope.extend(crate::ir::proof_steps::split_hyps(on, hyp, cases).remove(0));
+                let body = self.finite_case(on, case, &scope)?;
+                tuple_split::render(
+                    &self.expr(on),
+                    &self.eqn(&eq),
+                    &case
+                        .binders
+                        .iter()
+                        .map(|b| aver_name_to_lean(b))
+                        .collect::<Vec<_>>(),
+                    &self.hyp_name(hyp),
+                    &body,
+                )?
+            }
             Proof::Split { on, hyp, cases, .. } => {
                 let (recursor, order) = self.recursor(on)?;
                 let cases_on = recursor
@@ -1767,8 +2228,18 @@ impl Renderer<'_> {
                 }
                 let lean = super::syntax::aver_name_to_lean;
                 let h = self.hyp_name(hyp);
+                // Nested inductive types call this parameter `motive_1`.
+                // User sums have no type parameters, so supply the motive
+                // positionally rather than depending on Lean's binder name.
+                let elimination = if matches!(on.ty(), Some(crate::ast::Type::Named { .. }))
+                    && recursor != "Nat.rec"
+                {
+                    format!("@{cases_on} (fun")
+                } else {
+                    format!("{cases_on} (motive := fun")
+                };
                 let mut s = format!(
-                    "({cases_on} (motive := fun steps_split => {} = steps_split → {}) ({})",
+                    "({elimination} steps_split => {} = steps_split → {}) ({})",
                     self.expr(on),
                     self.eqn(&eq),
                     self.expr(on)
@@ -1779,7 +2250,7 @@ impl Renderer<'_> {
                 {
                     let mut scope = hyps.clone();
                     scope.extend(hs);
-                    let body = self.proof(&case.proof, &scope)?;
+                    let body = self.finite_case(on, case, &scope)?;
                     let mut names: Vec<String> = case.binders.iter().map(|b| lean(b)).collect();
                     names.push(h.clone());
                     s.push_str(&format!(" (fun {} => {body})", names.join(" ")));
@@ -1810,16 +2281,41 @@ impl Renderer<'_> {
                 )?;
                 let arms = crate::ir::proof_steps::induct::recursion_arms(def, &self.script.defs)
                     .ok_or("induct: the body is not a match")?;
-                let over =
-                    crate::ir::proof_steps::induct::over_inner(def, &self.script.defs, &general);
+                let over = crate::ir::proof_steps::induct::over_inner(
+                    def,
+                    &self.script.defs,
+                    &general,
+                    !carried.is_empty(),
+                );
                 if over
                     && (rec.guard.is_some()
                         || crate::ir::proof_steps::induct::drops(def, &self.script.defs))
                 {
-                    return Err(
-                        "induct: a hypothesis over the varied givens is followed only along the parts of a value"
-                            .into(),
-                    );
+                    // The whole-definition scan also sees the outer match.
+                    // Its guard is already in scope in each induction case;
+                    // refuse only hypotheses deferred by a real inner match.
+                    for (arm, case) in arms.iter().zip(cases) {
+                        let stated = crate::ir::proof_steps::induct::case(
+                            def,
+                            &self.script.defs,
+                            &rec,
+                            args,
+                            &v,
+                            &general,
+                            !carried.is_empty(),
+                            arm,
+                            &case.binders,
+                            &case.ihs,
+                            &eq.lhs,
+                            &eq.rhs,
+                        )?;
+                        if stated.over.iter().any(|deferred| *deferred) {
+                            return Err(
+                                "induct: a hypothesis over the varied givens is followed only along the parts of a value"
+                                    .into(),
+                            );
+                        }
+                    }
                 }
                 if rec.guard.is_some() {
                     self.induct_toward_zero(
@@ -1890,6 +2386,7 @@ impl Renderer<'_> {
                             args,
                             &v,
                             &general,
+                            !carried.is_empty(),
                             arm,
                             &case.binders,
                             &case.ihs,
@@ -1932,6 +2429,7 @@ impl Renderer<'_> {
             // to the proofs of the carried hypotheses there. The recursor is
             // applied to the carried hypotheses as they stand outside.
             Proof::InductList {
+                on,
                 var,
                 carried,
                 nil,
@@ -1944,6 +2442,26 @@ impl Renderer<'_> {
                 rhs,
             } => {
                 let lean = super::syntax::aver_name_to_lean;
+                let alias = term::var(var);
+                if let Some(ty) = on.ty() {
+                    alias.set_ty(ty.clone());
+                }
+                let claim = Eqn::new(
+                    term::replace(lhs, on, &alias)?,
+                    term::replace(rhs, on, &alias)?,
+                );
+                let generalized_hyps: Hyps = hyps
+                    .iter()
+                    .map(|(name, e)| {
+                        Ok((
+                            name.clone(),
+                            Eqn::new(
+                                term::replace(&e.lhs, on, &alias)?,
+                                term::replace(&e.rhs, on, &alias)?,
+                            ),
+                        ))
+                    })
+                    .collect::<Result<_, String>>()?;
                 let gs: Vec<String> = general.iter().map(|g| lean(g)).collect();
                 let varying: Vec<&String> = std::iter::once(var).chain(general).collect();
                 let mentions = |e: &Eqn| {
@@ -1954,14 +2472,18 @@ impl Renderer<'_> {
                 };
                 let mut held: Vec<(String, Eqn)> = Vec::new();
                 for name in carried {
-                    let (_, e) = hyps
+                    let (_, e) = generalized_hyps
                         .iter()
                         .rev()
                         .find(|(h, _)| h == name)
                         .ok_or_else(|| format!("listinduct: {name} is not in scope"))?;
                     held.push((name.clone(), e.clone()));
                 }
-                let kept: Hyps = hyps.iter().filter(|(_, e)| !mentions(e)).cloned().collect();
+                let kept: Hyps = generalized_hyps
+                    .iter()
+                    .filter(|(_, e)| !mentions(e))
+                    .cloned()
+                    .collect();
                 let at_case = |x: &Term| -> Result<Hyps, String> {
                     let m = [(var.clone(), x.clone())];
                     let mut scope = kept.clone();
@@ -1977,7 +2499,7 @@ impl Renderer<'_> {
                 for ih in ihs {
                     let mut at = vec![(var.clone(), term::var(tail))];
                     at.extend(general.iter().cloned().zip(ih.at.iter().cloned()));
-                    let e = Eqn::new(term::subst(lhs, &at)?, term::subst(rhs, &at)?);
+                    let e = Eqn::new(term::subst(&claim.lhs, &at)?, term::subst(&claim.rhs, &at)?);
                     stated.push((ih.name.clone(), e));
                 }
                 let outer: Vec<String> = carried
@@ -2027,7 +2549,7 @@ impl Renderer<'_> {
                 for (_, e) in &held {
                     motive.push_str(&format!("{} → ", self.eqn(e)));
                 }
-                motive.push_str(&self.eqn(&eq));
+                motive.push_str(&self.eqn(&claim));
                 let bound: Vec<String> = gs.iter().chain(&hs).cloned().collect();
                 let bound = if bound.is_empty() {
                     String::new()
@@ -2035,15 +2557,17 @@ impl Renderer<'_> {
                     format!("fun {} => ", bound.join(" "))
                 };
                 format!(
-                    "(List.rec (motive := fun {v} => {motive}) ({bound}{base}) (fun {} {} {all} => {bound}{haves}{step}) {v}{}{})",
+                    "(List.rec (motive := fun {v} => {motive}) ({bound}{base}) (fun {} {} {all} => {bound}{haves}{step}) {}{}{})",
                     lean(head),
                     lean(tail),
+                    self.expr(on),
                     gs.iter().map(|g| format!(" {g}")).collect::<String>(),
                     outer.iter().map(|p| format!(" {p}")).collect::<String>(),
                     v = lean(var),
                 )
             }
             Proof::InductLength {
+                structural,
                 var,
                 lhs,
                 rhs,
@@ -2054,7 +2578,18 @@ impl Renderer<'_> {
                 ih,
                 body,
             } => self.induct_on_length(
-                var, lhs, rhs, carried, general, bound, bound_hyp, ih, body, &eq, hyps,
+                *structural,
+                var,
+                lhs,
+                rhs,
+                carried,
+                general,
+                bound,
+                bound_hyp,
+                ih,
+                body,
+                &eq,
+                hyps,
             )?,
             // Each decided comparison becomes a Prop fact and Lean's core
             // decision procedure for linear integer arithmetic closes the
@@ -2162,13 +2697,15 @@ impl Renderer<'_> {
                     .obligation
                     .finite
                     .iter()
+                    .chain(self.local_finite.iter().rev())
                     .find(|(n, _)| n == var)
+                    .cloned()
                     .ok_or_else(|| format!("enum: {var} is not of finite type"))?;
                 let dependent = self.dependent_hyps(var, hyps);
                 let mut discriminants = vec![super::syntax::aver_name_to_lean(var)];
                 discriminants.extend(dependent.iter().cloned());
                 let mut s = format!("(match {} with", discriminants.join(", "));
-                let patterns = self.match_patterns(ty);
+                let patterns = self.match_patterns(&ty);
                 for ((value, pattern), case) in ty.values().iter().zip(patterns).zip(cases) {
                     let scoped = hyps_at(hyps, &[(var.clone(), value.clone())])?;
                     let mut heads = vec![pattern];
@@ -2452,6 +2989,18 @@ impl Renderer<'_> {
             }
             statement = format!("{} = {}", self.expr(&call), self.expr(&body));
             let subject = term::subst(subject, &outer)?;
+            // A nested match can carry the outer match's named equation in
+            // the definition, while the step's body has no such binder.
+            // At a constructor of its subject both matches reduce to the
+            // same arm. Split that subject before comparing all matches:
+            // `simp_all` can otherwise loop on the dependent equations.
+            let same = match &body.node {
+                ResolvedExpr::Match { subject, .. } if matches!(&subject.node, ResolvedExpr::Ident(n) if names.contains(n)) =>
+                {
+                    format!("(first | (cases {} <;> rfl) | {same})", self.expr(subject))
+                }
+                _ => same.to_string(),
+            };
             // A catch-all chosen for a Bool is the branch of that literal.
             let as_literal;
             let pat = match value.as_ref().and_then(term::bool_value) {
@@ -2495,6 +3044,34 @@ impl Renderer<'_> {
                 other => other.to_string(),
             };
         }
+        let joint_equation = super::joint::equation_name(ctx, fn_id);
+        let unfold = if let Some(equation) = joint_equation {
+            let script = super::joint::member_script(ctx, fn_id).expect("joint member");
+            let spec = script
+                .shrinks
+                .iter()
+                .find(|h| h.fn_id == fn_id)
+                .expect("contract");
+            let substitutions: Vec<_> = spec
+                .params
+                .iter()
+                .cloned()
+                .zip(xs.iter().cloned())
+                .collect();
+            let guard = match &spec.guard {
+                Some(g) => format!("{} = true", self.expr(&term::subst(g, &substitutions)?)),
+                None => "True".into(),
+            };
+            binders.push_str(&format!(" (h_joint : {guard})"));
+            names.push("h_joint".into());
+            let args = (0..xs.len())
+                .map(|i| format!("x{i}"))
+                .collect::<Vec<_>>()
+                .join(" ");
+            format!("rw [{equation} {args} h_joint]")
+        } else {
+            format!("unfold {f_name}")
+        };
         let intro = if names.is_empty() {
             String::new()
         } else {
@@ -2517,7 +3094,7 @@ impl Renderer<'_> {
         // recursive function calls the function again. `conv` may close the
         // goal itself, hence `all_goals`.
         self.support.push(format!(
-            "have {name} : {quantified} := (by {intro}(conv => lhs; unfold {f_name}); all_goals ({tactic}))"
+            "have {name} : {quantified} := (by {intro}(conv => lhs; {unfold}); all_goals ({tactic}))"
         ));
         self.unfolds.insert((fn_id, arm, value_key), name.clone());
         Ok((name, extra, unequal))
@@ -2656,12 +3233,14 @@ pub(crate) fn render_cited_facts(body: &str, ctx: &CodegenContext) -> Result<Str
             script,
             ctx,
             laws,
+            raw_laws: Default::default(),
             unfolds: BTreeMap::new(),
             support: Vec::new(),
             generic: true,
             prop_hyps: Vec::new(),
             state_next: true,
             local_laws: Vec::new(),
+            local_finite: Vec::new(),
         };
         let ob = &script.obligation;
         let statement = r.eqn(&Eqn::new(ob.lhs.clone(), ob.rhs.clone()));
@@ -3161,12 +3740,14 @@ fn render_with(
         script,
         ctx,
         laws,
+        raw_laws: Default::default(),
         unfolds: BTreeMap::new(),
         support: Vec::new(),
         generic: false,
         prop_hyps: Vec::new(),
         state_next: true,
         local_laws: Vec::new(),
+        local_finite: Vec::new(),
     };
     let mut hyps = Hyps::new();
     if let Some(p) = &script.obligation.premise {
@@ -3352,4 +3933,95 @@ fn positive_from(subject: &Term, stop: bool, g: &str) -> Result<String, String> 
         }
         _ => return Err("induct: not a count toward zero".into()),
     })
+}
+
+/// Private, proof-carrying lemmas available before a recursive definition.
+/// They use the step equations verbatim, so neither a source theorem emitted
+/// later nor a tactic selected by the termination prover is an assumption.
+pub(crate) fn termination_support(
+    script: &Script,
+    ctx: &CodegenContext,
+) -> Result<(String, String), String> {
+    if matches!(script.proof, Proof::Joint { .. }) {
+        return super::joint_export::export(script, ctx)
+            .map(|code| (code, super::joint::publication_name(ctx, script)));
+    }
+    let mut scripts = crate::proof_kernel::citation_scripts(script, &ctx.proof_ir.law_theorems);
+    scripts.push(script);
+    let prefix = format!(
+        "__aver_termination_{}",
+        script.obligation.ends.expect("termination").0
+    );
+    let names: BTreeMap<String, String> = scripts
+        .iter()
+        .enumerate()
+        .map(|(i, s)| (s.obligation.key.clone(), format!("{prefix}_{i}")))
+        .collect();
+    let raw_laws: std::collections::HashSet<_> = names.keys().cloned().collect();
+    let mut out = Vec::new();
+    for s in scripts {
+        let ob = &s.obligation;
+        if !ob.refined.is_empty() {
+            return Err("termination support reads a refined given".into());
+        }
+        let mut laws = names.clone();
+        for law in &s.laws {
+            if law.fact.is_some()
+                && let Some(name) = law_theorem(&law.key, ctx)
+            {
+                laws.insert(law.key.clone(), name);
+            }
+        }
+        let mut r = Renderer {
+            script: s,
+            ctx,
+            laws,
+            raw_laws: raw_laws.clone(),
+            unfolds: BTreeMap::new(),
+            support: Vec::new(),
+            generic: false,
+            prop_hyps: Vec::new(),
+            state_next: true,
+            local_laws: Vec::new(),
+            local_finite: Vec::new(),
+        };
+        let binders = ob
+            .types
+            .iter()
+            .map(|(n, ty)| format!("({} : {})", aver_name_to_lean(n), type_to_lean(ty)))
+            .collect::<Vec<_>>()
+            .join(" ");
+        let statement = r.eqn(&Eqn::new(ob.lhs.clone(), ob.rhs.clone()));
+        let mut hyps = Vec::new();
+        let guard = if let Some(p) = &ob.premise {
+            hyps.push(("when".into(), Eqn::new(p.clone(), term::boolean(true))));
+            format!(" (h_when : {} = true)", r.expr(p))
+        } else {
+            String::new()
+        };
+        let _fixed = FixedMatches::new(&ctx.lean_match_fixed);
+        let term = r.proof(&s.proof, &hyps)?;
+        let body = Rendered {
+            support: r.support,
+            term,
+        }
+        .tactic();
+        out.push(format!(
+            "private theorem {} {binders}{guard} : {statement} := by\n  {body}",
+            names[&ob.key]
+        ));
+    }
+    Ok((out.join("\n\n"), names[&script.obligation.key].clone()))
+}
+
+/// The real derived termination condition, rendered like an ordinary law.
+pub(super) fn joint_statement(script: &Script, ctx: &CodegenContext) -> String {
+    let ob = &script.obligation;
+    let lhs = emit_expr(&ob.lhs, ctx);
+    let rhs = emit_expr(&ob.rhs, ctx);
+    let equation = format!("({lhs}) = ({rhs})");
+    match &ob.premise {
+        Some(p) => format!("({}) = true → {equation}", emit_expr(p, ctx)),
+        None => equation,
+    }
 }

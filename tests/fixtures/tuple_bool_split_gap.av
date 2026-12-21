@@ -1,0 +1,12 @@
+module TupleBoolSplitGap
+    intent = "Regression: split a Boolean introduced by tuple elimination."
+
+fn choose(state: Tuple<Bool, List<Int>>) -> Int
+    match state
+        (flag, values) -> match flag
+            true -> 1
+            false -> 0
+
+verify choose law nonnegative
+    given state: Tuple<Bool, List<Int>> = [(true, []), (false, [1])]
+    choose(state) >= 0 holds

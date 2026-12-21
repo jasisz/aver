@@ -7,5 +7,5 @@ pub fn verdict(text @ _: AverStr) -> Result<AverStr, AverStr> {
     crate::proof_kernel::cancel_checkpoint();
     let sexp @ _ = crate::proof_kernel::aver_generated::kernel::sexp::readAll(text)?;
     let __arg2 @ _ = crate::proof_kernel::aver_generated::kernel::decode::script(&sexp)?;
-    crate::proof_kernel::aver_generated::kernel::check::checkScript(__arg2)
+    crate::proof_kernel::aver_generated::kernel::citations::checkProof(__arg2)
 }

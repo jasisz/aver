@@ -44,12 +44,12 @@ fn vectors() -> Vec<(Term, i64)> {
 
 /// Sample values for a binder, by the role its name has in the rules: a
 /// vector, an index (below zero, zero, the last of three, just past the
-/// end, far past it), an element, a list, or a literal size.
+/// end, far past it), an element or a default one, a list, or a literal size.
 fn samples(binder: &str) -> Vec<Term> {
     match binder {
         "v" => vectors().into_iter().map(|(v, _)| v).collect(),
         "i" | "j" => [-1, 0, 2, 3, 9].iter().map(|i| int(*i)).collect(),
-        "x" => vec![int(4)],
+        "x" | "d" => vec![int(4)],
         "l" => vec![list(&[]), list(&[1, 2])],
         "n" => vec![int(0), int(3)],
         other => panic!("no samples for {other}"),

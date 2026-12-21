@@ -14,13 +14,13 @@ module Induct
         "its place. A definition may also be opened, though not inducted along, when it calls"
         "itself only directly and every call passes, at one place, a list shorter than the one"
         "there, wherever in its body the call stands. See src/ir/proof_steps/induct.rs."
-    exposes [Call, Place, Varied, ArmCalls, Recursion, selfCalls, recursion, openGate, refuseMutualRecursion, varied, nthTerm, namesCalled]
-    depends [Kernel.Term, Kernel.Subst, Kernel.Proof]
+    exposes [Call, Place, Varied, ArmCalls, Recursion, selfCalls, recursion, openGate, refuseMutualRecursion, varied, nthTerm, namesCalled, component]
+    depends [Kernel.Term, Kernel.Subst, Kernel.Proof, Kernel.Structural]
     effects []
 
 record Call
     args: List<Term>
-    inner: List<String>
+    inner: List<String> // an empty name marks an enclosing inner arm
 
 record ArmCalls
     arm: Arm
@@ -60,9 +60,9 @@ fn selfCalls(t: Term, f: String, bound: List<String>, ds: List<Def>, fuel: Int) 
 
 verify selfCalls
     selfCalls(Term.TCall("f", [Term.TCall("f", [Term.TVar("t")])]), "f", [], [], 0) => Result.Ok([Call(args = [Term.TCall("f", [Term.TVar("t")])], inner = []), Call(args = [Term.TVar("t")], inner = [])])
-    selfCalls(Term.TMatch(Term.TVar("x"), [Arm(pattern = Pat.PCons("h", "t"), body = Term.TCall("f", [Term.TVar("t")]))]), "f", [], [], 0) => Result.Ok([Call(args = [Term.TVar("t")], inner = ["h", "t"])])
+    selfCalls(Term.TMatch(Term.TVar("x"), [Arm(pattern = Pat.PCons("h", "t"), body = Term.TCall("f", [Term.TVar("t")]))]), "f", [], [], 0) => Result.Ok([Call(args = [Term.TVar("t")], inner = ["", "h", "t"])])
     selfCalls(Term.TCall("g", [Term.TInt(1)]), "f", [], [], 0) => Result.Ok([])
-    selfCalls(Term.TCall("orOn", [Term.TVar("h"), Term.TVar("t")]), "any", ["h", "t"], [listAny(), orOn(Term.TCall("any", [Term.TVar("rest")]))], 2) => Result.Ok([Call(args = [Term.TVar("t")], inner = ["h", "t"])])
+    selfCalls(Term.TCall("orOn", [Term.TVar("h"), Term.TVar("t")]), "any", ["h", "t"], [listAny(), orOn(Term.TCall("any", [Term.TVar("rest")]))], 2) => Result.Ok([Call(args = [Term.TVar("t")], inner = ["h", "t", ""])])
     selfCalls(Term.TCall("orOn", [Term.TVar("h"), Term.TVar("t")]), "any", [], [listAny(), orOn(Term.TCall("any", [Term.TVar("rest")]))], 0) => Result.Err("any recurses through orOn, which reaches itself without any")
 
 fn callsAll(xs: List<Term>, f: String, bound: List<String>, ds: List<Def>, fuel: Int) -> Result<List<Call>, String>
@@ -84,10 +84,10 @@ verify callsFields
     callsFields([], "f", [], [], 0) => Result.Ok([])
 
 fn callsArms(arms: List<Arm>, f: String, bound: List<String>, ds: List<Def>, fuel: Int) -> Result<List<Call>, String>
-    ? "Calls of f in match arms, each arm's pattern names added to what is bound."
+    ? "Calls of f in match arms, each arm marked by an empty name and its pattern names added to what is bound. The marker lets a guarded induction defer its hypothesis until the branch is known."
     match arms
         [] -> Result.Ok([])
-        [a, ..rest] -> Result.Ok(List.concat(selfCalls(a.body, f, List.concat(bound, Kernel.Subst.patNames(a.pattern)), ds, fuel)?, callsArms(rest, f, bound, ds, fuel)?))
+        [a, ..rest] -> Result.Ok(List.concat(selfCalls(a.body, f, List.concat(bound, List.prepend("", Kernel.Subst.patNames(a.pattern))), ds, fuel)?, callsArms(rest, f, bound, ds, fuel)?))
 
 verify callsArms
     callsArms([], "f", [], [], 0) => Result.Ok([])
@@ -215,7 +215,7 @@ verify recursion
     recursion(Def(name = "f", params = [Kernel.Term.typed("n", Ty.TyAny)], ret = Ty.TyAny, lets = [], body = Term.TMatch(Term.TOp("<=", Term.TVar("n"), Term.TInt(0)), [Arm(pattern = Pat.PLit(Term.TBool(true)), body = Term.TInt(1)), Arm(pattern = Pat.PLit(Term.TBool(false)), body = Term.TCall("f", [Term.TOp("-", Term.TVar("n"), Term.TInt(1))]))])), []) => Result.Ok(Option.Some(Recursion(at = 0, guard = Option.Some(Term.TOp("<=", Term.TVar("n"), Term.TInt(0))), arms = [ArmCalls(arm = Arm(pattern = Pat.PLit(Term.TBool(true)), body = Term.TInt(1)), calls = []), ArmCalls(arm = Arm(pattern = Pat.PLit(Term.TBool(false)), body = Term.TCall("f", [Term.TOp("-", Term.TVar("n"), Term.TInt(1))])), calls = [Call(args = [Term.TOp("-", Term.TVar("n"), Term.TInt(1))], inner = [])])])))
     recursion(Def(name = "f", params = [Kernel.Term.typed("n", Ty.TyAny)], ret = Ty.TyAny, lets = [], body = Term.TMatch(Term.TOp("<=", Term.TVar("n"), Term.TInt(1)), [Arm(pattern = Pat.PLit(Term.TBool(true)), body = Term.TInt(1)), Arm(pattern = Pat.PLit(Term.TBool(false)), body = Term.TCall("f", [Term.TOp("-", Term.TVar("n"), Term.TInt(1))]))])), []) => Result.Ok(Option.Some(Recursion(at = 0, guard = Option.Some(Term.TOp("<=", Term.TVar("n"), Term.TInt(1))), arms = [ArmCalls(arm = Arm(pattern = Pat.PLit(Term.TBool(true)), body = Term.TInt(1)), calls = []), ArmCalls(arm = Arm(pattern = Pat.PLit(Term.TBool(false)), body = Term.TCall("f", [Term.TOp("-", Term.TVar("n"), Term.TInt(1))])), calls = [Call(args = [Term.TOp("-", Term.TVar("n"), Term.TInt(1))], inner = [])])])))
     recursion(Def(name = "f", params = [], ret = Ty.TyAny, lets = [Kernel.Term.bind("y", Term.TInt(1))], body = Term.TCall("f", [])), []) => Result.Err("f recurses from a local binding")
-    recursion(listAny(), [listAny(), orOn(Term.TCall("any", [Term.TVar("rest")]))]) => Result.Ok(Option.Some(Recursion(at = 0, guard = Option.None, arms = [ArmCalls(arm = Arm(pattern = Pat.PNil, body = Term.TBool(false)), calls = []), ArmCalls(arm = Arm(pattern = Pat.PCons("h", "t"), body = Term.TCall("orOn", [Term.TVar("h"), Term.TVar("t")])), calls = [Call(args = [Term.TVar("t")], inner = [])])])))
+    recursion(listAny(), [listAny(), orOn(Term.TCall("any", [Term.TVar("rest")]))]) => Result.Ok(Option.Some(Recursion(at = 0, guard = Option.None, arms = [ArmCalls(arm = Arm(pattern = Pat.PNil, body = Term.TBool(false)), calls = []), ArmCalls(arm = Arm(pattern = Pat.PCons("h", "t"), body = Term.TCall("orOn", [Term.TVar("h"), Term.TVar("t")])), calls = [Call(args = [Term.TVar("t")], inner = [""])])])))
     recursion(listAny(), [listAny(), orOn(Term.TCall("any", [Term.TList([Term.TVar("first")])]))]) => Result.Err("any recurses on something that is not a part of the value it matches")
     recursion(listAny(), [listAny(), orOn(Term.TMatch(Term.TVar("first"), [Arm(pattern = Pat.PVar("t"), body = Term.TCall("any", [Term.TVar("t")]))]))]) => Result.Err("any recurses on something that is not a part of the value it matches")
     recursion(listAny(), [listAny(), orOn(Term.TMatch(Term.TVar("first"), [Arm(pattern = Pat.PVar("t"), body = Term.TCall("any", [Term.TVar("rest")]))]))]) => Result.Err("substituting rest would capture t")
@@ -411,7 +411,7 @@ fn openGate(d: Def, ds: List<Def>) -> Result<Unit, String>
     ? "Whether steps may open d: its recursion, read through the definitions of ds it calls back through, passes the gate; or every cycle through d passes one whose recursion does (rooted); or every call shortens a list (shortens)."
     match recursion(d, ds)
         Result.Ok(_) -> Result.Ok(Unit)
-        Result.Err(why) -> match Bool.or(rooted(d, ds, ds), shortens(d, ds))
+        Result.Err(why) -> match Bool.or(Bool.or(rooted(d, ds, ds), shortens(d, ds)), nested(d, ds))
             true -> Result.Ok(Unit)
             false -> Result.Err(why)
 
@@ -690,12 +690,23 @@ fn eachNotMutual(todo: List<Def>, ds: List<Def>) -> Result<Unit, String>
     ? "Check each definition in turn."
     match todo
         [] -> Result.Ok(Unit)
-        [d, ..rest] -> match Bool.and(reaches(callees(d, ds), d.name, ds, [], List.len(ds)), Bool.not(rooted(d, ds, ds)))
+        [d, ..rest] -> match Bool.and(reaches(callees(d, ds), d.name, ds, [], List.len(ds)), Bool.not(Bool.or(rooted(d, ds, ds), nested(d, ds))))
             true -> Result.Err("{d.name} is part of a mutual recursion")
             false -> eachNotMutual(rest, ds)
 
 verify eachNotMutual
     eachNotMutual([], []) => Result.Ok(Unit)
+
+fn nested(d: Def, ds: List<Def>) -> Bool
+    ? "The complete component, including every helper cycle, has one structural measure."
+    Kernel.Structural.accepts(component(d.name, ds, ds))
+
+fn component(f: String, todo: List<Def>, ds: List<Def>) -> List<Def>
+    match todo
+        [] -> []
+        [d, ..rest] -> match Bool.and(reachesFrom(f, d.name, ds), reachesFrom(d.name, f, ds))
+            true -> List.prepend(d, component(f, rest, ds))
+            false -> component(f, rest, ds)
 
 fn reaches(frontier: List<String>, target: String, ds: List<Def>, seen: List<String>, fuel: Int) -> Bool
     ? "Whether target is among the definitions reachable from the frontier; fuel is the number of definitions, enough for any path that does not repeat."

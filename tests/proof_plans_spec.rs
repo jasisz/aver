@@ -659,8 +659,11 @@ fn a_standard_plan_closes_a_law_like_a_project_plan() {
 /// kernel refuses the script, while it accepts the proof as written.
 #[test]
 fn the_kernel_refuses_a_wrong_proof_from_a_standard_plan() {
-    let goal = "(steps 16\n (obligation next.comesBackAfterThree ((l (named Light))) (none) (call next (call next (call next (v l)))) (v l))\n (defs\n  (def next ((l (named Light))) (named Light) () (match (v l) (arm (pc Light.Red) (ctor Light.Green)) (arm (pc Light.Green) (ctor Light.Amber)) (arm (pc Light.Amber) (ctor Light.Red)))))\n (consts)\n (sums\n  (sum Light eq (Light.Red) (Light.Amber) (Light.Green)))\n (recs)\n (sigs)\n (laws)\n (proof (refl (v l))))";
-    let answer = aver::proof_std::run("cases", goal).unwrap();
+    let goal = format!(
+        "(steps {}\n (obligation next.comesBackAfterThree (plain) ((l (named Light))) (none) (call next (call next (call next (v l)))) (v l))\n (defs\n  (def next ((l (named Light))) (named Light) () (match (v l) (arm (pc Light.Red) (ctor Light.Green)) (arm (pc Light.Green) (ctor Light.Amber)) (arm (pc Light.Amber) (ctor Light.Red)))))\n (consts)\n (sums\n  (sum Light eq (Light.Red) (Light.Amber) (Light.Green)))\n (recs)\n (sigs)\n (shrinks)\n (laws)\n (proof (refl (v l))))",
+        aver::ir::proof_steps::FORMAT_VERSION
+    );
+    let answer = aver::proof_std::run("cases", &goal).unwrap();
     let proof = answer
         .strip_prefix("proof\n")
         .unwrap_or_else(|| panic!("the plan did not write a proof: {answer}"));
@@ -678,7 +681,7 @@ fn the_kernel_refuses_a_wrong_proof_from_a_standard_plan() {
     let refused = aver::proof_kernel::verdict(&wrong).expect_err("a wrong step must be refused");
     assert!(refused.starts_with("step proof/enum.0"), "{refused}");
     // A plan the library does not have refuses, it does not guess.
-    let none = aver::proof_std::run("nope", goal).unwrap();
+    let none = aver::proof_std::run("nope", &goal).unwrap();
     assert_eq!(none, "refused\nKernel.Std has no plan nope");
 }
 
@@ -758,21 +761,24 @@ fn a_plan_may_return_a_script_whose_auto_nodes_the_automatic_steps_close() {
 /// `#N` the compiler fills in, and says where it stops.
 #[test]
 fn the_standard_library_runs_a_script_by_asking_for_its_auto_nodes() {
-    let goal = "(steps 16 (obligation k ((xs (list int))) (none) (v xs) (v xs)) (defs) (consts) (sums) (recs) (sigs) (laws) (proof (refl (v xs))))";
+    let goal = format!(
+        "(steps {} (obligation k (plain) ((xs (list int))) (none) (v xs) (v xs)) (defs) (consts) (sums) (recs) (sigs) (shrinks) (laws) (proof (refl (v xs))))",
+        aver::ir::proof_steps::FORMAT_VERSION
+    );
     let script = "(split xs h t (auto) (auto))";
-    let first = aver::proof_std::run_script(goal, script, "(answers)").unwrap();
+    let first = aver::proof_std::run_script(&goal, script, "(answers)").unwrap();
     assert_eq!(
         first,
         "ask\nauto\n(sub () (from) (hyps) (none) (list) (list))"
     );
     let answers = "(answers (a \"auto\\n(sub () (from) (hyps) (none) (list) (list))\" (closed 0)))";
-    let second = aver::proof_std::run_script(goal, script, answers).unwrap();
+    let second = aver::proof_std::run_script(&goal, script, answers).unwrap();
     assert_eq!(
         second,
         "ask\nauto\n(sub ((h int) (t (list int))) (from (h head xs) (t tail xs)) (hyps) (none) (bi List.prepend (v h) (v t)) (bi List.prepend (v h) (v t)))"
     );
     let refused =
-        aver::proof_std::run_script(goal, "(split xs xs t (auto) (auto))", "(answers)").unwrap();
+        aver::proof_std::run_script(&goal, "(split xs xs t (auto) (auto))", "(answers)").unwrap();
     assert_eq!(refused, "refused\nSplit(xs): the name xs is already taken");
 }
 

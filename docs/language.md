@@ -322,7 +322,7 @@ Each explanation must return `Bool`. It may call a normal function whose `match`
 
 A recursive explanation can guide induction when it has a checked structural descent on a list, or a native, checked integer countdown (including floor division by a positive literal). The recursive step must establish the original guard and any earlier reason premises for its own arguments. This is ordinary function recursion.
 
-`because` entries are ordered, so the proof of a later fact can use the earlier ones. The optional `using [function.law, Module.function.law]` list selects an unordered set of lemmas. Leaving it out keeps automatic selection, and `using []` selects none. A name `function.law` is a law of the citing law's own module, and `Module.function.law` a law of a module it depends on. Laws may not cite each other in a circle, directly or through other laws: `aver check` refuses it, because each law's proof would take the other as given. Ordinary local bindings may appear between these clauses. They remain expression shortcuts and are not assertions.
+`because` entries are ordered, so the proof of a later fact can use the earlier ones. The optional `using [function.law, Module.function.law]` list selects an unordered set of lemmas. Leaving it out keeps automatic selection, and `using []` selects none. A name `function.law` is a law of the citing law's own module, and `Module.function.law` a law of a module it depends on. Laws may cite each other in a circle only when each of them is about a function with a `shrinks` law and none of them is a `shrinks` law itself: they are then proved together, and a cited law is taken as given only where the measure is smaller. `aver check` refuses every other circle, because each law's proof would take the other as given. Ordinary local bindings may appear between these clauses. They remain expression shortcuts and are not assertions.
 
 An optional `induction x` line names the given the induction follows. When the claim passes `x` to the law's own function at the place it recurses on, the induction follows that function's recursion. This matters when the claim passes that function different givens there: in `append(append(xs, ys), zs) => append(xs, append(ys, zs))`, `append` recurses on its first argument and receives `xs` in one call and `ys` in another. When the function never receives `x` there, as `sum(List.concat(xs, [y])) => total(xs) + y` passes `sum` a joined list, and `x` is a list, `induction x` is induction on the list itself: the claim at `[]`, then at `h` in front of `t` with the claim at `t` as a hypothesis. Without the line, `aver proof` first follows the function's recursion, trying each given it recurses on in turn, then tries induction on each list given the function does not recurse on but some recursive function in the claim does (as written, or inside a function the claim calls that does not itself recurse), and keeps the first under which the proof closes; failing those, it follows another recursive function the claim passes a given, as `lt(i, S(add(i, m)))` closes along `add` on `i`. It then hints the line that would make it go straight there (``hint: steps closed it by trying each given in turn; add `induction xs` to go straight to it``); with the line, it follows only that given. A law has at most one such line, and it must name one of the law's givens. `aver format` puts it after `because` and `using`, as the last line before the claim:
 
@@ -335,6 +335,65 @@ verify append law appendAssoc
     induction xs
     append(append(xs, ys), zs) => append(xs, append(ys, zs))
 ```
+
+A recursive function whose termination is not one of Aver's automatic
+structural or countdown cases may state an explicit termination law with
+`shrinks`. The clause is either one expression on the same line or an
+indented, nonempty list of expressions:
+
+```aver
+verify count law ends
+    when i <= limit
+    shrinks limit - i
+
+verify grown law ends
+    shrinks
+        unlit(values) + unlit(reached)
+        pending(changed)
+        List.len(todo)
+        2
+```
+
+Every entry has type `Int` and must be at least zero whenever the law's
+`when` holds. Compare entries from the top. The first entry that changes must
+decrease. Later entries may then grow. If every entry stays the same, the call
+does not meet the law. The guard must hold on entry and at every recursive
+call. A law without `when` has the guard `true`.
+
+The quantified names are the function's parameters. Optional `given` lines
+only provide `aver verify` examples for those existing parameters; they do not
+introduce names and they never prove or close the law. With no complete set of
+parameter samples the termination law is reported as untested by `verify`.
+Within its normal per-case budget, `verify` checks every recursive call reached
+by each sample, including calls in eager bindings and call arguments. A failed
+sample names the call line and measure entry and reports the before and after
+values; a failed recursive guard is named separately.
+
+`aver proof` derives one universal obligation for every recursive call place,
+under that place's `match` branches. In a mutually recursive group each member
+using the explicit measure has its own `shrinks` law, all with the same number
+of entries. The final entry is an explicit integer phase number; Aver does not
+infer it. Measure and guard helpers must be pure and must already pass Aver's
+ordinary termination check. A closed termination law lets proof backends
+unfold the function, only under its guard; an open or missing law changes
+nothing. `using [...]` offers ordinary closed laws to that function's termination
+obligations. Outside citations must not depend, even transitively, on its
+recursive group. Naming a result law of the same group instead asks the Aver
+backend to check the result and `shrinks` together: access to each call is
+proved before its result facts are available, and every selected result law
+is checked at every exit. The first version requires result laws ending in
+`holds`, with exactly their function's parameters as givens. See
+[joint result laws](joint-shrinks.md) for the limits and helper policy.
+A termination law cannot also contain law locals, `because`, `induction`, or
+`by`. Outside this contextual position, `shrinks` remains an ordinary identifier.
+
+Proof case analysis can open a tuple pattern in ordinary laws and in termination
+obligations. There is one case, with a fresh variable of the declared type for
+each field, in order; the fields need not have finite types. Nested tuples are
+opened one at a time. The Aver kernel derives the field types from the subject
+and checks the arity, freshness, and complete tuple equation independently.
+Lean checks the same step through its product eliminator.
+
  The first proof implementation targets Lean; see [law explanations](lean.md#law-explanations-in-aver) for the obligations, diagnostics and limits.
 
 `verify` is deterministic, not random. Regular cases run exactly as written. `verify ... law ...` expands the cartesian product of the explicit `given` domains, capped at `10_000` cases. A project that needs more says so in `aver.toml`: `[verify] max-cases` for the whole project, or `max-cases` in a `[[verify.costly]]` entry for the blocks of one function.

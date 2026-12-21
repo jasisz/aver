@@ -1,0 +1,16 @@
+module NestedVectorEqualityGap
+    intent = "Boolean equality on a vector of nested recursive values must reflect value equality."
+
+type Tree
+    Leaf(Int)
+    Branch(Vector<Tree>)
+
+fn same(left: Vector<Tree>, right: Vector<Tree>) -> Bool
+    left == right
+
+verify same law values
+    given left: Vector<Tree> = [Vector.fromList([]), Vector.fromList([Tree.Leaf(0)])]
+    given right: Vector<Tree> = [Vector.fromList([]), Vector.fromList([Tree.Leaf(0)])]
+    when same(left, right)
+    using []
+    left => right

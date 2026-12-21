@@ -1,0 +1,86 @@
+module NestedRecursion
+    intent = "Structural descent through a container in a constructor, including a helper cycle."
+
+type Tree
+    Leaf
+    Node(Vector<Tree>)
+
+fn size(t: Tree) -> Int
+    match t
+        Tree.Leaf -> 1
+        Tree.Node(xs) -> sizeAll(List.fromVector(xs))
+
+fn sizeAll(xs: List<Tree>) -> Int
+    match xs
+        [] -> 0
+        [x, ..rest] -> size(x) + sizeAll(rest)
+
+verify size law leaf
+    given unused: Int = [0]
+    size(Tree.Leaf) => 1
+
+verify size law nested
+    given offset: Int = [0, 3]
+    size(Tree.Node(Vector.fromList([Tree.Leaf, Tree.Node(Vector.fromList([Tree.Leaf]))]))) + offset => 2 + offset
+
+verify size law positive
+    given tree: Tree = [Tree.Leaf, Tree.Node(Vector.fromList([])), Tree.Node(Vector.fromList([Tree.Leaf]))]
+    induction tree
+    size(tree) >= 0 => true
+
+fn covered(marker: Int, tree: Tree) -> Bool
+    match tree
+        Tree.Leaf -> true
+        Tree.Node(xs) -> coveredAll(marker, List.fromVector(xs))
+
+fn coveredAll(marker: Int, trees: List<Tree>) -> Bool
+    match trees
+        [] -> true
+        [tree, ..rest] -> Bool.and(covered(marker, tree), coveredAll(marker, rest))
+
+verify covered law always
+    given marker: Int = [0, 3]
+    given tree: Tree = [Tree.Leaf, Tree.Node(Vector.fromList([])), Tree.Node(Vector.fromList([Tree.Leaf]))]
+    induction tree
+    covered(marker, tree) holds
+
+type Rose
+    Tip
+    Branch(List<Rose>)
+
+fn count(t: Rose) -> Int
+    match t
+        Rose.Tip -> 1
+        Rose.Branch(xs) -> 1 + countAll(xs)
+
+fn countAll(xs: List<Rose>) -> Int
+    match xs
+        [] -> 0
+        [x, ..rest] -> count(x) + countAll(rest)
+
+verify count law nested
+    given offset: Int = [0, 3]
+    count(Rose.Branch([Rose.Tip, Rose.Branch([])])) + offset => 3 + offset
+
+verify count law positive
+    given tree: Rose = [Rose.Tip, Rose.Branch([]), Rose.Branch([Rose.Tip])]
+    induction tree
+    count(tree) >= 1 => true
+
+fn total(t: Tree) -> Int
+    match t
+        Tree.Leaf -> 1
+        Tree.Node(xs) -> through(xs)
+
+fn through(xs: Vector<Tree>) -> Int
+    items = List.fromVector(xs)
+    walk(items)
+
+fn walk(xs: List<Tree>) -> Int
+    match xs
+        [] -> 0
+        [x, ..rest] -> total(x) + walk(rest)
+
+verify total law nested
+    given offset: Int = [0, 3]
+    total(Tree.Node(Vector.fromList([Tree.Leaf, Tree.Node(Vector.fromList([Tree.Leaf]))]))) + offset => 2 + offset

@@ -1,0 +1,71 @@
+module NestedBuiltinSums
+    intent = "Existing constructor cases also split nested Option and Result matches."
+
+fn optional(answer: Option<Int>, flag: Bool) -> Int
+    match flag
+        true -> match answer
+            Option.None -> 0
+            Option.Some(_) -> 0
+        false -> 0
+
+verify optional law zero
+    given answer: Option<Int> = [Option.None, Option.Some(7)]
+    given flag: Bool = [false, true]
+    using []
+    optional(answer, flag) => 0
+
+fn result(answer: Result<Int, String>, flag: Bool) -> Int
+    match flag
+        true -> match answer
+            Result.Ok(_) -> 0
+            Result.Err(_) -> 0
+        false -> 0
+
+verify result law zero
+    given answer: Result<Int, String> = [Result.Ok(7), Result.Err("no")]
+    given flag: Bool = [false, true]
+    using []
+    result(answer, flag) => 0
+
+fn visit(one: Int, lines: Vector<List<Int>>, left: Int) -> Int
+    match left <= 0
+        true -> 0
+        false -> match Vector.get(lines, one)
+            Option.None -> 0
+            Option.Some(next) -> visits(next, lines, left - 1)
+
+fn visits(todo: List<Int>, lines: Vector<List<Int>>, left: Int) -> Int
+    match todo
+        [] -> 0
+        [first, ..rest] -> visit(first, lines, left) + visits(rest, lines, left)
+
+fn remaining(left: Int) -> Int
+    ? "The number of graph edges still allowed, clipped at zero."
+    Int.max(left, 0)
+
+verify remaining law nonnegative
+    given left: Int = [-1, 0, 1]
+    using []
+    remaining(left) >= 0 holds
+
+verify visit law ends
+    using [remaining.nonnegative]
+    shrinks
+        remaining(left)
+        0
+        0
+
+verify visits law ends
+    using [remaining.nonnegative]
+    shrinks
+        remaining(left)
+        List.len(todo) + 1
+        0
+
+verify visit law exhausted
+    given one: Int = [0, 1]
+    given lines: Vector<List<Int>> = [Vector.fromList([]), Vector.fromList([[0]])]
+    given left: Int = [-1, 0]
+    when left <= 0
+    using []
+    visit(one, lines, left) => 0

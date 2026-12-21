@@ -689,6 +689,15 @@ impl Reader {
                                 types.insert(hd.clone(), (**elem).clone());
                                 types.insert(tl.clone(), Type::List(elem.clone()));
                             }
+                            if let (SplitCtor::Tuple, Some(Type::Tuple(fields))) = (&ctor, on.ty())
+                            {
+                                if fields.len() != binders.len() {
+                                    return Err("tuple split: one binder per field".into());
+                                }
+                                self.var_types
+                                    .borrow_mut()
+                                    .extend(binders.iter().cloned().zip(fields.iter().cloned()));
+                            }
                             cases.push(SplitCase {
                                 ctor,
                                 binders,
@@ -735,7 +744,7 @@ impl Reader {
                         .collect::<Result<_, _>>()?,
                 }
             }
-            ("listinduct", [Sx::Atom(v), l, r, rest @ ..]) => {
+            ("listinduct", [on, Sx::Atom(v), l, r, rest @ ..]) => {
                 let (carried, [n, ht, gs, hs, c]) = self.carried(rest)? else {
                     return Err(bad());
                 };
@@ -744,6 +753,7 @@ impl Reader {
                     _ => return Err(bad()),
                 };
                 Proof::InductList {
+                    on: self.term(on)?,
                     var: v.clone(),
                     lhs: self.term(l)?,
                     rhs: self.term(r)?,
@@ -760,7 +770,7 @@ impl Reader {
                     cons: Box::new(self.proof(c)?),
                 }
             }
-            ("leninduct", [Sx::Atom(v), l, r, rest @ ..]) => {
+            (kind @ ("leninduct" | "sizeinduct"), [Sx::Atom(v), l, r, rest @ ..]) => {
                 let (carried, [gs, names, c]) = self.carried(rest)? else {
                     return Err(bad());
                 };
@@ -770,6 +780,7 @@ impl Reader {
                 };
                 self.var_types.borrow_mut().insert(bound.clone(), Type::Int);
                 Proof::InductLength {
+                    structural: kind == "sizeinduct",
                     var: v.clone(),
                     lhs: self.term(l)?,
                     rhs: self.term(r)?,
@@ -781,6 +792,11 @@ impl Reader {
                     body: Box::new(self.proof(c)?),
                 }
             }
+            ("subterm", [small, large, hs]) => Proof::Subterm {
+                smaller: self.term(small)?,
+                larger: self.term(large)?,
+                hyps: self.names(hs)?,
+            },
             ("listcases", [Sx::Atom(v), l, r, n, ht, c]) => {
                 let (head, tail) = match self.items(ht)? {
                     [Sx::Atom(h), Sx::Atom(t)] => (h.clone(), t.clone()),
@@ -859,6 +875,7 @@ impl Reader {
         Ok(match ctor {
             "nil" => SplitCtor::Nil,
             "cons" => SplitCtor::Cons,
+            "tuple" => SplitCtor::Tuple,
             "else" => SplitCtor::Other,
             "lit" => match lits.get(i).map(|k| &k.node) {
                 Some(ResolvedExpr::Literal(l)) => SplitCtor::Lit(l.clone()),

@@ -28,6 +28,9 @@ use crate::value::{Value, aver_repr, list_from_vec};
 use crate::verify_law::expand::{ExpandedCase, ExpansionMode, expand_law_cases};
 use crate::vm;
 
+mod law_helpers;
+use law_helpers::VerifyHelper;
+
 /// Replace `block.cases` with the hostile expansion of its law template,
 /// then layer effect-side hostile on top: each case is multiplied by the
 /// cartesian product of `(method, profile)` adversarial responses for
@@ -834,6 +837,10 @@ fn prepare_prechecked_items_vm(
     if laws_only {
         verify_blocks.retain(|block| matches!(block.kind, VerifyKind::Law(_)));
     }
+    let dep_modules = loaded
+        .iter()
+        .map(crate::codegen::ModuleInfo::from_loaded)
+        .collect::<Vec<_>>();
     let plans = build_verify_vm_plans(&mut items, &verify_blocks);
     if plans.is_empty() {
         return Ok(PreparedVmVerify {
@@ -847,10 +854,6 @@ fn prepare_prechecked_items_vm(
     // schedulable. The resulting VM is an immutable base for case forks, and
     // retaining it lets us drop the otherwise quadratic collection of cloned
     // dependency ASTs before case execution starts.
-    let dep_modules = loaded
-        .iter()
-        .map(crate::codegen::ModuleInfo::from_loaded)
-        .collect::<Vec<_>>();
     let lowered = lower_verify_items(&mut items, &dep_modules, &capabilities);
     let mut arena = Arena::new();
     vm::register_service_types(&mut arena);
@@ -1386,6 +1389,7 @@ fn run_verify_for_items_vm_with_loaded_impl(
         }
     }
 
+    let dep_modules = crate::source::loaded_to_module_info(&loaded);
     let plans = build_verify_vm_plans(&mut items, &verify_blocks);
 
     let mut arena = Arena::new();
@@ -1396,7 +1400,6 @@ fn run_verify_for_items_vm_with_loaded_impl(
     // the playground's multi-file programs would hit the same
     // "missing VM symbol for exposed function" path that the disk path
     // hit before the fix.
-    let dep_modules = crate::source::loaded_to_module_info(&loaded);
     let lowered = lower_verify_items(&mut items, &dep_modules, &tc_result.capabilities);
     let (code, globals) = vm::compile_program_with_loaded_modules(
         &lowered.resolved_items,
@@ -1446,9 +1449,9 @@ pub(crate) fn format_type_errors(errors: &[crate::types::checker::TypeError]) ->
 
 #[derive(Clone)]
 struct VmVerifyCaseFns {
-    left: String,
-    right: String,
-    guard: Option<String>,
+    left: VerifyHelper,
+    right: VerifyHelper,
+    guard: Option<VerifyHelper>,
 }
 
 #[derive(Clone)]
@@ -1519,14 +1522,7 @@ pub(crate) fn make_verify_helper(
     expr: Spanned<Expr>,
     wrap_result: bool,
 ) -> TopLevel {
-    let body_expr = if wrap_result {
-        Spanned::new(
-            Expr::Constructor("Result.Ok".to_string(), Some(crate::ast::Shared::new(expr))),
-            line,
-        )
-    } else {
-        expr
-    };
+    let body_expr = wrap_verify_expr(expr, line, wrap_result);
 
     TopLevel::FnDef(FnDef {
         name,
@@ -1540,40 +1536,57 @@ pub(crate) fn make_verify_helper(
     })
 }
 
+fn wrap_verify_expr(expr: Spanned<Expr>, line: usize, wrap_result: bool) -> Spanned<Expr> {
+    if wrap_result {
+        Spanned::new(
+            Expr::Constructor("Result.Ok".to_string(), Some(crate::ast::Shared::new(expr))),
+            line,
+        )
+    } else {
+        expr
+    }
+}
+
 fn build_verify_vm_plans(
     items: &mut Vec<TopLevel>,
     verify_blocks: &[VerifyBlock],
 ) -> Vec<VmVerifyPlan> {
     let mut plans = Vec::with_capacity(verify_blocks.len());
+    let mut helpers = VerifyHelpers::default();
 
     for (block_idx, block) in verify_blocks.iter().enumerate() {
         let mut case_plans = Vec::with_capacity(block.cases.len());
+        let mut indexed = law_helpers::indexed_cases(items, block, block_idx);
         let sample_guards = match &block.kind {
             VerifyKind::Law(law) => Some(&law.sample_guards),
             VerifyKind::Cases => None,
         };
 
         for (case_idx, (left_expr, right_expr)) in block.cases.iter().cloned().enumerate() {
+            if let Some(case) = indexed[case_idx].take() {
+                case_plans.push(case);
+                continue;
+            }
             let prefix = format!("__verify_{}_{}_{}", block.fn_name, block_idx, case_idx);
-            let left_name = format!("{}_left", prefix);
-            let right_name = format!("{}_right", prefix);
             let left_expr = if block.trace {
                 strip_trace_projection(left_expr)
             } else {
                 left_expr
             };
-            items.push(make_verify_helper(
-                left_name.clone(),
+            let left_name = helpers.add(
+                items,
+                format!("{}_left", prefix),
                 block.line,
                 left_expr,
                 true,
-            ));
-            items.push(make_verify_helper(
-                right_name.clone(),
+            );
+            let right_name = helpers.add(
+                items,
+                format!("{}_right", prefix),
                 block.line,
                 right_expr,
                 true,
-            ));
+            );
 
             // Guard generation. For hostile-profile cases, regenerate
             // the guard from `law.when` with effect-given names rebound
@@ -1584,20 +1597,19 @@ fn build_verify_vm_plans(
             let guard_expr = guard_for_case(block, case_idx)
                 .or_else(|| sample_guards.and_then(|gs| gs.get(case_idx)).cloned());
             let guard_name = guard_expr.map(|guard_expr| {
-                let name = format!("{}_guard", prefix);
-                items.push(make_verify_helper(
-                    name.clone(),
+                helpers.add(
+                    items,
+                    format!("{}_guard", prefix),
                     block.line,
                     guard_expr,
                     false,
-                ));
-                name
+                )
             });
 
             case_plans.push(VmVerifyCaseFns {
-                left: left_name,
-                right: right_name,
-                guard: guard_name,
+                left: VerifyHelper::plain(left_name),
+                right: VerifyHelper::plain(right_name),
+                guard: guard_name.map(VerifyHelper::plain),
             });
         }
 
@@ -1610,6 +1622,40 @@ fn build_verify_vm_plans(
     plans
 }
 
+/// Line, whether the result is wrapped, and the body as `Debug` prints it.
+type HelperBucket = (usize, bool, String);
+
+/// Share code for repeated sample expressions, never their evaluated values.
+/// Cartesian samples and `because` blocks often repeat a guard or a result
+/// thousands of times. Giving each copy a function can exhaust the VM's
+/// function operands even though the program itself is small.
+#[derive(Default)]
+struct VerifyHelpers {
+    // Keep locations and type annotations in the key. Debug is a conservative
+    // bucket key; AST equality also checks every reuse.
+    by_body: HashMap<HelperBucket, Vec<(Spanned<Expr>, String)>>,
+}
+
+impl VerifyHelpers {
+    fn add(
+        &mut self,
+        items: &mut Vec<TopLevel>,
+        name: String,
+        line: usize,
+        expr: Spanned<Expr>,
+        wrap_result: bool,
+    ) -> String {
+        let key = (line, wrap_result, format!("{expr:?}"));
+        let bucket = self.by_body.entry(key).or_default();
+        if let Some((_, name)) = bucket.iter().find(|(body, _)| body == &expr) {
+            return name.clone();
+        }
+        bucket.push((expr.clone(), name.clone()));
+        items.push(make_verify_helper(name.clone(), line, expr, wrap_result));
+        name
+    }
+}
+
 /// Lower the checked verify program with the stages `aver run` applies
 /// after the front door, the case helpers from [`build_verify_vm_plans`]
 /// included, so a case runs the code `aver run` would run for the same
@@ -1618,7 +1664,7 @@ fn build_verify_vm_plans(
 /// The `last_use` + alias facts are what this buys the VM: with them a
 /// `Map.set` / `Vector.set` on a dead, unshared local changes the
 /// container in place instead of copying it. That is sound across cases
-/// because each case half and guard is its own function, called afresh
+/// because each case half and guard calls its helper function afresh
 /// on the shared base VM: a value one case builds is never a local of
 /// another, and anything both can reach (a constant, a global, a value
 /// read out of another container) is aliased or not dead, which is
@@ -2051,28 +2097,21 @@ fn interp_value_to_str(value: &Value) -> Option<String> {
 
 fn vm_call_verify_helper(
     machine: &mut vm::VM,
-    fn_name: &str,
+    helper: &VerifyHelper,
+    limit: u64,
+    steps: &mut u64,
 ) -> Result<VmVerifyEval, VerifyCallFailure> {
-    let value = machine
-        .run_named_function(fn_name, &[])?
-        .to_value(&machine.arena);
+    let value = helper.call(machine, limit, steps)?;
 
     match value {
         Value::Ok(inner) => Ok(VmVerifyEval::Value(*inner)),
         Value::Err(inner) => Ok(VmVerifyEval::ErrProp(*inner)),
         other => Err(VerifyCallFailure::Error(format!(
             "verify helper '{}' returned unexpected shape: {}",
-            fn_name,
+            helper.name,
             aver_repr(&other)
         ))),
     }
-}
-
-fn vm_call_guard_helper(machine: &mut vm::VM, fn_name: &str) -> Result<Value, VerifyCallFailure> {
-    machine
-        .run_named_function(fn_name, &[])
-        .map_err(VerifyCallFailure::from)
-        .map(|value| value.to_value(&machine.arena))
 }
 
 fn dotted_path_from_expr(expr: &Expr) -> Option<String> {
@@ -2513,8 +2552,7 @@ fn run_verify_vm_cases(
         machine.set_trace_root_fn_id(root_fn_id);
 
         if let Some(guard_name) = &case_fns.guard {
-            let guard_result = vm_call_guard_helper(machine, guard_name);
-            case_steps = case_steps.max(machine.last_step_count());
+            let guard_result = guard_name.call(machine, budget.limit, &mut case_steps);
             note_turn_overrun(machine, budget, idx, &case_str, &mut turn_overruns);
             // Drain any trace events emitted while the guard ran so
             // they don't bleed into the case's trace assertions. The
@@ -2655,8 +2693,8 @@ fn run_verify_vm_cases(
         // with typecheck + proof. We discard the buffered events for
         // non-trace blocks — they're only consumed by the trace
         // projection path below.
-        let left_result = vm_call_verify_helper(machine, &case_fns.left);
-        case_steps = case_steps.max(machine.last_step_count());
+        let left_result =
+            vm_call_verify_helper(machine, &case_fns.left, budget.limit, &mut case_steps);
         note_turn_overrun(machine, budget, idx, &case_str, &mut turn_overruns);
         let (lhs_trace_events, lhs_trace_coords): (
             Vec<Value>,
@@ -2678,8 +2716,8 @@ fn run_verify_vm_cases(
             block.trace,
         );
 
-        let right_result = vm_call_verify_helper(machine, &case_fns.right);
-        case_steps = case_steps.max(machine.last_step_count());
+        let right_result =
+            vm_call_verify_helper(machine, &case_fns.right, budget.limit, &mut case_steps);
         note_turn_overrun(machine, budget, idx, &case_str, &mut turn_overruns);
 
         if has_stubs {
@@ -2843,6 +2881,30 @@ mod tests {
     }
 
     #[test]
+    fn repeated_verify_helpers_preserve_wrappers_and_source_locations() {
+        let mut helpers = VerifyHelpers::default();
+        let mut items = Vec::new();
+        let expr = Spanned::new(Expr::Literal(Literal::Bool(true)), 7);
+        assert_eq!(
+            helpers.add(&mut items, "first".into(), 7, expr.clone(), true),
+            "first"
+        );
+        assert_eq!(
+            helpers.add(&mut items, "again".into(), 7, expr.clone(), true),
+            "first"
+        );
+        assert_eq!(
+            helpers.add(&mut items, "guard".into(), 7, expr.clone(), false),
+            "guard"
+        );
+        assert_eq!(
+            helpers.add(&mut items, "elsewhere".into(), 8, expr, true),
+            "elsewhere"
+        );
+        assert_eq!(items.len(), 3);
+    }
+
+    #[test]
     fn collect_effect_profile_returns_cartesian_for_unfixed_effects() {
         let src = "module M\n    effects [Time.now, Random.int]\n\nfn f() -> Int\n    ? \"toy\"\n    ! [Time.now, Random.int]\n    1\n";
         let items = parse_source(src);
@@ -2867,6 +2929,7 @@ mod tests {
                 using: None,
                 induction: None,
                 by_plan: None,
+                shrinks: None,
                 sample_guards: vec![],
             })),
             trace: true,
@@ -2918,6 +2981,7 @@ mod tests {
                 using: None,
                 induction: None,
                 by_plan: None,
+                shrinks: None,
                 sample_guards: vec![],
             })),
             trace: true,
@@ -2965,6 +3029,7 @@ mod tests {
                 using: None,
                 induction: None,
                 by_plan: None,
+                shrinks: None,
                 sample_guards: vec![],
             })),
             trace: false, // no trace, still law → still gets effect-side
@@ -3003,6 +3068,7 @@ mod tests {
                 using: None,
                 induction: None,
                 by_plan: None,
+                shrinks: None,
                 sample_guards: vec![],
             })),
             trace: true,
@@ -3037,6 +3103,7 @@ mod tests {
                 using: None,
                 induction: None,
                 by_plan: None,
+                shrinks: None,
                 sample_guards: vec![],
             })),
             trace: true,
@@ -3260,6 +3327,7 @@ verify currentYear trace
                     using: None,
                     induction: None,
                     by_plan: None,
+                    shrinks: None,
                     sample_guards: vec![],
                 })),
                 trace: true,
@@ -3351,6 +3419,7 @@ verify currentYear trace
                 using: None,
                 induction: None,
                 by_plan: None,
+                shrinks: None,
                 sample_guards: vec![],
             })),
             trace: false,

@@ -1,0 +1,18 @@
+module NestedLiteralJoint
+    intent = "An integer field of a list match selects an exhaustive literal split."
+
+fn consume(xs: List<Int>) -> List<Int>
+    match xs
+        [] -> []
+        [tag, ..rest] -> match tag
+            0 -> consume(consume(rest))
+            1 -> rest
+            _ -> []
+
+verify consume law bounded
+    given xs: List<Int> = [[], [0], [1, 7], [9, 8], [0, 1, 1, 7]]
+    List.len(consume(xs)) <= List.len(xs) holds
+
+verify consume law ends
+    using [consume.bounded]
+    shrinks List.len(xs)

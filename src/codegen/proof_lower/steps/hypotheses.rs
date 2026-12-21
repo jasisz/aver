@@ -112,12 +112,34 @@ impl Env<'_> {
     /// normal form, cut in; a contradiction linear arithmetic finds with
     /// them closes the case.
     fn refute_by_lengths(&mut self, absurd: &dyn Fn(Proof) -> Proof) -> Option<Proof> {
-        let lists: Vec<(String, Eqn)> = self
+        let lists: Vec<(Proof, Eqn)> = self
             .hyps
             .iter()
-            .filter(|(_, e)| term::bool_value(&e.rhs).is_none())
+            .filter_map(|(name, e)| {
+                if term::bool_value(&e.rhs).is_none() {
+                    return Some((Proof::Hyp(name.clone()), e.clone()));
+                }
+                // A Boolean equality is the same list equation once its
+                // lawful equality instance is checked by EqOfBeq. In
+                // particular, a stated cons == [] cannot survive a split.
+                let ResolvedExpr::BinOp(BinOp::Eq, a, b) = &e.lhs.node else {
+                    return None;
+                };
+                if term::bool_value(&e.rhs) != Some(true)
+                    || !(self.beq_is_equality(a) || self.beq_is_equality(b))
+                {
+                    return None;
+                }
+                Some((
+                    Proof::Rule {
+                        rule: WallRule::EqOfBeq,
+                        subst: vec![("a".into(), canon(a)), ("b".into(), canon(b))],
+                        premises: vec![Proof::Hyp(name.clone())],
+                    },
+                    Eqn::new(canon(a), canon(b)),
+                ))
+            })
             .filter(|(_, e)| is_list(&e.lhs) || is_list(&e.rhs))
-            .cloned()
             .collect();
         // A comparison of Ints stated true that reads the length of a list
         // (`List.len(List.prepend(p, t)) == List.len(us)`, which a `when`
@@ -131,7 +153,7 @@ impl Env<'_> {
         let marks = (self.laws.len(), self.used.len(), self.used_consts.len());
         let eqs = length_equations();
         let mut cuts: Vec<(String, Term, Proof)> = Vec::new();
-        for (name, e) in lists {
+        for (equal, e) in lists {
             let (l, r) = (canon(&e.lhs), canon(&e.rhs));
             let stated = canon(&term::binop(BinOp::Eq, len(l), len(r.clone())));
             // `(len l == len r) = (len r == len r) = true`.
@@ -141,7 +163,7 @@ impl Env<'_> {
                 steps: vec![
                     Proof::Congr {
                         ctx: term::binop(BinOp::Eq, len(term::hole()), len(r.clone())),
-                        inner: Box::new(Proof::Hyp(name)),
+                        inner: Box::new(equal),
                     },
                     Proof::Rule {
                         rule: WallRule::BeqRefl,

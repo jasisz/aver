@@ -12,6 +12,8 @@ mod crypto;
 mod decl_order;
 mod expr;
 pub mod isolate;
+mod joint;
+mod joint_export;
 mod kernel_decide;
 mod law_auto;
 pub mod lemma_calc;
@@ -337,6 +339,12 @@ pub fn transpile_for_proof_mode(
     // One law whose proof escapes its `sorry` floor must not fail the whole
     // build: see `isolate`. Only files that carry laws hold proof theorems.
     for (path, content) in &mut output.files {
+        if path.ends_with(".lean") && content.contains("\nelab \"__aver_joint_") {
+            content.insert_str(
+                0,
+                "import Lean.Elab.Command\nimport Lean.Util.CollectAxioms\n",
+            );
+        }
         if path.ends_with(".lean")
             && (content.contains(LAW_CLASS_MARKER_PREFIX)
                 || content.contains(LAW_OBLIGATION_MARKER_PREFIX))

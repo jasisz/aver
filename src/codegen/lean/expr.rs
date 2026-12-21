@@ -779,6 +779,12 @@ fn emit_fn_call(
     // hand-shapes, module-qualified, then plain ident.
     match callee {
         ResolvedCallee::Builtin(name) => {
+            if name == "__proof_size" && args.len() == 1 {
+                return format!(
+                    "(Int.ofNat (_root_.SizeOf.sizeOf {}))",
+                    emit_expr_atom(&args[0], ctx)
+                );
+            }
             if let Some(lean_code) = builtins::emit_builtin_call(name, args, ctx) {
                 return lean_code;
             }
@@ -1133,6 +1139,10 @@ fn emit_match(
     // original list. Retain it for the checked non-growing slice measure.
     let slice = matches!(&subject.node,
         ResolvedExpr::Call(ResolvedCallee::Builtin(name), _) if matches!(name.as_str(), "List.drop" | "List.take"));
+    // A successful read's equation is the membership evidence for the
+    // element's strict structural size bound in the recursive call.
+    let indexed = matches!(&subject.node,
+        ResolvedExpr::Call(ResolvedCallee::Builtin(name), _) if name == "Vector.get");
     // An irrefutable binding introduces no constructor information. Giving
     // every alias a named equation makes later matches depend on duplicate
     // equality proofs, inflating the recursive equation and its induction IH.
@@ -1140,6 +1150,7 @@ fn emit_match(
     let needs_eq_binder = ctx.lean_match_equations.get()
         && !alias
         && (slice
+            || indexed
             || matches!(
                 &subject.node,
                 ResolvedExpr::Ident(_) | ResolvedExpr::Resolved { .. } | ResolvedExpr::Attr(_, _)

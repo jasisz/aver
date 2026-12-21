@@ -277,6 +277,7 @@ fn goal(inputs: &ProofLowerInputs, ob: &Obligation, laws: Vec<LawRef>, hint: boo
         defs,
         consts,
         laws,
+        shrinks: Vec::new(),
         decls: Default::default(),
         sigs: Vec::new(),
         proof: Proof::Refl(ob.lhs.clone()),
@@ -293,6 +294,26 @@ fn needed_defs(goal: &Script, proof: &Proof) -> Vec<Def> {
         let all = |ps: &[Proof], out: &mut Vec<FnId>| ps.iter().for_each(|q| named(q, out));
         let mut terms: Vec<&Term> = Vec::new();
         match p {
+            Proof::Joint {
+                root,
+                goals,
+                evidence,
+                ..
+            } => {
+                out.push(*root);
+                all(goals, out);
+                for s in evidence {
+                    out.extend(s.defs.iter().map(|d| d.fn_id));
+                }
+            }
+            Proof::Measure { claims } => {
+                for c in claims {
+                    terms.extend([&c.law.lhs, &c.law.rhs]);
+                    terms.extend(&c.law.premise);
+                    terms.extend(&c.entries);
+                    named(&c.proof, out);
+                }
+            }
             Proof::Refl(t) | Proof::Proj { term: t } | Proof::Cell { list: t } => terms.push(t),
             Proof::Symm(q) => named(q, out),
             Proof::Trans { terms: ts, steps } => {
@@ -398,6 +419,7 @@ fn needed_defs(goal: &Script, proof: &Proof) -> Vec<Def> {
                 }
             }
             Proof::InductList {
+                on,
                 lhs,
                 rhs,
                 nil,
@@ -405,6 +427,7 @@ fn needed_defs(goal: &Script, proof: &Proof) -> Vec<Def> {
                 cons,
                 ..
             } => {
+                terms.push(on);
                 terms.push(lhs);
                 terms.push(rhs);
                 named(nil, out);
@@ -429,6 +452,12 @@ fn needed_defs(goal: &Script, proof: &Proof) -> Vec<Def> {
                 named(body, out);
             }
             Proof::Linear { goal, .. } => terms.push(goal),
+            Proof::Subterm {
+                smaller, larger, ..
+            } => {
+                terms.push(smaller);
+                terms.push(larger);
+            }
             Proof::Hyp(_) | Proof::UnfoldConst { .. } => {}
         }
         for t in terms {
@@ -869,6 +898,7 @@ impl Question<'_, '_> {
         let base = &self.goal.obligation;
         let mut ob = Obligation {
             key: base.key.clone(),
+            ends: base.ends,
             givens: Vec::new(),
             types: Vec::new(),
             finite: Vec::new(),

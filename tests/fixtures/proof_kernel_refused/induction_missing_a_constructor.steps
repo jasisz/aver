@@ -1,5 +1,5 @@
-(steps 16
-  (obligation exploit ((n (named N))) (none)
+(steps 22
+  (obligation exploit (plain) ((n (named N))) (none)
     (op == (v n) (ctor N.B))
     (b false))
   (defs
@@ -15,6 +15,7 @@
       (N.S (named N))))
   (recs)
   (sigs)
+  (shrinks)
   (laws)
   (proof
     (induct f ((v n))

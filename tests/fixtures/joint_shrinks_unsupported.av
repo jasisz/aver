@@ -1,0 +1,28 @@
+module JointUnsupported
+    intent = "An unsupported joint result type leaves unrelated laws available."
+    effects []
+
+record Box
+    value: Int
+
+fn f(n: Int) -> Box
+    match n <= 0
+        true -> Box(value = 0)
+        false -> f(n - 1)
+
+verify f law same
+    given n: Int = [0, 1]
+    when 0 <= n
+    f(n) == f(n) holds
+
+verify f law ends
+    when 0 <= n
+    using [f.same]
+    shrinks n
+
+fn identity(n: Int) -> Int
+    n
+
+verify identity law value
+    given n: Int = [0, 1]
+    identity(n) => n

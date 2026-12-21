@@ -1078,6 +1078,20 @@ impl Env<'_> {
         if let Some(proof) = self.view_for(cur) {
             return Ok(Some(Step::Progress(Box::new((proof, term::boolean(true))))));
         }
+        // Use a cited parent fact before the unknown child unfolds. Only
+        // the second search uses this lookup: project an unconditional equation,
+        // or infer missing arguments from a hypothesis and check every premise.
+        if self.open_nested
+            && matches!(
+                cur.node,
+                ResolvedExpr::Call(ResolvedCallee::Fn(_), _) | ResolvedExpr::BinOp(_, _, _)
+            )
+            && let Some(proof) = self
+                .cited_conjunct(cur, true)
+                .or_else(|| self.cited_parent_fact(cur))
+        {
+            return Ok(Some(Step::Progress(Box::new((proof, term::boolean(true))))));
+        }
         if let Some(step) = self.cited_int_equality(cur) {
             return Ok(Some(step));
         }
@@ -1151,6 +1165,11 @@ impl Env<'_> {
     fn equalities_as_orders(&self, equations: bool) -> Vec<(Term, Proof)> {
         let mut out = Vec::new();
         for (name, e) in &self.hyps {
+            // What the current measure is called is read by name there, and
+            // says nothing of anything else.
+            if super::measured::names_the_measure(&e.lhs) {
+                continue;
+            }
             let (a, b, equal) = match &e.lhs.node {
                 _ if term::bool_value(&e.rhs).is_none() => {
                     if !(equations && is_int(&e.lhs) && is_int(&e.rhs)) {
@@ -1273,6 +1292,42 @@ impl Env<'_> {
         Some(Step::Progress(Box::new((
             Proof::Trans { terms, steps },
             term::boolean(true),
+        ))))
+    }
+
+    /// An empty list and a cell have different lengths. Decide their
+    /// Boolean equality by the existing equality reflection, length and
+    /// contradiction steps, before evaluating an unrelated branch.
+    fn disjoint_lists(&mut self, cur: &Term) -> Option<Step> {
+        let ResolvedExpr::BinOp(BinOp::Eq, a, b) = &cur.node else {
+            return None;
+        };
+        let nil = |t: &Term| matches!(&t.node, ResolvedExpr::List(xs) if xs.is_empty());
+        let cons = |t: &Term| {
+            matches!(&t.node, ResolvedExpr::List(xs) if !xs.is_empty())
+                || matches!(&t.node, ResolvedExpr::Call(ResolvedCallee::Builtin(f), xs)
+                if f == "List.prepend" && xs.len() == 2)
+        };
+        if !((nil(a) && cons(b)) || (cons(a) && nil(b)))
+            || !(self.beq_is_equality(a) || self.beq_is_equality(b))
+            || self.hyp_for(cur).is_some()
+        {
+            return None;
+        }
+        let on = canon(cur);
+        let hyp = self.fresh_hyp();
+        self.hyps
+            .push((hyp.clone(), Eqn::new(on.clone(), term::boolean(true))));
+        let impossible = self.refute_case(&on, &term::boolean(false));
+        self.hyps.pop();
+        Some(Step::Progress(Box::new((
+            Proof::Cases {
+                on,
+                hyp: hyp.clone(),
+                if_true: Box::new(impossible?),
+                if_false: Box::new(Proof::Hyp(hyp)),
+            },
+            term::boolean(false),
         ))))
     }
 
@@ -1442,7 +1497,7 @@ impl Env<'_> {
     /// The whole-body equation of `a`, a call of a definition whose body is
     /// not a `match` and that does not recurse, with that body at `a`'s
     /// arguments; `None` otherwise.
-    fn wrapper_unfold(&mut self, a: &Term) -> Option<(Proof, Term)> {
+    pub(crate) fn wrapper_unfold(&mut self, a: &Term) -> Option<(Proof, Term)> {
         self.wrapper_unfold_to(a, None)
     }
 
@@ -1644,7 +1699,10 @@ impl Env<'_> {
         let ResolvedExpr::BinOp(op, a, b) = &cur.node else {
             return None;
         };
-        if !is_int(a) && !(is_text(a) && matches!(op, BinOp::Eq | BinOp::Neq)) {
+        if !is_int(a)
+            && !(matches!(op, BinOp::Eq | BinOp::Neq)
+                && (self.beq_is_equality(a) || self.beq_is_equality(b)))
+        {
             return None;
         }
         for (p, v, q, w) in COMPLEMENTS {
@@ -1818,6 +1876,25 @@ impl Env<'_> {
         {
             return Ok(step);
         }
+        if let Some(step) = self.disjoint_lists(cur) {
+            return Ok(step);
+        }
+        // The existing inequality schema is polymorphic over lawful
+        // equality types. Preserve the established Int arithmetic form;
+        // other decidable equalities use the same checked negation step.
+        if let ResolvedExpr::BinOp(BinOp::Neq, a, b) = &cur.node
+            && !is_int(a)
+            && (self.beq_is_equality(a) || self.beq_is_equality(b))
+        {
+            return Ok(Step::Progress(Box::new((
+                Proof::Rule {
+                    rule: WallRule::NeDef,
+                    subst: vec![("a".into(), canon(a)), ("b".into(), canon(b))],
+                    premises: Vec::new(),
+                },
+                canon(&term::bool_not(term::binop(BinOp::Eq, canon(a), canon(b)))),
+            ))));
+        }
         // An update of an update is one update.
         if let Some(flat) = crate::ir::proof_steps::claim::flat_update(cur) {
             return Ok(Step::Progress(Box::new((
@@ -1849,12 +1926,41 @@ impl Env<'_> {
                 }
             }
             ResolvedExpr::Call(ResolvedCallee::Fn(id), args) => {
+                if let Some(rewrite) = self
+                    .shorter_rewrite(cur)
+                    .or_else(|| self.measure_rewrite(cur))
+                {
+                    return Ok(Step::Progress(Box::new(rewrite)));
+                }
+                if self.measure_covers(cur) {
+                    return self.settle(cur, None);
+                }
                 let Some(def) = self.def(*id) else {
                     if self.inputs.recursive_fns.contains(id) {
                         self.note_closed_recursion(*id);
                     }
                     return self.args_then_settle(cur);
                 };
+                if let Some(guard) = self.termination_guard(*id, args) {
+                    let guard = canon(&guard);
+                    // The kernel opens the call where a hypothesis says so or
+                    // the guard compares a term with itself. A guard that only
+                    // follows from what is known is split on, which states it;
+                    // where a hypothesis says the opposite the call stays shut.
+                    let same = term::bool_value(&guard) == Some(true)
+                        || matches!(
+                            &guard.node,
+                            ResolvedExpr::BinOp(BinOp::Lte | BinOp::Gte | BinOp::Eq, a, b)
+                                if term::canon_eq(a, b)
+                        );
+                    if !same {
+                        match self.hyp_for(&guard).map(|(_, v)| term::bool_value(&v)) {
+                            Some(Some(true)) => {}
+                            Some(_) => return self.settle(cur, None),
+                            None => return self.settle(cur, Some(guard)),
+                        }
+                    }
+                }
                 // Inside an induction on a list's length, a call its law
                 // covers stays as it stands, for its instance to be cut in
                 // where evaluation stops (see `Env::cut_in_shorter`).
@@ -2000,7 +2106,7 @@ impl Env<'_> {
             ResolvedExpr::Match { subject, arms } => {
                 let ev = self.whnf(subject)?;
                 let value = ev.chain.cur().clone();
-                match select_arm(arms, &value, &[]) {
+                match select_arm(arms, &value, &self.hyps) {
                     Some((k, binders, cell)) => {
                         let (_, premise) = with_cell(ev.chain, cell).finish();
                         let arm = Proof::Arm {
@@ -2776,6 +2882,28 @@ impl Env<'_> {
                             bind(&["v", "i"], vec![w.clone(), j.clone()]),
                             vec![p],
                         )
+                    } else if let Some(list) = builtin(w, "Vector.fromList", 1) {
+                        if matches!(&list[0].node, ResolvedExpr::List(xs) if xs.is_empty()) {
+                            (WallRule::VecGetNil, bind(&["i"], vec![j.clone()]), vec![])
+                        } else if let Some(cell) = builtin(&list[0], "List.prepend", 2) {
+                            if term::canon_eq(j, &int(0)) {
+                                (WallRule::VecGetConsZero, bind(&["x", "l"], cell), vec![])
+                            } else if let Some((true, p)) =
+                                decided(self, term::binop(BinOp::Neq, j.clone(), int(0)))?
+                            {
+                                let mut values = cell;
+                                values.push(j.clone());
+                                (
+                                    WallRule::VecGetConsNext,
+                                    bind(&["x", "l", "i"], values),
+                                    vec![p],
+                                )
+                            } else {
+                                return Ok(None);
+                            }
+                        } else {
+                            return Ok(None);
+                        }
                     } else {
                         return Ok(None);
                     }
@@ -3034,29 +3162,46 @@ impl Env<'_> {
     /// `t = true` from a hypothesis `Bool.and(…) = true` that holds `t` as
     /// one of its conjuncts, taken apart by `bool.and.elim_l` and `_r`.
     fn conjunct_of_hyp(&self, t: &Term) -> Option<Proof> {
-        fn find(t: &Term, part: &Term, proof: Proof) -> Option<Proof> {
+        /// Where `t` is among the conjuncts of `part`, from the outside in,
+        /// with the sides of each conjunction on the way.
+        fn find<'a>(t: &Term, part: &'a Term, way: &mut Vec<(usize, &'a [Term])>) -> bool {
             if *term::canon_ref(part) == *t {
-                return Some(proof);
+                return true;
             }
             let ResolvedExpr::Call(ResolvedCallee::Builtin(b), args) = &part.node else {
-                return None;
+                return false;
             };
             if b != "Bool.and" || args.len() != 2 {
+                return false;
+            }
+            for side in [0, 1] {
+                way.push((side, args));
+                if find(t, &args[side], way) {
+                    return true;
+                }
+                way.pop();
+            }
+            false
+        }
+        let t = term::canon_ref(t);
+        self.hyps.iter().rev().find_map(|(name, e)| {
+            let mut way = Vec::new();
+            if term::bool_value(&e.rhs) != Some(true) || !find(&t, &e.lhs, &mut way) {
                 return None;
             }
-            let elim = |rule: WallRule| Proof::Rule {
-                rule,
-                subst: vec![("a".into(), args[0].clone()), ("b".into(), args[1].clone())],
-                premises: vec![proof.clone()],
-            };
-            find(t, &args[0], elim(WallRule::AndElimL))
-                .or_else(|| find(t, &args[1], elim(WallRule::AndElimR)))
-        }
-        let t = canon(t);
-        self.hyps.iter().rev().find_map(|(name, e)| {
-            (term::bool_value(&e.rhs) == Some(true))
-                .then(|| find(&t, &e.lhs, Proof::Hyp(name.clone())))
-                .flatten()
+            Some(
+                way.into_iter()
+                    .fold(Proof::Hyp(name.clone()), |proof, (side, args)| {
+                        Proof::Rule {
+                            rule: [WallRule::AndElimL, WallRule::AndElimR][side],
+                            subst: vec![
+                                ("a".into(), args[0].clone()),
+                                ("b".into(), args[1].clone()),
+                            ],
+                            premises: vec![proof],
+                        }
+                    }),
+            )
         })
     }
 
@@ -3671,6 +3816,40 @@ impl Env<'_> {
     /// certificate uses is cut in just above the step.
     pub(crate) fn linear_proof(&mut self, goal: &Term, value: bool) -> Option<Proof> {
         use crate::ir::proof_steps::linear;
+        // The standard fact is written `List.len(xs) >= 0`, while a
+        // termination entry is written `0 <= List.len(xs)`.  Cite the one
+        // existing fact and let a tiny linear certificate bridge those two
+        // spellings.  Doing this directly avoids enabling every expensive
+        // wide-linear source merely because a list induction exposed a tail.
+        if value
+            && let ResolvedExpr::BinOp(BinOp::Lte, zero, len) = &goal.node
+            && term::int_value(zero) == Some(0.into())
+            && let ResolvedExpr::Call(ResolvedCallee::Builtin(builtin), args) = &len.node
+            && builtin == "List.len"
+            && let [list] = args.as_slice()
+            && let Some(fact) = crate::ir::proof_steps::facts::named("List.len.nonneg")
+        {
+            let law = fact.law_ref();
+            let subst = vec![(law.givens[0].clone(), list.clone())];
+            let nonnegative = canon(&term::subst(&law.lhs, &subst).ok()?);
+            let name = self.fresh_hyp();
+            let body = linear::from_hyps(
+                &canon(goal),
+                true,
+                &[(name.clone(), nonnegative.clone(), true)],
+            )?;
+            self.use_law(law.clone());
+            return Some(Proof::Have {
+                name,
+                fact: nonnegative,
+                proof: Box::new(Proof::Law {
+                    law: law.key,
+                    subst,
+                    premise: None,
+                }),
+                body: Box::new(body),
+            });
+        }
         let mut known: Vec<(String, crate::ir::proof_steps::Eqn)> = self
             .hyps
             .iter()
@@ -4246,6 +4425,25 @@ impl Env<'_> {
         // Parts first; when one changes, the whole may evaluate further.
         loop {
             self.burn()?;
+            // A closed list can normalize in one checked compute step.
+            // Rewriting each element separately repeats the whole list in
+            // every congruence, making the proof quadratic in its length.
+            // Keep this out of weak-head evaluation, where a match needs
+            // the list's original constructor shape.
+            if matches!(chain.cur().node, ResolvedExpr::List(_))
+                && let Some(value) = term::eval_closed(chain.cur())
+            {
+                if !term::canon_eq(chain.cur(), &value) {
+                    chain.push(
+                        Proof::Compute {
+                            lhs: chain.cur().clone(),
+                            rhs: value.clone(),
+                        },
+                        value,
+                    );
+                }
+                return Ok(chain);
+            }
             let mut changed = false;
             let parts = term::children(chain.cur()).len();
             for i in 0..parts {
@@ -4269,6 +4467,37 @@ impl Env<'_> {
         }
     }
 
+    /// Two tuples evaluated part by part, where a part that is the same on
+    /// both sides already is left as it is.
+    fn normalize_tuples(&mut self, l: &Chain, r: &Chain) -> Result<Option<(Chain, Chain)>, String> {
+        let (ResolvedExpr::Tuple(ls), ResolvedExpr::Tuple(rs)) = (&l.cur().node, &r.cur().node)
+        else {
+            return Ok(None);
+        };
+        let pairs: Vec<(Term, Term)> = ls
+            .iter()
+            .zip(rs)
+            .map(|(a, b)| (canon(a), canon(b)))
+            .collect();
+        if ls.len() != rs.len() || !pairs.iter().any(|(a, b)| a == b) {
+            return Ok(None);
+        }
+        let (mut l, mut r) = (l.clone(), r.clone());
+        for (i, (a, b)) in pairs.into_iter().enumerate() {
+            if a == b {
+                continue;
+            }
+            for (side, part) in [(&mut l, a), (&mut r, b)] {
+                let sub = self.normalize(&part, 7)?;
+                if !sub.is_empty() {
+                    let (to, proof) = sub.finish();
+                    side.push_at(&[i], proof, &to);
+                }
+            }
+        }
+        Ok(Some((l, r)))
+    }
+
     /// Where evaluation has no Bool to split on: the parts below the heads,
     /// a ring step, contradicting hypotheses, a disjunction or predicate in
     /// scope; failing those, an undecided Int comparison inside a `Bool.and`,
@@ -4284,10 +4513,31 @@ impl Env<'_> {
         // Nothing to split on: look below the heads, at the parts of a
         // constructor and the arguments of a call evaluation stopped at,
         // going on from where evaluating the sides stopped.
-        let mut nl = self.normalize_below(l.chain.clone(), 8)?;
-        let nr = self.normalize_below(r.chain.clone(), 8)?;
+        let (mut nl, nr) = match self.normalize_tuples(&l.chain, &r.chain)? {
+            Some(sides) => sides,
+            None => (
+                self.normalize_below(l.chain.clone(), 8)?,
+                self.normalize_below(r.chain.clone(), 8)?,
+            ),
+        };
         if term::canon_eq(nl.cur(), nr.cur()) {
             return Ok(Ok(meet(nl, nr)));
+        }
+        // A view reduction or cited wrapper equation can expose the
+        // recursive call only below a constructor. Revisit induction at
+        // that new goal; the earlier attempt saw only the wrapper.
+        if self
+            .length_ih
+            .as_ref()
+            .is_some_and(|ih| ih.structural && !ih.busy)
+            && (nl.cur() != l.chain.cur() || nr.cur() != r.chain.cur())
+        {
+            let fuel = self.fuel;
+            if let Ok(proof) = self.prove_by_evaluation(nl.cur(), nr.cur(), depth) {
+                nl.push(proof, nr.cur().clone());
+                return Ok(Ok(meet(nl, nr)));
+            }
+            self.fuel = fuel;
         }
         // A call on one side that a call on the other is once their Int
         // arguments are read as polynomials (`f(0 + n)` and `f(n)`): the
@@ -4324,6 +4574,19 @@ impl Env<'_> {
             }
             return Ok(Ok(meet(nl, nr)));
         }
+        // A cited equality may bind its parameters from both goal sides.
+        // Apply it once, also beneath a common constructor, without admitting
+        // the self-reapplying law as an unrestricted rewrite.
+        if !has_refined_record(nl.cur(), self.inputs)
+            && !has_refined_record(nr.cur(), self.inputs)
+            && let Some(steps) = self.cited_bridge(nl.cur(), nr.cur())
+            && !steps.is_empty()
+        {
+            for (proof, to) in steps {
+                nl.push(proof, to);
+            }
+            return Ok(Ok(meet(nl, nr)));
+        }
         // The same, where linear arithmetic shows such parts equal.
         if !has_refined_record(nl.cur(), self.inputs)
             && !has_refined_record(nr.cur(), self.inputs)
@@ -4348,6 +4611,23 @@ impl Env<'_> {
         // lengths of the lists they state (see [`super::hypotheses`]).
         if let Some(proof) = self.refute_case(lhs, rhs) {
             return Ok(Ok(proof));
+        }
+        // A statement the goal makes twice, perhaps of two names known to be
+        // equal: settled by that statement, before any case is made.
+        // Two statements compared wait for the attempts below.
+        if is_bool_value(nl.cur()) || is_bool_value(nr.cur()) {
+            if let Some(proof) = self.said_twice(nl.cur(), nr.cur(), depth) {
+                nl.push(proof, nr.cur().clone());
+                return Ok(Ok(meet(nl, nr)));
+            }
+            let fuel = self.fuel;
+            match self.one_name(nl.cur(), nr.cur(), depth, true) {
+                Some(Ok(proof)) => {
+                    nl.push(proof, nr.cur().clone());
+                    return Ok(Ok(meet(nl, nr)));
+                }
+                _ => self.fuel = fuel,
+            }
         }
         // A disjunction in scope: split on its left side, and where
         // that is false, its right side holds.
@@ -4411,9 +4691,15 @@ impl Env<'_> {
         // chooses by a `match`: each call evaluated, split on what its
         // `match` reads where that is open, and its value cut in.
         if depth > 0
-            && let Some(proof) = self.open_comparison_calls(lhs, rhs, depth)?
+            && let Some(proof) = self.open_comparison_calls(lhs, rhs, depth, false)?
         {
             return Ok(Ok(proof));
+        }
+        // What a cited law left may be a claim proved by the same measure.
+        if let Some(proof) = self.measure_equality(nl.cur(), nr.cur()) {
+            let rc = nr.cur().clone();
+            nl.push(proof, rc);
+            return Ok(Ok(meet(nl, nr)));
         }
         // Then rewriting both sides to a normal form with the cited laws
         // and the builtin list facts.
@@ -4451,6 +4737,24 @@ impl Env<'_> {
         if let Some(proof) = self.close_by_table(nl.cur(), nr.cur(), &before) {
             let rc = nr.cur().clone();
             nl.push(proof, rc);
+            return Ok(Ok(meet(nl, nr)));
+        }
+        // Keep all existing closing strategies ahead of the broader equality search.
+        // Opening a recursive call can expose irrelevant constructor cases
+        // before the existing equality table has had a chance to close the goal.
+        if depth > 0
+            && let Some(proof) = self.open_comparison_calls(lhs, rhs, depth, true)?
+        {
+            return Ok(Ok(proof));
+        }
+        // Last, two names known to be equal read as one: evaluation does
+        // not look inside an argument it does not need.
+        if let Some(Ok(proof)) = self.one_name(nl.cur(), nr.cur(), depth, false) {
+            nl.push(proof, nr.cur().clone());
+            return Ok(Ok(meet(nl, nr)));
+        }
+        if let Some(proof) = self.said_twice(nl.cur(), nr.cur(), depth) {
+            nl.push(proof, nr.cur().clone());
             return Ok(Ok(meet(nl, nr)));
         }
         Err(self.stopped_at(nl.cur(), nr.cur()))
@@ -4655,7 +4959,14 @@ impl Env<'_> {
     /// `lc = rc` by cases on `g`, each branch evaluated on from `lc` and
     /// `rc`; `None`, with the fuel, the cited laws and the hypothesis
     /// names as they were, where a branch does not close.
-    fn split_or_undo(&mut self, g: &Term, lc: &Term, rc: &Term, depth: usize) -> Option<Proof> {
+    pub(crate) fn split_or_undo(
+        &mut self,
+        g: &Term,
+        lc: &Term,
+        rc: &Term,
+        depth: usize,
+    ) -> Option<Proof> {
+        let g = &undenied(g.clone());
         if depth == 0 || is_bool_value(g) || self.hyp_for(g).is_some() {
             return None;
         }
@@ -4709,10 +5020,40 @@ impl Env<'_> {
     }
 
     fn evaluate_to_meet(&mut self, lhs: &Term, rhs: &Term, depth: usize) -> Result<Proof, String> {
+        if let Some(proof) = self
+            .shorter_equality(lhs, rhs)
+            .or_else(|| self.measure_equality(lhs, rhs))
+        {
+            return Ok(proof);
+        }
+        if let Some(out) = self.open_hypotheses(lhs, rhs, depth) {
+            return out;
+        }
+        if let Some(proof) = self.cited_before_unfold(lhs, rhs) {
+            return Ok(proof);
+        }
+        if term::bool_value(rhs) == Some(true)
+            && let Some(proof) = self.below_size_bound(lhs)
+        {
+            return Ok(proof);
+        }
+        if self.length_ih.as_ref().is_some_and(|ih| ih.structural)
+            && let Some(proof) = self.cut_in_shorter(lhs, rhs, depth)
+        {
+            return proof;
+        }
         let l = self.whnf(lhs)?;
         let r = self.whnf(rhs)?;
         if term::canon_eq(l.chain.cur(), r.chain.cur()) {
             return Ok(meet(l.chain, r.chain));
+        }
+        if let Some(proof) = self
+            .shorter_equality(l.chain.cur(), r.chain.cur())
+            .or_else(|| self.measure_equality(l.chain.cur(), r.chain.cur()))
+        {
+            let mut left = l.chain;
+            left.push(proof, r.chain.cur().clone());
+            return Ok(meet(left, r.chain));
         }
         if self.length_ih.is_some()
             && let Some(out) = self.cut_in_shorter(l.chain.cur(), r.chain.cur(), depth)
@@ -4722,6 +5063,39 @@ impl Env<'_> {
             left.push(out?, rc);
             return Ok(meet(left, r.chain));
         }
+        if let Some(out) = self.close_measured(l.chain.cur(), r.chain.cur(), depth) {
+            let rc = r.chain.cur().clone();
+            let mut left = l.chain;
+            left.push(out?, rc);
+            return Ok(meet(left, r.chain));
+        }
+        if depth > 0
+            && self.length_ih.as_ref().is_some_and(|ih| ih.structural)
+            && let Some(st) = self
+                .structural_subject(l.chain.cur())
+                .or_else(|| self.structural_subject(r.chain.cur()))
+        {
+            if matches!(st.on.ty(), Some(crate::ast::Type::List(_))) {
+                if let Some(proof) =
+                    self.nested_list_induction(&st.on, l.chain.cur(), r.chain.cur(), depth - 1)
+                {
+                    let mut left = l.chain;
+                    left.push(proof, r.chain.cur().clone());
+                    return Ok(meet(left, r.chain));
+                }
+            } else {
+                return self.split_on(st, lhs, rhs, depth);
+            }
+        }
+        // A statement the goal makes twice is settled by that statement, not
+        // by what evaluating it waits for.
+        if (is_bool_value(l.chain.cur()) || is_bool_value(r.chain.cur()))
+            && let Some(proof) = self.said_twice(l.chain.cur(), r.chain.cur(), depth)
+        {
+            let mut left = l.chain;
+            left.push(proof, r.chain.cur().clone());
+            return Ok(meet(left, r.chain));
+        }
         let g = match l.blocked.clone().or(r.blocked.clone()) {
             Some(g) => g,
             None => match self.nothing_to_split(lhs, rhs, &l, &r, depth)? {
@@ -4729,6 +5103,8 @@ impl Env<'_> {
                 Err(g) => g,
             },
         };
+        // By cases on what is denied, so that each case states a fact.
+        let g = undenied(g);
         if depth == 0 || is_bool_value(&g) || self.hyp_for(&g).is_some() {
             let stopped = [l.chain.cur(), r.chain.cur(), &g];
             if let Some(proof) = self.prove_with_evaluated_hypotheses(lhs, rhs, &stopped, depth) {
@@ -4747,6 +5123,13 @@ impl Env<'_> {
                 ),
             ];
             if let Some(proof) = self.close_by_table(l.chain.cur(), r.chain.cur(), &before) {
+                let mut left = l.chain;
+                left.push(proof, r.chain.cur().clone());
+                return Ok(meet(left, r.chain));
+            }
+            // Last, two names known to be equal read as one: evaluation
+            // does not look inside an argument it does not need.
+            if let Some(Ok(proof)) = self.one_name(l.chain.cur(), r.chain.cur(), depth, false) {
                 let mut left = l.chain;
                 left.push(proof, r.chain.cur().clone());
                 return Ok(meet(left, r.chain));
@@ -4777,6 +5160,43 @@ impl Env<'_> {
             rc,
         );
         Ok(meet(left, r.chain))
+    }
+}
+
+/// Whether `t` joins statements, so that its value alone says little.
+fn is_connective(t: &Term) -> bool {
+    matches!(&t.node, ResolvedExpr::Call(ResolvedCallee::Builtin(b), _)
+        if matches!(b.as_str(), "Bool.and" | "Bool.or"))
+}
+
+/// `x` of `Bool.not(x)`, of `x == false`, and of `Bool.and(x, true)` and
+/// `Bool.or(x, false)`, as deep as that goes.
+fn undenied(g: Term) -> Term {
+    match &g.node {
+        ResolvedExpr::Call(ResolvedCallee::Builtin(b), args)
+            if b == "Bool.not" && args.len() == 1 && !is_connective(&args[0]) =>
+        {
+            undenied(args[0].clone())
+        }
+        // What is compared with a given Bool.
+        ResolvedExpr::BinOp(BinOp::Eq | BinOp::Neq, x, y)
+            if is_bool_value(y) && !is_bool_value(x) && !is_connective(x) =>
+        {
+            undenied(canon(x))
+        }
+        ResolvedExpr::Call(ResolvedCallee::Builtin(b), args)
+            if is_connective(&g)
+                && args.len() == 2
+                && args
+                    .iter()
+                    .any(|a| term::bool_value(a) == Some(b == "Bool.and")) =>
+        {
+            match args.iter().find(|a| !is_bool_value(a)) {
+                Some(x) => undenied(canon(x)),
+                None => g,
+            }
+        }
+        _ => g,
     }
 }
 
@@ -4940,11 +5360,46 @@ impl Env<'_> {
             }
             let on = self.fresh_hyp();
             let right = self.fresh_hyp();
+            // `Bool.or(Bool.not(x), q)` is split on `x`, so that the case
+            // where `q` holds has the fact `x` to go with it.
+            let denied = match &p.node {
+                ResolvedExpr::Call(ResolvedCallee::Builtin(b), args)
+                    if b == "Bool.not"
+                        && args.len() == 1
+                        && !is_connective(&args[0])
+                        && self.hyp_for(&args[0]).is_none() =>
+                {
+                    Some(canon(&args[0]))
+                }
+                _ => None,
+            };
+            let (about, yes) = match &denied {
+                Some(x) => (x.clone(), false),
+                None => (p.clone(), true),
+            };
             self.hyps
-                .push((on.clone(), Eqn::new(p.clone(), term::boolean(true))));
-            let if_true = self.prove_by_evaluation(lhs, rhs, depth - 1);
+                .push((on.clone(), Eqn::new(about.clone(), term::boolean(yes))));
+            let if_left = self.prove_by_evaluation(lhs, rhs, depth - 1);
             self.hyps.pop();
-            let if_true = if_true?;
+            let if_left = if_left?;
+            let p_fails = if denied.is_some() {
+                let computed = canon(&term::bool_not(term::boolean(true)));
+                Proof::Trans {
+                    terms: vec![p.clone(), computed.clone(), term::boolean(false)],
+                    steps: vec![
+                        Proof::Congr {
+                            ctx: term::bool_not(term::hole()),
+                            inner: Box::new(Proof::Hyp(on.clone())),
+                        },
+                        Proof::Compute {
+                            lhs: computed,
+                            rhs: term::boolean(false),
+                        },
+                    ],
+                }
+            } else {
+                Proof::Hyp(on.clone())
+            };
             // `q = Bool.or(false, q) = Bool.or(p, q) = true`.
             let or_false = canon(&term::bool_or(term::boolean(false), q.clone()));
             let q_holds = Proof::Trans {
@@ -4957,29 +5412,34 @@ impl Env<'_> {
                     })),
                     Proof::Symm(Box::new(Proof::Congr {
                         ctx: term::bool_or(term::hole(), q.clone()),
-                        inner: Box::new(Proof::Hyp(on.clone())),
+                        inner: Box::new(p_fails),
                     })),
                     from,
                 ],
             };
             self.hyps
-                .push((on.clone(), Eqn::new(p.clone(), term::boolean(false))));
+                .push((on.clone(), Eqn::new(about.clone(), term::boolean(!yes))));
             self.hyps
                 .push((right.clone(), Eqn::new(q.clone(), term::boolean(true))));
-            let if_false = self.prove_by_evaluation(lhs, rhs, depth - 1);
+            let if_right = self.prove_by_evaluation(lhs, rhs, depth - 1);
             self.hyps.pop();
             self.hyps.pop();
-            let if_false = if_false?;
+            let if_right = Proof::Have {
+                name: right,
+                fact: q,
+                proof: Box::new(q_holds),
+                body: Box::new(if_right?),
+            };
+            let (if_true, if_false) = if yes {
+                (if_left, if_right)
+            } else {
+                (if_right, if_left)
+            };
             return Ok(Some(Proof::Cases {
-                on: p,
+                on: about,
                 hyp: on,
                 if_true: Box::new(if_true),
-                if_false: Box::new(Proof::Have {
-                    name: right,
-                    fact: q,
-                    proof: Box::new(q_holds),
-                    body: Box::new(if_false),
-                }),
+                if_false: Box::new(if_false),
             }));
         }
         Ok(None)
@@ -5037,9 +5497,10 @@ impl Env<'_> {
                 Err(_) => {
                     self.normal_fuel = self.normal_fuel.saturating_sub(spent);
                     let cap = self.normal_fuel.min(HYPOTHESIS_FUEL);
+                    self.normal_fuel -= cap;
                     self.fuel = cap;
                     let opened = self.open_call_only(&fact);
-                    self.normal_fuel -= cap - self.fuel;
+                    self.normal_fuel += self.fuel.min(cap);
                     self.fuel = fuel;
                     opened
                 }
@@ -5120,13 +5581,26 @@ impl Env<'_> {
     /// further into the body, at most [`MAX_CALL_OPENINGS`] times. `None`
     /// when a step fails; an empty chain when the head does not open.
     fn open_call_only(&mut self, t: &Term) -> Option<Chain> {
+        self.open_call_towards(t, None)
+    }
+
+    fn open_call_towards(&mut self, t: &Term, part: Option<&Term>) -> Option<Chain> {
         let mut chain = Chain::new(&canon(t));
         for _ in 0..MAX_CALL_OPENINGS {
+            if part.is_some_and(|part| holds(chain.cur(), part)) {
+                break;
+            }
             let cur = chain.cur().clone();
             if !matches!(cur.node, ResolvedExpr::Call(ResolvedCallee::Fn(_), _)) {
                 break;
             }
-            match self.head_step(&cur).ok()? {
+            let reading = self.reading_body.clone();
+            if part.is_some() {
+                self.reading_body = Some(cur.clone());
+            }
+            let step = self.head_step(&cur);
+            self.reading_body = reading;
+            match step.ok()? {
                 Step::Progress(step) => {
                     let (proof, to) = *step;
                     chain.push(proof, to);
@@ -5144,6 +5618,17 @@ impl Env<'_> {
     /// proof that `fact` equals it. `None` when evaluation changes nothing
     /// or runs out of its budget.
     pub(crate) fn normal_fact(&mut self, fact: &Term) -> Option<NormalFact> {
+        self.fact_form(fact, None)
+    }
+
+    /// Open only the outer calls of a predicate, preserving the facts its
+    /// body states instead of evaluating them away. Used before a computed
+    /// container view is generalised by an inner induction.
+    pub(crate) fn definition_fact(&mut self, fact: &Term, part: &Term) -> Option<NormalFact> {
+        self.fact_form(fact, Some(part))
+    }
+
+    fn fact_form(&mut self, fact: &Term, part: Option<&Term>) -> Option<NormalFact> {
         let fact = canon(fact);
         let saved = self.hyps.clone();
         self.hyps.retain(|(_, h)| *term::canon_ref(&h.lhs) != fact);
@@ -5155,9 +5640,19 @@ impl Env<'_> {
         let (opened, barren) = (self.opened.clone(), self.barren.clone());
         let fuel = self.fuel;
         let budget = self.normal_fuel.min(NORMAL_FACT_FUEL);
+        // A normalization may normalize another hypothesis. Reserve this
+        // call's allowance first, so nested calls cannot spend it again.
+        self.normal_fuel -= budget;
         self.fuel = budget;
-        let out = self.normalize(&fact, 8);
-        self.normal_fuel -= budget - self.fuel;
+        let out = if part.is_some() {
+            let reading = self.reading_body.replace(fact.clone());
+            let out = self.open_call_towards(&fact, part).ok_or_else(String::new);
+            self.reading_body = reading;
+            out
+        } else {
+            self.normalize(&fact, 8)
+        };
+        self.normal_fuel += self.fuel.min(budget);
         self.fuel = fuel;
         self.hyps = saved;
         let (laws, defs, consts) = (
@@ -5279,15 +5774,15 @@ impl Env<'_> {
         Ok(proof)
     }
 
-    /// The calls inside the Int comparisons the hypotheses decide, inner
-    /// ones first, each once: calls of a definition that does not recurse
-    /// and whose body is a `match`, not opened on the way here.
-    fn comparison_calls(&mut self) -> Vec<Term> {
+    /// Calls inside comparisons the hypotheses decide, inner ones first,
+    /// each once. Every candidate must pass the unchanged unfolding gate
+    /// and have lawful equality for the checked equality cut-in below.
+    fn comparison_calls(&mut self, extended: bool) -> Vec<Term> {
         fn calls(t: &Term, out: &mut Vec<Term>) {
             for c in term::children(t) {
                 calls(c, out);
             }
-            if matches!(t.node, ResolvedExpr::Call(ResolvedCallee::Fn(_), _)) && is_int(t) {
+            if matches!(t.node, ResolvedExpr::Call(ResolvedCallee::Fn(_), _)) {
                 let t = canon(t);
                 if !out.contains(&t) {
                     out.push(t);
@@ -5304,31 +5799,30 @@ impl Env<'_> {
                 a,
                 b,
             ) = &e.lhs.node
-                && (is_int(a) || is_int(b))
+                && (extended || is_int(a) || is_int(b))
             {
                 calls(a, &mut found);
                 calls(b, &mut found);
             }
         }
-        found.retain(|c| {
-            let ResolvedExpr::Call(ResolvedCallee::Fn(id), _) = &c.node else {
-                return false;
-            };
-            !self.inputs.recursive_fns.contains(id) && !self.opened.contains(c)
-        });
+        found.retain(|c| !self.opened.contains(c));
         found
             .into_iter()
             .filter(|c| {
                 let ResolvedExpr::Call(ResolvedCallee::Fn(id), _) = &c.node else {
                     return false;
                 };
-                self.def(*id)
-                    .is_some_and(|d| matches!(d.body.node, ResolvedExpr::Match { .. }))
+                (extended || (is_int(c) && !self.inputs.recursive_fns.contains(id)))
+                    && (is_int(c) || self.beq_is_equality(c))
+                    && self
+                        .gate_def(*id)
+                        .ok()
+                        .is_some_and(|d| matches!(d.body.node, ResolvedExpr::Match { .. }))
             })
             .collect()
     }
 
-    /// `lhs = rhs` once the calls inside the Int comparisons in scope (see
+    /// `lhs = rhs` once the calls inside comparisons in scope (see
     /// [`Self::comparison_calls`]) are opened: a call evaluation takes a
     /// step on (its arguments literals, or what its `match` reads decided
     /// by a hypothesis) is cut in as `(call == value) = true`; one stopped
@@ -5341,8 +5835,9 @@ impl Env<'_> {
         lhs: &Term,
         rhs: &Term,
         depth: usize,
+        extended: bool,
     ) -> Result<Option<Proof>, String> {
-        let calls = self.comparison_calls();
+        let calls = self.comparison_calls(extended);
         if calls.is_empty() {
             return Ok(None);
         }
@@ -5375,11 +5870,38 @@ impl Env<'_> {
         // A short evaluation, as for a hypothesis that calls a function.
         let fuel = self.fuel;
         self.fuel = fuel.min(HYPOTHESIS_FUEL);
+        // Inspect the definition here. Reading the equality premise back
+        // as the call's value would only cut in that same premise again.
+        let outer = self.reading_body.replace(c.clone());
         let ev = self.whnf(c);
+        self.reading_body = outer;
         self.fuel = fuel - (fuel.min(HYPOTHESIS_FUEL) - self.fuel);
         let Ok(ev) = ev else {
             return self.open_calls(calls, i + 1, any, lhs, rhs, depth);
         };
+        if let Some(g) = ev.blocked.clone().map(|g| canon(&g))
+            && !is_bool_value(&g)
+            && self.hyp_for(&g).is_none()
+        {
+            let hyp = self.fresh_hyp();
+            let branch = |env: &mut Self, v: bool| -> Result<Option<Proof>, String> {
+                env.hyps
+                    .push((hyp.clone(), Eqn::new(g.clone(), term::boolean(v))));
+                let out = env.open_calls(calls, i, any, lhs, rhs, depth);
+                env.hyps.pop();
+                out
+            };
+            let (Some(if_true), Some(if_false)) = (branch(self, true)?, branch(self, false)?)
+            else {
+                return Ok(None);
+            };
+            return Ok(Some(Proof::Cases {
+                on: g,
+                hyp,
+                if_true: Box::new(if_true),
+                if_false: Box::new(if_false),
+            }));
+        }
         if !ev.chain.is_empty() {
             let (to, chain) = ev.chain.finish();
             let to = canon(&to);
@@ -5412,29 +5934,6 @@ impl Env<'_> {
                 fact,
                 proof: Box::new(proof),
                 body: Box::new(body),
-            }));
-        }
-        if let Some(g) = ev.blocked.map(|g| canon(&g))
-            && !is_bool_value(&g)
-            && self.hyp_for(&g).is_none()
-        {
-            let hyp = self.fresh_hyp();
-            let branch = |env: &mut Self, v: bool| -> Result<Option<Proof>, String> {
-                env.hyps
-                    .push((hyp.clone(), Eqn::new(g.clone(), term::boolean(v))));
-                let out = env.open_calls(calls, i, any, lhs, rhs, depth);
-                env.hyps.pop();
-                out
-            };
-            let (Some(if_true), Some(if_false)) = (branch(self, true)?, branch(self, false)?)
-            else {
-                return Ok(None);
-            };
-            return Ok(Some(Proof::Cases {
-                on: g,
-                hyp,
-                if_true: Box::new(if_true),
-                if_false: Box::new(if_false),
             }));
         }
         if let Some(st) = self.stuck_subject(c, false) {
@@ -5542,6 +6041,7 @@ pub(crate) fn empty_script() -> crate::ir::proof_steps::Script {
     Script {
         obligation: Obligation {
             key: String::new(),
+            ends: None,
             givens: Vec::new(),
             types: Vec::new(),
             finite: Vec::new(),
@@ -5555,6 +6055,7 @@ pub(crate) fn empty_script() -> crate::ir::proof_steps::Script {
         defs: Vec::new(),
         consts: Vec::new(),
         laws: Vec::new(),
+        shrinks: Vec::new(),
         decls: Default::default(),
         sigs: Vec::new(),
         plan: None,

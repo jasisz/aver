@@ -128,8 +128,193 @@ pub(crate) fn both(t: &Term, b: &Term, pa: Proof, pb: Proof) -> Proof {
 }
 
 impl Env<'_> {
+    /// Try a cited equality before unfolding erases the constructor it
+    /// mentions. Read only known case equations into the goal; do not
+    /// evaluate function calls or feed the law's result back to rewriting.
+    /// A later retry under newly exposed facts can then discharge its guard.
+    pub(super) fn cited_before_unfold(&mut self, lhs: &Term, rhs: &Term) -> Option<Proof> {
+        if !self
+            .cited_all
+            .iter()
+            .any(|law| head_eq(&law.lhs, lhs) || head_eq(&law.rhs, lhs))
+        {
+            return None;
+        }
+        fn replace(t: &Term, on: &Term, value: &Term, hyp: &str) -> Chain {
+            let mut chain = Chain::new(t);
+            if term::canon_eq(t, on) {
+                chain.push(Proof::Hyp(hyp.into()), value.clone());
+            } else if !matches!(t.node, ResolvedExpr::Match { .. }) {
+                for (i, child) in term::children(t).into_iter().enumerate() {
+                    let sub = replace(child, on, value, hyp);
+                    if !sub.is_empty() {
+                        let (to, proof) = sub.finish();
+                        chain.push_at(&[i], proof, &to);
+                    }
+                }
+            }
+            chain
+        }
+        let mut sides = [Chain::new(lhs), Chain::new(rhs)];
+        for (hyp, eq) in self.hyps.iter().rev() {
+            if !matches!(
+                eq.rhs.node,
+                ResolvedExpr::Ctor(..)
+                    | ResolvedExpr::List(_)
+                    | ResolvedExpr::Tuple(_)
+                    | ResolvedExpr::Literal(_)
+            ) && !matches!(&eq.rhs.node, ResolvedExpr::Call(ResolvedCallee::Builtin(b), _)
+                    if b == "List.prepend")
+            {
+                continue;
+            }
+            for side in &mut sides {
+                let sub = replace(side.cur(), &eq.lhs, &eq.rhs, hyp);
+                if !sub.is_empty() {
+                    let (to, proof) = sub.finish();
+                    side.push(proof, to);
+                }
+            }
+        }
+        let [mut left, right] = sides;
+        let mark = self.mark();
+        let normal = self.normal_fuel;
+        let Some(proof) = self.direct_equal(left.cur(), right.cur()) else {
+            self.rewind(mark);
+            self.normal_fuel = normal;
+            return None;
+        };
+        left.push(proof, right.cur().clone());
+        Some(super::chain::meet(left, right))
+    }
+
+    /// A needed induction premise can be a conjunct of a known predicate
+    /// after one cited equation. Apply that equation once at the known
+    /// fact, then project its conjunction; do not split the unknown child
+    /// merely to unfold the predicate which is already known to hold.
+    pub(super) fn cited_conjunct(&mut self, wanted: &Term, unconditional: bool) -> Option<Proof> {
+        fn may_project(t: &Term, wanted: &Term) -> bool {
+            if let ResolvedExpr::Call(ResolvedCallee::Builtin(b), xs) = &t.node
+                && b == "Bool.and"
+                && xs.len() == 2
+            {
+                return xs.iter().any(|x| may_project(x, wanted));
+            }
+            matches!(
+                t.node,
+                ResolvedExpr::Ident(_) | ResolvedExpr::Resolved { .. }
+            ) || head_eq(t, wanted)
+        }
+        for law in self.cited_all.clone() {
+            if unconditional && law.premise.is_some() {
+                continue;
+            }
+            if !matches!(&law.rhs.node, ResolvedExpr::Call(ResolvedCallee::Builtin(b), xs)
+                if b == "Bool.and" && xs.len() == 2)
+            {
+                continue;
+            }
+            // The normalization search runs at every child. An unrelated
+            // conclusion cannot project this goal, regardless of the parent.
+            if unconditional && !may_project(&law.rhs, wanted) {
+                continue;
+            }
+            for (hyp, eq) in self.hyps.clone().into_iter().rev() {
+                if term::bool_value(&eq.rhs) != Some(true) {
+                    continue;
+                }
+                let Some((step, to)) =
+                    self.try_equation(&Equation::Law(Box::new(law.clone())), &eq.lhs)
+                else {
+                    continue;
+                };
+                let from = Proof::Trans {
+                    terms: vec![canon(&to), canon(&eq.lhs), term::boolean(true)],
+                    steps: vec![Proof::Symm(Box::new(step)), Proof::Hyp(hyp)],
+                };
+                let mut lines = Vec::new();
+                super::split_and(&to, from, &mut lines);
+                if let Some((_, proof)) = lines
+                    .into_iter()
+                    .find(|(line, _)| term::canon_eq(line, wanted))
+                {
+                    self.use_law(law);
+                    return Some(proof);
+                }
+            }
+        }
+        None
+    }
+
+    /// Complete missing arguments from a known premise or one of its
+    /// conjuncts, then check every premise at the existing one-level limit.
+    pub(super) fn cited_parent_fact(&mut self, wanted: &Term) -> Option<Proof> {
+        if self.proving_cited_when {
+            return None;
+        }
+        for law in self.cited_all.clone() {
+            if term::bool_value(&law.rhs) != Some(true) {
+                continue;
+            }
+            let Some(when) = &law.premise else {
+                continue;
+            };
+            let mut found = Vec::new();
+            if !matches(&law.lhs, wanted, &law.givens, &mut found)
+                || ordered(&law.givens, found.clone()).is_some()
+            {
+                continue;
+            }
+            let mut patterns = vec![when.clone()];
+            let parts = super::when_lines(when);
+            if parts.len() > 1 {
+                patterns.extend(parts.into_iter().map(|(part, _)| part));
+            }
+            for pattern in patterns {
+                for (name, eq) in self.hyps.clone().into_iter().rev() {
+                    if term::bool_value(&eq.rhs) != Some(true) {
+                        continue;
+                    }
+                    let mut complete = found.clone();
+                    if !matches(&pattern, &eq.lhs, &law.givens, &mut complete) {
+                        continue;
+                    }
+                    let Some(subst) = ordered(&law.givens, complete) else {
+                        continue;
+                    };
+                    if law.fact.is_some() && !self.equality_types_fit(&law, &subst) {
+                        continue;
+                    }
+                    let premise = if pattern == *when {
+                        Proof::Hyp(name)
+                    } else {
+                        let Ok(instance) = term::subst(when, &subst) else {
+                            continue;
+                        };
+                        self.proving_cited_when = true;
+                        let proof = self.discharge_when(&law, &instance);
+                        self.proving_cited_when = false;
+                        let Some(proof) = proof else { continue };
+                        proof
+                    };
+                    self.use_law(law.clone());
+                    return Some(Proof::Law {
+                        law: law.key,
+                        subst,
+                        premise: Some(Box::new(premise)),
+                    });
+                }
+            }
+        }
+        None
+    }
+
     /// Prove `t = true`, for a Bool `t`.
     pub(crate) fn discharge(&mut self, t: &Term) -> Option<Proof> {
+        self.discharge_here(t).or_else(|| self.measure_premise(t))
+    }
+
+    fn discharge_here(&mut self, t: &Term) -> Option<Proof> {
         let t = canon(t);
         if let Some(v) = term::eval_closed(&t)
             && term::bool_value(&v) == Some(true)
@@ -192,6 +377,15 @@ impl Env<'_> {
         if let Some(proof) = self.view_for(&t) {
             return Some(proof);
         }
+        // Premises of cited helpers need the same parent facts as ordinary
+        // evaluation, under the same one-level premise-search limit.
+        if self.open_nested
+            && let Some(proof) = self
+                .cited_conjunct(&t, true)
+                .or_else(|| self.cited_parent_fact(&t))
+        {
+            return Some(proof);
+        }
         // `0 <= e && e < n`: a range fact.
         if let ResolvedExpr::Call(ResolvedCallee::Builtin(b), args) = &t.node
             && b == "Bool.and"
@@ -232,10 +426,58 @@ impl Env<'_> {
         if let Some(p) = self.discharge_by_lengths(&t) {
             return Some(p);
         }
+        // A cited ordinary law may establish the Bool premise itself.
+        // Keep this to one backchaining level; its premises are checked
+        // by the existing discharge paths, never assumed or rewritten in
+        // a loop. The arithmetic premise search shares the same guard. A
+        // premise found this way can send a proof that closes without it
+        // down a longer way, so only the second search asks.
+        if self.open_nested && !self.proving_cited_when {
+            self.proving_cited_when = true;
+            let proof = self.cited_bool_premise(&t);
+            self.proving_cited_when = false;
+            if proof.is_some() {
+                return proof;
+            }
+        }
         // Last, a comparison evaluated, within a short budget:
         // `List.len(List.prepend(x, l)) > 0` is `List.len(l) + 1 > 0`,
         // which linear arithmetic settles.
         self.discharge_by_evaluation(&t)
+    }
+
+    fn cited_bool_premise(&mut self, t: &Term) -> Option<Proof> {
+        for law in self.cited_all.clone() {
+            if term::bool_value(&law.rhs) != Some(true) {
+                continue;
+            }
+            let mut found = Vec::new();
+            if !matches(&law.lhs, t, &law.givens, &mut found) {
+                continue;
+            }
+            let Some(subst) = ordered(&law.givens, found) else {
+                continue;
+            };
+            let premise = match &law.premise {
+                None => None,
+                Some(when) => {
+                    let Ok(when) = term::subst(when, &subst) else {
+                        continue;
+                    };
+                    let Some(proof) = self.discharge_when(&law, &when) else {
+                        continue;
+                    };
+                    Some(Box::new(proof))
+                }
+            };
+            self.use_law(law.clone());
+            return Some(Proof::Law {
+                law: law.key,
+                subst,
+                premise,
+            });
+        }
+        None
     }
 
     /// `t = true` for a call `t` of a predicate that does not recurse and
@@ -762,6 +1004,35 @@ impl Env<'_> {
         Ok(None)
     }
 
+    /// Apply `eq` once at the outer term or within two child edges,
+    /// even when the result contains the redex again. This is used only for
+    /// an explicitly cited decomposition law: the caller removes the law
+    /// immediately afterwards, so the expansion cannot repeat. The kernel
+    /// checks the resulting ordinary law step like every other rewrite.
+    pub(crate) fn expand_shallow_once(
+        &mut self,
+        eq: &Equation,
+        t: &Term,
+        path: &mut Vec<usize>,
+    ) -> Option<(Vec<usize>, Proof, Term)> {
+        if let Some((proof, to)) = self.try_equation(eq, t) {
+            self.note_law_used(&proof);
+            return Some((path.clone(), proof, to));
+        }
+        if path.len() >= 2 {
+            return None;
+        }
+        for (i, child) in term::children(t).into_iter().enumerate() {
+            path.push(i);
+            let found = self.expand_shallow_once(eq, child, path);
+            path.pop();
+            if found.is_some() {
+                return found;
+            }
+        }
+        None
+    }
+
     /// Rewrite `t` to normal form under the given laws and wall rules.
     pub(crate) fn rewrite(&mut self, t: &Term, eqs: &[Equation]) -> Result<Chain, String> {
         let mut chain = Chain::new(t);
@@ -984,9 +1255,50 @@ impl Env<'_> {
         (cur == b).then_some(steps)
     }
 
+    /// Join the two residual terms by single cited law instances beneath
+    /// matching non-binding heads. Recursion follows the finite term tree;
+    /// no result is fed back into a rewrite search.
+    pub(crate) fn cited_bridge(&mut self, a: &Term, b: &Term) -> Option<Vec<(Proof, Term)>> {
+        let (a, b) = (canon(a), canon(b));
+        if a == b {
+            return Some(Vec::new());
+        }
+        if let Some(proof) = self.direct_equal(&a, &b) {
+            return Some(vec![(proof, b)]);
+        }
+        if !head_eq(&a, &b) || matches!(a.node, ResolvedExpr::Match { .. }) {
+            return None;
+        }
+        let n = term::children(&a).len();
+        if n == 0 || n != term::children(&b).len() {
+            return None;
+        }
+        let mut steps = Vec::new();
+        let mut cur = a;
+        for i in 0..n {
+            let (x, y) = (
+                term::children(&cur)[i].clone(),
+                term::children(&b)[i].clone(),
+            );
+            for (proof, to) in self.cited_bridge(&x, &y)? {
+                let ctx = term::context_at(&cur, &[i]);
+                let next = canon(&term::plug(&ctx, &to));
+                steps.push((
+                    Proof::Congr {
+                        ctx,
+                        inner: Box::new(proof),
+                    },
+                    next.clone(),
+                ));
+                cur = next;
+            }
+        }
+        (cur == b).then_some(steps)
+    }
+
     /// `x = y` by one instance of a cited law, either way round: one side
-    /// of the law matches its side of the equation, which fixes every
-    /// given, and the other side of the instance is the other side of the
+    /// of the law, or both sides together, fixes every given, and the
+    /// other side of the instance is the other side of the
     /// equation up to Int parts that are the same polynomial. Its `when`
     /// is discharged as any premise is. Commutativity applies this way
     /// too, since nothing is rewritten again.
@@ -999,7 +1311,18 @@ impl Env<'_> {
                 } else {
                     (&law.lhs, &law.rhs)
                 };
-                // Either side may fix the givens; the other is bridged.
+                // Match both sides together first: f(word, one) = f(word,
+                // two) cannot determine both lists from either side alone.
+                // This is one checked law application, never a rewrite loop.
+                let mut candidates = Vec::new();
+                let mut both = Vec::new();
+                if matches(pl, &x, &law.givens, &mut both)
+                    && matches(pr, &y, &law.givens, &mut both)
+                    && let Some(subst) = ordered(&law.givens, both)
+                {
+                    candidates.push(subst);
+                }
+                // Either side may also fix all givens; the other is bridged.
                 for (anchor, target) in [(pl, &x), (pr, &y)] {
                     let mut found = Vec::new();
                     if !matches(anchor, target, &law.givens, &mut found) {
@@ -1008,6 +1331,11 @@ impl Env<'_> {
                     let Some(subst) = ordered(&law.givens, found) else {
                         continue;
                     };
+                    if !candidates.contains(&subst) {
+                        candidates.push(subst);
+                    }
+                }
+                for subst in candidates {
                     let (Ok(il), Ok(ir)) = (term::subst(pl, &subst), term::subst(pr, &subst))
                     else {
                         continue;

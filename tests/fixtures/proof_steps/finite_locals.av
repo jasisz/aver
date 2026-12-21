@@ -1,0 +1,89 @@
+module FiniteLocals
+    intent = "Existing exhaustive steps cover finite fields introduced by elimination."
+
+type Choice
+    Low
+    High
+
+record Flags
+    left: Bool
+    right: Bool
+
+type Box
+    Value(Bool)
+    Empty
+
+fn choose(state: Tuple<Bool, List<Int>>) -> Int
+    match state
+        (flag, values) -> match flag
+            true -> 1
+            false -> 0
+
+verify choose law nonnegative
+    given state: Tuple<Bool, List<Int>> = [(true, []), (false, [1])]
+    choose(state) >= 0 holds
+
+fn chooseSum(state: Tuple<Choice, List<Int>>) -> Int
+    match state
+        (choice, values) -> match choice
+            Choice.Low -> 0
+            Choice.High -> 2
+
+verify chooseSum law nonnegative
+    given state: Tuple<Choice, List<Int>> = [(Choice.Low, []), (Choice.High, [1])]
+    chooseSum(state) >= 0 holds
+
+fn chooseRecord(state: Tuple<Flags, List<Int>>) -> Int
+    match state
+        (flags, values) -> match Bool.and(flags.left, flags.right)
+            true -> 2
+            false -> 0
+
+verify chooseRecord law nonnegative
+    given state: Tuple<Flags, List<Int>> = [(Flags(left = true, right = false), []), (Flags(left = true, right = true), [1])]
+    chooseRecord(state) >= 0 holds
+
+fn chooseNested(state: Tuple<Tuple<Bool, Choice>, List<Int>>) -> Int
+    match state
+        (inside, values) -> match inside
+            (flag, choice) -> match flag
+                true -> chooseSum((choice, values))
+                false -> 0
+
+verify chooseNested law nonnegative
+    given state: Tuple<Tuple<Bool, Choice>, List<Int>> = [((false, Choice.Low), []), ((true, Choice.High), [1])]
+    chooseNested(state) >= 0 holds
+
+fn chooseBox(state: Box) -> Int
+    match state
+        Box.Empty -> 0
+        Box.Value(flag) -> match flag
+            true -> 1
+            false -> 0
+
+verify chooseBox law nonnegative
+    given state: Box = [Box.Empty, Box.Value(false), Box.Value(true)]
+    chooseBox(state) >= 0 holds
+
+fn turned(xs: List<Int>) -> List<Int>
+    match xs
+        [] -> []
+        [x, ..rest] -> List.prepend(x + 1, turned(rest))
+
+verify turned law length
+    given xs: List<Int> = [[], [1, 2]]
+    List.len(turned(xs)) => List.len(xs)
+
+fn walk(xs: List<Int>, state: Tuple<Bool, List<Int>>) -> Int
+    match state
+        (flag, values) -> match flag
+            false -> 0
+            true -> match xs
+                [] -> 0
+                [_, ..rest] -> walk(turned(rest), (flag, values))
+
+verify walk law ends
+    using [turned.length]
+    shrinks
+        choose(state)
+        List.len(xs)

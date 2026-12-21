@@ -672,6 +672,17 @@ end AverSampleHash"#,
 }
 
 const LEAN_PRELUDE_AVER_MEASURE: &str = r#"namespace AverMeasure
+theorem array_size_eq [SizeOf α] (xs : Array α) : sizeOf xs = 1 + sizeOf xs.toList := by
+  cases xs
+  rfl
+theorem indexed_size [SizeOf α] {v : Array α} {i : Int} {x : α}
+    (h : (if i < 0 then none else v[i.toNat]?) = some x) : sizeOf x < sizeOf v := by
+  split at h
+  · contradiction
+  · exact Array.sizeOf_lt_of_mem (Array.mem_of_getElem? h)
+theorem array_get_size [SizeOf α] {v : Array α} {i : Nat} {x : α}
+    (h : v[i]? = some x) : sizeOf x < sizeOf v :=
+  Array.sizeOf_lt_of_mem (Array.mem_of_getElem? h)
 def list (elemMeasure : α → Nat) : List α → Nat
   | [] => 1
   | x :: xs => elemMeasure x + list elemMeasure xs + 1

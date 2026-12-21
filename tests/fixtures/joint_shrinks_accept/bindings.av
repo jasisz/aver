@@ -1,0 +1,24 @@
+module JointAcceptance
+    intent = "Joint access and result obligations follow every evaluated call."
+    effects []
+
+fn f(n: Int) -> Int
+    unused = match n <= 0
+        true -> 0
+        false -> f(n - 1)
+    answer = match n <= 0
+        true -> 0
+        false -> f(n - 1)
+    match n <= 0
+        true -> 0
+        false -> f(answer)
+
+verify f law small
+    given n: Int = [0]
+    when 0 <= n
+    Bool.and(0 <= f(n), f(n) <= n) holds
+
+verify f law ends
+    when 0 <= n
+    using [f.small]
+    shrinks n

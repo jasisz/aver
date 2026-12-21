@@ -242,6 +242,30 @@ given v, i, x
 Vector.len(Option.withDefault(Vector.set(v, i, x), v)) => Vector.len(v)
 ```
 
+## `Vector.set.outOfRange`
+
+```aver
+given v, i, x
+when Bool.or(i < 0, i >= Vector.len(v))
+Vector.set(v, i, x) => Option.None
+```
+
+## `Vector.toList.at`
+
+```aver
+given v, i, d
+when Bool.and(0 <= i, i < Vector.len(v))
+List.fromVector(v) => List.concat(List.take(List.fromVector(v), i), List.prepend(Option.withDefault(Vector.get(v, i), d), List.drop(List.fromVector(v), i + 1)))
+```
+
+## `Vector.toList.afterSet`
+
+```aver
+given v, i, x
+when Bool.and(0 <= i, i < Vector.len(v))
+List.fromVector(Option.withDefault(Vector.set(v, i, x), v)) => List.concat(List.take(List.fromVector(v), i), List.prepend(x, List.drop(List.fromVector(v), i + 1)))
+```
+
 ## `Vector.get.belowZero`
 
 ```aver

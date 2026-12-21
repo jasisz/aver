@@ -1,0 +1,48 @@
+module CitedParentConjunct
+    intent = "A constructor equation exposes guarded child predicates without opening mutual recursion."
+
+type Tree
+    Leaf(Bool)
+    Pair(Tree, Tree)
+    Many(List<Tree>)
+
+fn good(word: Tree) -> Bool
+    match word
+        Tree.Leaf(flag) -> flag
+        Tree.Pair(one, two) -> Bool.and(good(one), good(two))
+        Tree.Many(words) -> allGood(words)
+
+fn allGood(words: List<Tree>) -> Bool
+    match words
+        [] -> true
+        [first, ..rest] -> Bool.and(good(first), allGood(rest))
+
+fn depth(word: Tree) -> Int
+    match word
+        Tree.Pair(one, two) -> 1 + depth(one) + depth(two)
+        Tree.Leaf(flag) -> 0
+        Tree.Many(words) -> 0
+
+fn consume(word: Tree) -> Int
+    match word
+        Tree.Pair(one, two) -> consume(one) + consume(two)
+        Tree.Leaf(flag) -> 0
+        Tree.Many(words) -> 0
+
+verify good law pairFields
+    given one: Tree = [Tree.Leaf(true), Tree.Leaf(false)]
+    given two: Tree = [Tree.Leaf(true), Tree.Many([])]
+    using []
+    good(Tree.Pair(one, two)) => Bool.and(good(one), good(two))
+
+verify depth law nonnegative
+    given word: Tree = [Tree.Leaf(true), Tree.Pair(Tree.Leaf(false), Tree.Many([]))]
+    induction word
+    using []
+    0 <= depth(word) holds
+
+verify consume law ends
+    given word: Tree = [Tree.Leaf(true), Tree.Pair(Tree.Leaf(true), Tree.Many([]))]
+    when good(word)
+    using [good.pairFields, depth.nonnegative]
+    shrinks depth(word)

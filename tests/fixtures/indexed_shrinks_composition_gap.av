@@ -1,0 +1,28 @@
+module IndexedShrinksCompositionGap
+    intent = "A structural outer descent restarts an explicitly measured inner countdown."
+
+type Tree
+    Leaf
+    Branch(Vector<Tree>)
+
+fn outer(tree: Tree) -> Int
+    match tree
+        Tree.Leaf -> 0
+        Tree.Branch(children) -> match Vector.get(children, 0)
+            Option.None -> 0
+            Option.Some(child) -> inner(child, 3)
+
+fn inner(tree: Tree, remaining: Int) -> Int
+    match remaining > 0
+        true -> inner(tree, remaining - 1)
+        false -> outer(tree)
+
+verify inner law ends
+    when remaining >= 0
+    shrinks remaining
+
+verify outer law nonnegative
+    given tree: Tree = [Tree.Leaf, Tree.Branch(Vector.fromList([Tree.Leaf]))]
+    induction tree
+    using []
+    outer(tree) >= 0 holds

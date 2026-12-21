@@ -113,7 +113,7 @@ impl Walk {
         };
         let args = &xs[1..];
         match tag.as_str() {
-            "refl" | "const" | "proj" | "cell" | "hyp" => Ok(()),
+            "refl" | "const" | "proj" | "cell" | "hyp" | "subterm" => Ok(()),
             "compute" => {
                 self.compute = true;
                 Ok(())
@@ -166,9 +166,9 @@ impl Walk {
                 }
                 Ok(())
             }
-            // (listinduct NAME TERM TERM [(carry NAME…)] PROOF (HEAD TAIL) (NAME…) ((IH (TERM…) (PROOF…))…) PROOF)
+            // (listinduct TERM NAME TERM TERM [(carry NAME…)] PROOF (HEAD TAIL) (NAME…) ((IH (TERM…) (PROOF…))…) PROOF)
             "listinduct" => {
-                let rest = carried(args.get(3..).unwrap_or(&[]));
+                let rest = carried(args.get(4..).unwrap_or(&[]));
                 let [nil, _, _, ihs, cons] = rest else {
                     return Err("malformed listinduct".into());
                 };
@@ -179,6 +179,38 @@ impl Walk {
                     )?))?;
                 }
                 self.proof(cons)
+            }
+            // (measure (claim (law KEY …) (TERM…) PROOF)…)
+            "measure" => {
+                let mut own = Vec::new();
+                for c in args {
+                    let [_, l, _, p] = items(c)? else {
+                        return Err("malformed measure claim".into());
+                    };
+                    let Some(Sx::Atom(key)) = items(l)?.get(1) else {
+                        return Err("malformed measure claim".into());
+                    };
+                    own.push(key.clone());
+                    self.proof(p)?;
+                }
+                for key in own {
+                    self.cited.remove(&key);
+                }
+                Ok(())
+            }
+            "leninduct" | "sizeinduct" => {
+                let [_, names, body] = carried(args.get(3..).unwrap_or(&[])) else {
+                    return Err(format!("malformed {tag}"));
+                };
+                let [_, _, Sx::Atom(ih)] = items(names)? else {
+                    return Err(format!("malformed {tag} names"));
+                };
+                let already = self.cited.contains(ih);
+                self.proof(body)?;
+                if !already {
+                    self.cited.remove(ih);
+                }
+                Ok(())
             }
             // (listcases NAME TERM TERM PROOF (HEAD TAIL) PROOF)
             "listcases" => match args {
@@ -207,8 +239,8 @@ mod tests {
 
     #[test]
     fn reads_rules_procedures_and_citations_from_proof_positions_only() {
-        let text = "(steps 16 (obligation k ((rule int)) (none) (v rule) (v rule)) (defs) (consts) (sums) (recs) (sigs) \
-            (laws (law L ((x int)) (none) (v x) (v x)) (fact F ((x int)) (none) (v x) (v x) (rule bool.and.true_r ((a (v x)))))) \
+        let text = "(steps 22 (obligation k (plain) ((rule int)) (none) (v rule) (v rule)) (defs) (consts) (sums) (recs) (sigs) (shrinks) \
+            (laws (law L (plain) ((x int)) (none) (v x) (v x)) (fact F (plain) ((x int)) (none) (v x) (v x) (rule bool.and.true_r ((a (v x)))))) \
             (proof (trans ((v rule) (v rule) (v rule)) (law L ((x (v rule)))) (cases (v c) h (law F ((x (v rule)))) \
             (listcases xs (v xs) (v xs) (compute (i 1) (i 1)) (h t) (induct f ((v n)) (v n) (v n) (carry when) \
             (case (g) ((ih (linear (v g) true () (1)))) ((0 ih2 () ((ring (i 1) (i 1))))) (rule bits.not ((a (v n)))))))))))";
@@ -224,7 +256,7 @@ mod tests {
 
     #[test]
     fn a_proof_by_reflexivity_stands_on_nothing() {
-        let text = "(steps 16 (obligation k () (none) (i 1) (i 1)) (defs) (consts) (sums) (recs) (sigs) (laws) (proof (refl (i 1))))";
+        let text = "(steps 22 (obligation k (plain) () (none) (i 1) (i 1)) (defs) (consts) (sums) (recs) (sigs) (shrinks) (laws) (proof (refl (i 1))))";
         assert_eq!(of_script(text).unwrap(), Trust::default());
     }
 }

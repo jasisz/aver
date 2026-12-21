@@ -1,0 +1,37 @@
+module NestedContainerEqualityRefused
+    intent = "Float remains nonreflexive, and reflection must require the actual equality premise."
+
+type Tree
+    Leaf(Int)
+    Branch(Vector<Tree>)
+
+type FloatTree
+    Leaf(Float)
+    Branch(Vector<FloatTree>)
+
+record Entry
+    tree: FloatTree
+
+fn same(left: Vector<Entry>, right: Vector<Entry>) -> Bool
+    left == right
+
+verify same law reflexive
+    given left: Vector<Entry> = [Vector.fromList([])]
+    using []
+    same(left, left) holds
+
+fn equalTrees(left: Vector<Tree>, right: Vector<Tree>) -> Bool
+    left == right
+
+verify equalTrees law noPremise
+    given left: Vector<Tree> = [Vector.fromList([])]
+    given right: Vector<Tree> = [Vector.fromList([])]
+    using []
+    left => right
+
+verify equalTrees law wrongPolarity
+    given left: Vector<Tree> = [Vector.fromList([])]
+    given right: Vector<Tree> = [Vector.fromList([])]
+    when equalTrees(left, right) == false
+    using []
+    left => right

@@ -600,6 +600,11 @@ fn emit_pure_component_code(
 ) -> Vec<String> {
     ctx.with_module_scope(scope, || {
         let mut out = Vec::new();
+        if matches!(emit_mode, LeanEmitMode::Proof)
+            && let Some(code) = super::joint::emit_component(comp, ctx)
+        {
+            return code;
+        }
         if comp.len() > 1 {
             let code = match emit_mode {
                 LeanEmitMode::Proof => {
@@ -696,7 +701,7 @@ def stringFromUtf8 (bytes : Bytes) : Except String String :=
         if toplevel::is_recursive_type_def(td)
             && crate::codegen::proof_recognize::detect_canonical_peano(td).is_none()
         {
-            if !cert_model {
+            if !cert_model && !toplevel::has_structural_decidable_eq(td, ctx, scope) {
                 sections.push(toplevel::emit_recursive_decidable_eq(
                     toplevel::type_def_name(td),
                 ));

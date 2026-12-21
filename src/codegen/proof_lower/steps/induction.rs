@@ -31,6 +31,19 @@ fn calls_of(t: &Term, f: FnId, out: &mut Vec<Vec<Term>>) {
     }
 }
 
+/// Calls of `f` that identify the argument an explicit induction follows.
+/// A guarded law can name its recursive predicate only in the premise while
+/// its conclusion talks about the functions that predicate constrains.
+fn calls_in_obligation(ob: &Obligation, f: FnId) -> Vec<Vec<Term>> {
+    let mut calls = Vec::new();
+    calls_of(&ob.lhs, f, &mut calls);
+    calls_of(&ob.rhs, f, &mut calls);
+    if let Some(premise) = &ob.premise {
+        calls_of(premise, f, &mut calls);
+    }
+    calls
+}
+
 /// Names of the recursive functions the claim calls, for a refusal.
 fn recursive_in_claim(env: &mut Env, ob: &Obligation) -> Vec<String> {
     use crate::ir::proof_steps::sexpr::Names;
@@ -90,6 +103,104 @@ fn fresh(base: &str, taken: &[String]) -> String {
 }
 
 impl Env<'_> {
+    /// The induction hypothesis `law`, stated for every value of the varied
+    /// givens, as a fact at the values `subst` its recursive call passes:
+    /// taken where each of `facts`, its premises, is proved there. A fact is
+    /// taken apart (a conjunct, what a call in it opens to); a law only
+    /// rewrites its own left side.
+    fn local_law_at(
+        &mut self,
+        law: &crate::ir::proof_steps::LawRef,
+        facts: &[Term],
+        subst: &[(String, Term)],
+        depth: usize,
+    ) -> Option<(String, Term, Proof)> {
+        if term::bool_value(&law.rhs) != Some(true) {
+            return None;
+        }
+        let yes = term::boolean(true);
+        let mut premises = Vec::new();
+        for fact in facts {
+            let at = term::subst(fact, subst).ok()?;
+            let proof = self.prove_by_evaluation(&at, &yes, depth).ok()?;
+            premises.push((at, proof));
+        }
+        let fact = canon(&term::subst(&law.lhs, subst).ok()?);
+        let proof = Proof::Law {
+            law: law.key.clone(),
+            subst: subst.to_vec(),
+            premise: super::conjunction_from(&premises).map(Box::new),
+        };
+        Some((self.fresh_hyp(), fact, proof))
+    }
+
+    /// Facts from explicitly cited conditional laws whose premise is an
+    /// induction hypothesis in the current case. A recursive call may pass
+    /// an updated value for a generalised accumulator; the hypothesis is at
+    /// exactly that branch-local value, so it can instantiate a helper law
+    /// that connects the updated value back to the value at case entry.
+    ///
+    /// Each result is still an ordinary `Law` step under the matching
+    /// hypothesis. The caller cuts it into the case with `Have`, so the
+    /// kernel checks both the instantiation and its premise independently.
+    fn cited_from_induction_hypotheses(&mut self) -> Vec<(String, Term, Proof)> {
+        let laws = self.cited_all.clone();
+        let hypotheses = self.hyps.clone();
+        let mut cuts = Vec::new();
+        for law in laws {
+            // An inner-branch induction hypothesis is already available as
+            // a local law and must be instantiated only where that branch's
+            // updated values are in scope. Cutting its original-accumulator
+            // instance here both adds nothing and can hide the useful one.
+            if self.local_laws.contains(&law.key) {
+                continue;
+            }
+            let Some(premise) = &law.premise else {
+                continue;
+            };
+            if term::bool_value(&law.rhs) != Some(true) {
+                continue;
+            }
+            for (hyp, equation) in &hypotheses {
+                if term::bool_value(&equation.rhs) != Some(true) {
+                    continue;
+                }
+                let mut found = Vec::new();
+                if !super::rewrite::matches(
+                    &canon(premise),
+                    &canon(&equation.lhs),
+                    &law.givens,
+                    &mut found,
+                ) {
+                    continue;
+                }
+                let Some(subst) = super::rewrite::ordered(&law.givens, found) else {
+                    continue;
+                };
+                let Ok(fact) = term::subst(&law.lhs, &subst).map(|t| canon(&t)) else {
+                    continue;
+                };
+                if self.hyps.iter().any(|(_, e)| {
+                    term::canon_eq(&e.lhs, &fact) && term::bool_value(&e.rhs) == Some(true)
+                }) || cuts
+                    .iter()
+                    .any(|(_, known, _)| term::canon_eq(known, &fact))
+                {
+                    continue;
+                }
+                let name = self.fresh_hyp();
+                let proof = Proof::Law {
+                    law: law.key.clone(),
+                    subst,
+                    premise: Some(Box::new(Proof::Hyp(hyp.clone()))),
+                };
+                self.use_law(law.clone());
+                cuts.push((name, fact, proof));
+            }
+        }
+        cuts
+    }
+
     /// Prove `ob` by induction: along `f`, the function the law is about,
     /// or, on a given of list type that `f` does not recurse on, on the
     /// list itself. `named` is the given the law's `induction` line names:
@@ -106,6 +217,16 @@ impl Env<'_> {
         ob: &Obligation,
         depth: usize,
     ) -> Result<Proof, String> {
+        // A named induction describes the claim's argument, even when
+        // the law is filed under a wrapper absent from the claim. Follow
+        // the recursive call that actually uses it on the primary attempt;
+        // the late, smaller-budget fallback is for alternative inductions.
+        if named.is_some()
+            && calls_in_obligation(ob, f).is_empty()
+            && !self.others_to_follow(f, named, ob).is_empty()
+        {
+            return self.prove_along_others(f, named, ob, depth);
+        }
         self.prove_by_induction_of(f, named, ob, depth)
     }
 
@@ -126,7 +247,7 @@ impl Env<'_> {
         let before = self.hints.len();
         let mut tried = Vec::new();
         for g in self.others_to_follow(f, named, ob) {
-            match self.induction_along(g, named, ob, depth) {
+            match self.prove_by_induction_of(g, named, ob, depth) {
                 Ok(proof) => {
                     self.hints.truncate(before);
                     self.open_premises = open_premises;
@@ -173,11 +294,30 @@ impl Env<'_> {
         ids.into_iter()
             .filter(|g| *g != f)
             .filter(|g| match named {
-                Some(n) => self.recurses_on(*g, n, ob),
-                None => ob.givens.iter().any(|n| self.recurses_on(*g, n, ob)),
+                Some(n) => self.recurses_on(*g, n, ob) || self.structurally_recurses_on(*g, n, ob),
+                None => ob.givens.iter().any(|n| {
+                    self.recurses_on(*g, n, ob) || self.structurally_recurses_on(*g, n, ob)
+                }),
             })
             .take(MAX_OTHER_FUNCTIONS)
             .collect()
+    }
+
+    /// A named induction may follow a nested structural component that
+    /// occurs in the goal, using the same measured parameter and checked
+    /// size induction as when that component owns the law.
+    fn structurally_recurses_on(&mut self, f: FnId, v: &str, ob: &Obligation) -> bool {
+        if !self.inputs.recursive_fns.contains(&f) {
+            return false;
+        }
+        let ds = self.reachable_defs(f);
+        let Some(def) = self.def(f) else { return false };
+        let Some(place) = crate::ir::proof_steps::structural::measured_place(&def, &ds) else {
+            return false;
+        };
+        calls_in_obligation(ob, f).iter().any(|args| {
+            matches!(args.get(place).map(|t| &t.node), Some(ResolvedExpr::Ident(n)) if n == v)
+        })
     }
 
     /// The given an induction along `g` at `args` follows.
@@ -200,6 +340,24 @@ impl Env<'_> {
         ob: &Obligation,
         depth: usize,
     ) -> Result<Proof, String> {
+        let ds = self.reachable_defs(f);
+        if let Some(def) = self.def(f)
+            && induct::recursion(&def, &ds).is_err()
+            && let Some(place) = crate::ir::proof_steps::structural::measured_place(&def, &ds)
+        {
+            for args in calls_in_obligation(ob, f) {
+                if let Some(t) = args.get(place)
+                    && let ResolvedExpr::Ident(v) = &t.node
+                    && ob
+                        .types
+                        .iter()
+                        .any(|(n, ty)| n == v && matches!(ty, Type::Named { .. }))
+                    && named.is_none_or(|n| n == v)
+                {
+                    return self.prove_by_measure_induction(true, v, ob, depth);
+                }
+            }
+        }
         if let Some(n) = named {
             if !self.recurses_on(f, n, ob) && ob.lists.iter().any(|l| l == n) {
                 return self
@@ -525,7 +683,7 @@ impl Env<'_> {
     /// Induction on the list given `v` for every value of the givens in
     /// `general`, the cell case under the claim at the tail at those
     /// givens as they stand and at each set of values in `at`.
-    fn list_induction_over(
+    pub(super) fn list_induction_over(
         &mut self,
         v: &str,
         general: &[String],
@@ -619,9 +777,18 @@ impl Env<'_> {
                 let mut proofs = Vec::new();
                 for (_, c) in &carried {
                     let at = at_eqn(c, &m)?;
-                    match self.prove_by_evaluation(&at.lhs, &at.rhs, depth) {
-                        Ok(p) => proofs.push(p),
-                        Err(_) => break,
+                    // A tail premise can be a conjunct of the carried
+                    // predicate at the cell, just like a tree IH's child
+                    // premise. Project it before unfolding or splitting.
+                    let proof = if term::bool_value(&at.rhs) == Some(true) {
+                        self.carried_facts(&at.lhs)
+                            .or_else(|| self.prove_by_evaluation(&at.lhs, &at.rhs, depth).ok())
+                    } else {
+                        self.prove_by_evaluation(&at.lhs, &at.rhs, depth).ok()
+                    };
+                    match proof {
+                        Some(p) => proofs.push(p),
+                        None => break,
                     }
                 }
                 if proofs.len() == carried.len() {
@@ -648,6 +815,7 @@ impl Env<'_> {
         self.hyps = saved;
         let (nil, ihs, cons) = result?;
         Ok(Proof::InductList {
+            on: term::var(v),
             var: v.to_string(),
             lhs: canon(&ob.lhs),
             rhs: canon(&ob.rhs),
@@ -896,7 +1064,7 @@ impl Env<'_> {
             self.local_laws.len(),
         );
         let varied_before = self.varied_lists.len();
-        if induct::over_inner(&def, &ds, &general) {
+        if induct::over_inner(&def, &ds, &general, !carried.is_empty()) {
             self.varied_lists.extend(
                 general
                     .iter()
@@ -929,7 +1097,18 @@ impl Env<'_> {
                     })
                     .collect();
                 let case = induct::case(
-                    &def, &ds, &rec, &args, &v, &general, arm, &binders, &names, &ob.lhs, &ob.rhs,
+                    &def,
+                    &ds,
+                    &rec,
+                    &args,
+                    &v,
+                    &general,
+                    !carried.is_empty(),
+                    arm,
+                    &binders,
+                    &names,
+                    &ob.lhs,
+                    &ob.rhs,
                 )
                 .map_err(in_case)?;
                 let here = [(v.clone(), case.value.clone())];
@@ -944,6 +1123,7 @@ impl Env<'_> {
                 let mut ihs = Vec::new();
                 let mut carry = Vec::new();
                 let mut taken_ihs = Vec::new();
+                let mut at_start = Vec::new();
                 self.rewrite_laws.truncate(laws_before.0);
                 self.cited_all.truncate(laws_before.1);
                 self.local_laws.truncate(laws_before.2);
@@ -972,8 +1152,15 @@ impl Env<'_> {
                         if super::rewrite::loops(&law).is_none() {
                             self.rewrite_laws.push(law.clone());
                         }
-                        self.cited_all.push(law);
+                        self.cited_all.push(law.clone());
                         self.local_laws.push(ih.clone());
+                        // The second search goes without: one fact more in
+                        // scope can also turn a proof by the law away.
+                        if !self.open_nested
+                            && let Some(subst) = &case.at_start[k]
+                        {
+                            at_start.extend(self.local_law_at(&law, &facts, subst, depth));
+                        }
                         continue;
                     }
                     let mut proofs = Vec::new();
@@ -993,7 +1180,21 @@ impl Env<'_> {
                         carry.push(Vec::new());
                     }
                 }
+                // What a hypothesis at other values may be premised on: it is
+                // proved before the case's own proof, so outside its cuts.
+                let before_cuts = self.hyps.clone();
                 self.hyps.extend(taken_ihs);
+                for (name, fact, _) in &at_start {
+                    self.hyps
+                        .push((name.clone(), Eqn::new(fact.clone(), term::boolean(true))));
+                }
+                let mut cited_cuts = at_start;
+                let from_cited = self.cited_from_induction_hypotheses();
+                for (name, fact, _) in &from_cited {
+                    self.hyps
+                        .push((name.clone(), Eqn::new(fact.clone(), term::boolean(true))));
+                }
+                cited_cuts.extend(from_cited);
                 let scope = self.hyps.clone();
                 // Where the case stops at a call of `f` on the part a
                 // recursive call recurses on, with other values of the
@@ -1074,6 +1275,7 @@ impl Env<'_> {
                         if self.rewrites_forever(&e) {
                             continue;
                         }
+                        self.hyps = before_cuts.clone();
                         let mut proofs = Vec::new();
                         for (_, c) in &carried {
                             let at = (term::subst(&c.lhs, &inst)?, term::subst(&c.rhs, &inst)?);
@@ -1101,6 +1303,15 @@ impl Env<'_> {
                         break evaluated(self, &stated, stop)?;
                     }
                 };
+                let proof = cited_cuts
+                    .into_iter()
+                    .rev()
+                    .fold(proof, |body, (name, fact, from)| Proof::Have {
+                        name,
+                        fact,
+                        proof: Box::new(from),
+                        body: Box::new(body),
+                    });
                 cases.push(InductCase {
                     binders,
                     ihs,
@@ -1167,6 +1378,8 @@ type Tried = (Term, Vec<(String, Eqn)>, Option<Proof>);
 /// at most as long as the bound.
 #[derive(Debug, Clone)]
 pub(crate) struct LengthIh {
+    pub structural: bool,
+    pub nested_lists: Vec<String>,
     pub law: crate::ir::proof_steps::LawRef,
     pub bound_hyp: String,
     /// Each instance looked at, the hypotheses in scope then, and its
@@ -1217,8 +1430,18 @@ impl Env<'_> {
     /// that do and are facts (carried), and the bound on `v`'s length,
     /// where the law of the induction is cut in as a hypothesis at each
     /// shorter call evaluation reaches ([`Self::cut_in_shorter`]).
-    fn prove_by_length_induction(
+    pub(crate) fn prove_by_length_induction(
         &mut self,
+        v: &str,
+        ob: &Obligation,
+        depth: usize,
+    ) -> Result<Proof, String> {
+        self.prove_by_measure_induction(false, v, ob, depth)
+    }
+
+    fn prove_by_measure_induction(
+        &mut self,
+        structural: bool,
         v: &str,
         ob: &Obligation,
         depth: usize,
@@ -1258,8 +1481,8 @@ impl Env<'_> {
         self.next_ih += 1;
         let ih = format!("ih{}", self.next_ih);
         let facts: Vec<Term> = carried.iter().map(|(_, e)| e.lhs.clone()).collect();
-        let law = crate::ir::proof_steps::length_ih(
-            &ih, v, &general, &ob.types, &bound, &facts, &ob.lhs, &ob.rhs,
+        let law = crate::ir::proof_steps::measure_ih(
+            structural, &ih, v, &general, &ob.types, &bound, &facts, &ob.lhs, &ob.rhs,
         );
         let n = term::var(&bound);
         n.set_ty(Type::Int);
@@ -1269,7 +1492,7 @@ impl Env<'_> {
         }
         let at_most = term::binop(
             crate::ast::BinOp::Lte,
-            term::builtin("List.len", vec![list.clone()], Some(Type::Int)),
+            crate::ir::proof_steps::structural::measure(structural, list.clone()),
             n,
         );
         let kept: Vec<(String, Eqn)> = self
@@ -1285,6 +1508,8 @@ impl Env<'_> {
             Eqn::new(canon(&at_most), term::boolean(true)),
         ));
         let outer = self.length_ih.replace(LengthIh {
+            structural,
+            nested_lists: Vec::new(),
             law,
             bound_hyp: bound_hyp.clone(),
             tried: Vec::new(),
@@ -1292,16 +1517,44 @@ impl Env<'_> {
         });
         // The list as `[]` and as a cell first, where the function reads it;
         // the claim as it stands otherwise.
-        let body = match (depth > 0)
+        let retry = (
+            self.hyps.clone(),
+            self.length_ih.clone(),
+            self.fuel,
+            self.opened.clone(),
+            self.barren.clone(),
+            self.normal_fuel,
+        );
+        let earlier_answered = self.met_answered.replace(false);
+        let mut body = match (!structural && depth > 0)
             .then(|| self.split_list_var(&list, &ob.lhs, &ob.rhs, depth, false))
             .flatten()
         {
             Some(proof) => Ok(proof),
             None => self.prove_by_evaluation(&ob.lhs, &ob.rhs, depth),
         };
+        let answered_here = self.met_answered.get();
+        self.met_answered.set(earlier_answered || answered_here);
+        // A carried conjunction can answer its own predicate before that
+        // predicate exposes the child premise. Retry the same induction
+        // body with definition reading enabled, under the same bound and
+        // IH. Every resulting cut still carries its ordinary unfold proof.
+        if body.is_err() && structural && !self.read_bodies && answered_here {
+            self.hyps = retry.0;
+            self.length_ih = retry.1;
+            self.fuel = retry.2;
+            self.opened = retry.3;
+            self.barren.clear();
+            self.normal_fuel = retry.5;
+            self.read_bodies = true;
+            body = self.prove_by_evaluation(&ob.lhs, &ob.rhs, depth);
+            self.read_bodies = false;
+            self.barren = retry.4;
+        }
         self.length_ih = outer;
         self.hyps = saved;
         Ok(Proof::InductLength {
+            structural,
             var: v.to_string(),
             lhs: canon(&ob.lhs),
             rhs: canon(&ob.rhs),
@@ -1365,6 +1618,12 @@ impl Env<'_> {
         let mut found = Vec::new();
         for side in [lhs, rhs] {
             instances(side, &law, &mut Vec::new(), &mut found);
+        }
+        if self.length_ih.as_ref().is_some_and(|ih| ih.structural) {
+            let mut facts = Vec::new();
+            super::structural::fact_instances(lhs, &law, &mut facts);
+            super::structural::fact_instances(rhs, &law, &mut facts);
+            found.extend(facts.into_iter().map(|fact| (fact, Vec::new())));
         }
         let level = self.hyps.len();
         let mut cuts: Vec<(String, Term, Proof)> = Vec::new();
@@ -1491,7 +1750,7 @@ impl Env<'_> {
     /// The premise of the law of an induction on a list's length at one
     /// instance: that the list is shorter than the bound, then the carried
     /// facts there.
-    fn shorter_premise(&mut self, premise: &Term) -> Option<Proof> {
+    pub(super) fn shorter_premise(&mut self, premise: &Term) -> Option<Proof> {
         let (first, rest) = match &premise.node {
             ResolvedExpr::Call(ResolvedCallee::Builtin(b), args)
                 if b == "Bool.and" && args.len() == 2 =>
@@ -1500,7 +1759,11 @@ impl Env<'_> {
             }
             _ => (premise.clone(), None),
         };
-        let shorter = self.below_bound(&first)?;
+        let shorter = if self.length_ih.as_ref()?.structural {
+            self.below_size_bound(&first)?
+        } else {
+            self.below_bound(&first)?
+        };
         match rest {
             None => Some(shorter),
             Some(b) => {
@@ -1523,6 +1786,9 @@ impl Env<'_> {
             return Some(super::rewrite::both(t, &rest, pa, pb));
         }
         if let Some(p) = self.discharge(t) {
+            return Some(p);
+        }
+        if let Some(p) = self.cited_conjunct(t, false) {
             return Some(p);
         }
         let fuel = self.fuel;
@@ -1678,5 +1944,38 @@ fn bound_in(t: &Term, out: &mut Vec<String>) {
     }
     for c in term::children(t) {
         bound_in(c, out);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ast::Spanned;
+
+    #[test]
+    fn a_guarded_recursive_call_identifies_its_nonfirst_induction_argument() {
+        let f = FnId(7);
+        let tree = term::var("tree");
+        let premise = Spanned::bare(ResolvedExpr::Call(
+            ResolvedCallee::Fn(f),
+            crate::ast::shared::vec(vec![term::var("places"), tree.clone()]),
+        ));
+        let ob = Obligation {
+            key: String::new(),
+            ends: None,
+            givens: vec!["places".into(), "tree".into()],
+            types: Vec::new(),
+            finite: Vec::new(),
+            lists: Vec::new(),
+            ints: Vec::new(),
+            premise: Some(premise),
+            refined: Vec::new(),
+            lhs: term::boolean(true),
+            rhs: term::boolean(true),
+        };
+
+        let calls = calls_in_obligation(&ob, f);
+        assert_eq!(calls.len(), 1);
+        assert_eq!(calls[0].get(1), Some(&tree));
     }
 }

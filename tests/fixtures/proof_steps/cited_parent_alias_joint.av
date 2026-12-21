@@ -1,0 +1,48 @@
+module CitedParentAliasJoint
+    intent = "A constructor equation exposes guarded child predicates without opening mutual recursion."
+
+type Tree
+    Leaf(Bool)
+    Pair(Tree, Tree)
+    Many(List<Tree>)
+
+fn good(word: Tree) -> Bool
+    match word
+        Tree.Leaf(flag) -> flag
+        Tree.Pair(one, two) -> Bool.and(good(one), good(two))
+        Tree.Many(words) -> allGood(words)
+
+fn allGood(words: List<Tree>) -> Bool
+    match words
+        [] -> true
+        [first, ..rest] -> Bool.and(good(first), allGood(rest))
+
+fn kept(word: Tree) -> Bool
+    good(word)
+
+fn consume(word: Tree, fuel: Int) -> Tree
+    match fuel <= 0
+        true -> word
+        false -> match word
+            Tree.Pair(one, two) -> consume(consume(one, fuel - 1), fuel - 1)
+            Tree.Leaf(flag) -> word
+            Tree.Many(words) -> word
+
+verify good law pairFields
+    given one: Tree = [Tree.Leaf(true), Tree.Leaf(false)]
+    given two: Tree = [Tree.Leaf(true), Tree.Many([])]
+    using []
+    good(Tree.Pair(one, two)) => Bool.and(good(one), good(two))
+
+verify consume law bounded
+    given word: Tree = [Tree.Leaf(true), Tree.Pair(Tree.Leaf(true), Tree.Many([]))]
+    given fuel: Int = [0, 1, 4]
+    when Bool.and(kept(word), 0 <= fuel)
+    good(consume(word, fuel)) holds
+
+verify consume law ends
+    given word: Tree = [Tree.Leaf(true), Tree.Pair(Tree.Leaf(true), Tree.Many([]))]
+    given fuel: Int = [0, 1, 4]
+    when Bool.and(kept(word), 0 <= fuel)
+    using [good.pairFields, consume.bounded]
+    shrinks fuel

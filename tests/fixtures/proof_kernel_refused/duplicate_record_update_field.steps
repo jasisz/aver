@@ -1,5 +1,5 @@
-(steps 16
- (obligation duplicateRecordUpdateField () (none)
+(steps 22
+ (obligation duplicateRecordUpdateField (plain) () (none)
   (get (upd R (rec R (a (i 0))) (a (i 1)) (a (i 2))) a)
   (i 1))
  (defs)
@@ -9,6 +9,7 @@
   (rec R eq
    (a int)))
  (sigs)
+ (shrinks)
  (laws)
  (proof
   (proj (get (upd R (rec R (a (i 0))) (a (i 1)) (a (i 2))) a))))

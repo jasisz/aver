@@ -1,0 +1,201 @@
+module Measure
+    intent =
+        "Induction on a lexicographic Int measure, for one claim or several at once."
+        "A claim's proof may cite every claim, under the name written with it, at any values where"
+        "that claim's when holds, its measure has no negative entry and is smaller than the measure"
+        "being proved. No measure has an endless descent below it, so all the claims hold."
+    exposes [goals, hypotheses]
+    depends [Kernel.Term, Kernel.Subst, Kernel.Proof, Kernel.Terminate, Kernel.JointTerms]
+    effects []
+
+fn goals(s: Script, claims: List<MeasureClaim>) -> Result<List<Script>, String>
+    ? "One ordinary script per claim, its hypotheses among its laws. The published statement is one of the claims, and no claim may say that a function ends."
+    same(s.ends == "", "a measure induction cannot prove that {s.ends} ends")?
+    same(sizes(claims, width(claims)), "the measures of the claims differ in length or are empty")?
+    same(states(claims, s.obligation), "none of the measure induction's claims is the statement to prove")?
+    each(claims, smaller(claims, Kernel.JointTerms.prefix("__smaller_", claimNames(claims))), Kernel.JointTerms.prefix("__measure_", claimNames(claims)), s)
+
+fn hypotheses(s: Script, claims: List<MeasureClaim>) -> Result<List<List<Law>>, String>
+    ? "For each claim, the statement its proof must prove, then the claims at smaller measures that proof may cite."
+    Result.Ok(added(goals(s, claims)?, List.len(claims)))
+
+verify hypotheses
+    hypotheses(nothing(), []) => Result.Err("the measures of the claims differ in length or are empty")
+
+fn added(ss: List<Script>, n: Int) -> List<List<Law>>
+    ? "The statement of each script and its first n laws."
+    match ss
+        [] -> []
+        [s, ..rest] -> List.prepend(List.prepend(s.obligation, List.take(s.laws, n)), added(rest, n))
+
+verify added
+    added([], 1) => []
+
+verify goals
+    goals(nothing(), []) => Result.Err("the measures of the claims differ in length or are empty")
+    goals(nothing(), [MeasureClaim(law = plainLaw("ih"), entries = [], proof = Proof.PRefl(Term.TUnit))]) => Result.Err("the measures of the claims differ in length or are empty")
+    goals(Script.update(nothing(), ends = "f"), []) => Result.Err("a measure induction cannot prove that f ends")
+
+fn nothing() -> Script
+    ? "A script with nothing in it."
+    Script(obligation = plainLaw("k"), ends = "", endings = [], shrinks = [], defs = [], consts = [], sums = [], recs = [], sigs = [], laws = [], facts = [], proof = Proof.PRefl(Term.TUnit))
+
+verify nothing
+    nothing().obligation.key => "k"
+
+fn plainLaw(key: String) -> Law
+    ? "A law that says nothing."
+    Law(key = key, givens = [], premise = [], lhs = Term.TUnit, rhs = Term.TUnit)
+
+verify plainLaw
+    plainLaw("k").key => "k"
+
+fn same(ok: Bool, why: String) -> Result<Unit, String>
+    ? "A condition, or the refusal it gives."
+    match ok
+        true -> Result.Ok(Unit)
+        false -> Result.Err(why)
+
+verify same
+    same(true, "w") => Result.Ok(Unit)
+    same(false, "w") => Result.Err("w")
+
+fn width(claims: List<MeasureClaim>) -> Int
+    ? "How many entries the first measure has."
+    match claims
+        [] -> 0
+        [c, ..rest] -> List.len(c.entries)
+
+verify width
+    width([]) => 0
+
+fn sizes(claims: List<MeasureClaim>, n: Int) -> Bool
+    ? "Whether every measure has n entries, at least one."
+    match claims
+        [] -> n > 0
+        [c, ..rest] -> Bool.and(List.len(c.entries) == n, sizes(rest, n))
+
+verify sizes
+    sizes([], 0) => false
+    sizes([], 1) => true
+
+fn states(claims: List<MeasureClaim>, ob: Law) -> Bool
+    ? "Whether some claim is the obligation in everything but its name."
+    match claims
+        [] -> false
+        [c, ..rest] -> Bool.or(Law.update(c.law, key = ob.key) == ob, states(rest, ob))
+
+verify states
+    states([], plainLaw("k")) => false
+    states([MeasureClaim(law = plainLaw("ih"), entries = [], proof = Proof.PRefl(Term.TUnit))], plainLaw("k")) => true
+
+fn claimNames(claims: List<MeasureClaim>) -> List<String>
+    ? "Every name the claims and their measures read or bind."
+    match claims
+        [] -> []
+        [c, ..rest] -> List.concat(List.concat(Kernel.Proof.givenNames(c.law.givens), Kernel.JointTerms.namesAll(List.concat([c.law.lhs, c.law.rhs], List.concat(c.law.premise, c.entries)))), claimNames(rest))
+
+verify claimNames
+    claimNames([]) => []
+
+record Smaller
+    law: Law
+    entries: List<Term>
+
+fn smaller(claims: List<MeasureClaim>, prefix: String) -> Result<List<Smaller>, String>
+    ? "Each claim and its measure, its givens under names no claim reads."
+    match claims
+        [] -> Result.Ok([])
+        [c, ..rest] -> Result.Ok(List.prepend(apart(c, prefix)?, smaller(rest, prefix)?))
+
+verify smaller
+    smaller([], "p") => Result.Ok([])
+
+fn apart(c: MeasureClaim, prefix: String) -> Result<Smaller, String>
+    ? "One claim under the prefixed names of its givens."
+    bs = renaming(c.law.givens, prefix)
+    l = c.law
+    Result.Ok(Smaller(law = Law(key = l.key, givens = prefixed(l.givens, prefix), premise = Kernel.Terminate.substAll(l.premise, bs)?, lhs = Kernel.Subst.subst(l.lhs, bs)?, rhs = Kernel.Subst.subst(l.rhs, bs)?), entries = Kernel.Terminate.substAll(c.entries, bs)?))
+
+verify apart
+    apart(MeasureClaim(law = Law(key = "ih", givens = [Kernel.Term.typed("n", Ty.TyInt)], premise = [], lhs = Term.TVar("n"), rhs = Term.TInt(0)), entries = [Term.TVar("n")], proof = Proof.PRefl(Term.TUnit)), "p_") => Result.Ok(Smaller(law = Law(key = "ih", givens = [Kernel.Term.typed("p_n", Ty.TyInt)], premise = [], lhs = Term.TVar("p_n"), rhs = Term.TInt(0)), entries = [Term.TVar("p_n")]))
+
+fn renaming(gs: List<TypedVar>, prefix: String) -> List<Binding>
+    ? "Each given read under its prefixed name."
+    match gs
+        [] -> []
+        [g, ..rest] -> List.prepend(Kernel.Term.bind(g.name, Term.TVar(prefix + g.name)), renaming(rest, prefix))
+
+verify renaming
+    renaming([Kernel.Term.typed("n", Ty.TyInt)], "p_") => [Kernel.Term.bind("n", Term.TVar("p_n"))]
+
+fn prefixed(gs: List<TypedVar>, prefix: String) -> List<TypedVar>
+    ? "The givens under their prefixed names."
+    match gs
+        [] -> []
+        [g, ..rest] -> List.prepend(Kernel.Term.typed(prefix + g.name, g.ty), prefixed(rest, prefix))
+
+verify prefixed
+    prefixed([Kernel.Term.typed("n", Ty.TyInt)], "p_") => [Kernel.Term.typed("p_n", Ty.TyInt)]
+
+fn each(claims: List<MeasureClaim>, others: Result<List<Smaller>, String>, bound: String, s: Script) -> Result<List<Script>, String>
+    ? "The script of each claim, in order. The entries of its own measure are also Ints of their own, equal to them in its when, so a proof that splits a given keeps the measure the hypotheses are below."
+    match claims
+        [] -> Result.Ok([])
+        [c, ..rest] -> Result.Ok(List.prepend(Script.update(s, obligation = bounded(c, bounds(bound, List.len(c.entries))), laws = List.concat(below(others?, variables(bounds(bound, List.len(c.entries)))), s.laws), proof = c.proof), each(rest, others, bound, s)?))
+
+verify each
+    each([], Result.Ok([]), "b", nothing()) => Result.Ok([])
+
+fn bounds(prefix: String, n: Int) -> List<String>
+    ? "The names of n entries."
+    match n <= 0
+        true -> []
+        false -> List.concat(bounds(prefix, n - 1), [prefix + String.fromInt(n)])
+
+verify bounds
+    bounds("b", 2) => ["b1", "b2"]
+
+fn variables(ns: List<String>) -> List<Term>
+    ? "The names as terms."
+    match ns
+        [] -> []
+        [n, ..rest] -> List.prepend(Term.TVar(n), variables(rest))
+
+verify variables
+    variables(["b"]) => [Term.TVar("b")]
+
+fn ints(ns: List<String>) -> List<TypedVar>
+    ? "The names as Int givens."
+    match ns
+        [] -> []
+        [n, ..rest] -> List.prepend(Kernel.Term.typed(n, Ty.TyInt), ints(rest))
+
+verify ints
+    ints(["b"]) => [Kernel.Term.typed("b", Ty.TyInt)]
+
+fn bounded(c: MeasureClaim, ns: List<String>) -> Law
+    ? "The claim with its measure named: for every value of the names that the entries equal."
+    Law.update(c.law, givens = List.concat(c.law.givens, ints(ns)), premise = [Kernel.Terminate.andAll(List.concat(c.law.premise, equals(c.entries, ns)))])
+
+verify bounded
+    bounded(MeasureClaim(law = plainLaw("ih"), entries = [Term.TInt(1)], proof = Proof.PRefl(Term.TUnit)), ["b"]).premise => [Term.TOp("==", Term.TInt(1), Term.TVar("b"))]
+
+fn equals(es: List<Term>, ns: List<String>) -> List<Term>
+    ? "Each entry equals its name."
+    match (es, ns)
+        ([e, ..rest], [n, ..more]) -> List.prepend(Term.TOp("==", e, Term.TVar(n)), equals(rest, more))
+        _ -> []
+
+verify equals
+    equals([], []) => []
+
+fn below(others: List<Smaller>, now: List<Term>) -> List<Law>
+    ? "Every claim as a hypothesis: where its when holds, no entry of its measure is negative and the measure is smaller than now."
+    match others
+        [] -> []
+        [o, ..rest] -> List.prepend(Law.update(o.law, premise = [Kernel.Terminate.andAll(List.concat(o.law.premise, List.concat(Kernel.Terminate.nonnegative(o.entries), [Kernel.Terminate.lexLess(o.entries, now)])))]), below(rest, now))
+
+verify below
+    below([], []) => []
+    below([Smaller(law = plainLaw("ih"), entries = [Term.TInt(1)])], [Term.TVar("n")]) => [Law.update(plainLaw("ih"), premise = [Kernel.Terminate.andAll([Term.TOp("<=", Term.TInt(0), Term.TInt(1)), Kernel.Terminate.lexLess([Term.TInt(1)], [Term.TVar("n")])])])]

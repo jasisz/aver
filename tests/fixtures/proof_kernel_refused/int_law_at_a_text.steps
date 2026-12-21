@@ -1,11 +1,12 @@
-(steps 16
- (obligation k () (none) (call plusZero (s "a")) (s "a"))
+(steps 22
+ (obligation k (plain) () (none) (call plusZero (s "a")) (s "a"))
  (defs
   (def plusZero ((x int)) int () (op + (v x) (i 0))))
  (consts)
  (sums)
  (recs)
  (sigs)
+ (shrinks)
  (laws
-  (law plusZero.isSame ((x int)) (none) (call plusZero (v x)) (v x)))
+  (law plusZero.isSame (plain) ((x int)) (none) (call plusZero (v x)) (v x)))
  (proof (law plusZero.isSame ((x (s "a"))))))

@@ -1,0 +1,307 @@
+module Terminate
+    intent =
+        "Independent checking of explicit lexicographic shrinks contracts."
+        "The producer supplies contracts and a proposition, but this module finds every recursive"
+        "call in the canonical definitions and reconstructs that proposition itself."
+    exposes [check, gate, findShrink, condition, zip, substAll, nonnegative, lexLess, andAll, defNames, namesAll, sameOwner]
+    depends [Kernel.Term, Kernel.Subst, Kernel.Proof, Kernel.Induct]
+    effects []
+
+fn findShrink(f: String, hs: List<Shrink>) -> Option<Shrink>
+    match hs
+        [] -> Option.None
+        [h, ..rest] -> match h.f == f
+            true -> Option.Some(h)
+            false -> findShrink(f, rest)
+
+fn findEnding(f: String, es: List<Ending>) -> Option<Law>
+    ? "The cited law which closes this contract."
+    match es
+        [] -> Option.None
+        [e, ..rest] -> match e.f == f
+            true -> Option.Some(e.law)
+            false -> findEnding(f, rest)
+
+fn check(s: Script) -> Result<Unit, String>
+    ? "Every obligation or cited law that says a function ends is exactly the derived condition of that function's complete recursive group."
+    uniqueShrinks(s.shrinks, [])?
+    ownEnding(s)?
+    checkEndings(s.endings, s.shrinks, s.defs)
+
+fn ownEnding(s: Script) -> Result<Unit, String>
+    match s.ends
+        "" -> Result.Ok(Unit)
+        f -> ownContract(f, s)
+
+fn ownContract(f: String, s: Script) -> Result<Unit, String>
+    ? "A termination obligation, which no cited law of the same recursive component may support."
+    marked(Ending(f = f, law = s.obligation), s.shrinks, s.defs)?
+    outside(s.laws, s.endings, Kernel.Induct.component(f, s.defs, s.defs))
+
+fn outside(laws: List<Law>, es: List<Ending>, group: List<Def>) -> Result<Unit, String>
+    ? "No citation may be about a member of the recursive component being admitted."
+    match laws
+        [] -> Result.Ok(Unit)
+        [law, ..rest] -> match sameOwner(law, es, group)
+            true -> Result.Err("termination citation {law.key} belongs to the same recursive component")
+            false -> outside(rest, es, group)
+
+fn sameOwner(law: Law, es: List<Ending>, group: List<Def>) -> Bool
+    ? "Whether a law says a member of the group ends, or is stated about one."
+    match group
+        [] -> false
+        [d, ..rest] -> Bool.or(Bool.or(saysEnds(law, d.name, es), String.startsWith(law.key, "{d.name}.")), sameOwner(law, es, rest))
+
+fn saysEnds(law: Law, f: String, es: List<Ending>) -> Bool
+    match es
+        [] -> false
+        [e, ..rest] -> Bool.or(Bool.and(e.f == f, e.law.key == law.key), saysEnds(law, f, rest))
+
+fn uniqueShrinks(hs: List<Shrink>, seen: List<String>) -> Result<Unit, String>
+    match hs
+        [] -> Result.Ok(Unit)
+        [h, ..rest] -> match List.contains(seen, h.f)
+            true -> Result.Err("duplicate shrinks contract for {h.f}")
+            false -> uniqueShrinks(rest, List.prepend(h.f, seen))
+
+fn checkEndings(es: List<Ending>, hs: List<Shrink>, ds: List<Def>) -> Result<Unit, String>
+    match es
+        [] -> Result.Ok(Unit)
+        [e, ..rest] -> match marked(e, hs, ds)
+            Result.Err(why) -> Result.Err(why)
+            Result.Ok(_) -> checkEndings(rest, hs, ds)
+
+fn marked(e: Ending, hs: List<Shrink>, ds: List<Def>) -> Result<Unit, String>
+    d = Kernel.Proof.findDef(e.f, ds)
+    h = findShrink(e.f, hs)
+    match (d, h)
+        (Option.None, _) -> Result.Err("shrinks law {e.law.key} has no definition of {e.f}")
+        (_, Option.None) -> Result.Err("shrinks law {e.law.key} has no contract for {e.f}")
+        (Option.Some(defn), Option.Some(spec)) -> markedWith(e.law, defn, spec, hs, ds)
+
+fn markedWith(l: Law, d: Def, h: Shrink, hs: List<Shrink>, ds: List<Def>) -> Result<Unit, String>
+    explicit = shrinkDefs(ds, hs)
+    group = Kernel.Induct.component(d.name, explicit, explicit)
+    groupContracts(group, h, hs)?
+    loopEnds(Kernel.Induct.component(d.name, ds, ds), d.name, hs, ds)?
+    helpers(h, group, ds)?
+    expected = condition(d, h, hs)?
+    match Bool.and(Bool.and(Bool.and(h.params == Kernel.Proof.givenNames(d.params), l.givens == d.params), l.premise == h.guard), Bool.and(l.lhs == expected, l.rhs == Term.TBool(true)))
+        true -> Result.Ok(Unit)
+        false -> Result.Err("shrinks law {l.key} is not the obligation derived from {d.name}")
+
+fn loopEnds(members: List<Def>, f: String, hs: List<Shrink>, ds: List<Def>) -> Result<Unit, String>
+    ? "Every function of f's recursive loop has a contract of its own, or opens without one when its recursion is read through all the others. A function that only looks finished because the way back through f is ignored would leave f running for ever under a closed shrinks law."
+    match members
+        [] -> Result.Ok(Unit)
+        [g, ..rest] -> match findShrink(g.name, hs)
+            Option.Some(_) -> loopEnds(rest, f, hs, ds)
+            Option.None -> match Kernel.Induct.openGate(g, ds)
+                Result.Ok(_) -> loopEnds(rest, f, hs, ds)
+                Result.Err(why) -> Result.Err("{f} also recurses through {g.name}, which needs a shrinks law of its own: {why}")
+
+fn shrinkDefs(ds: List<Def>, hs: List<Shrink>) -> List<Def>
+    match ds
+        [] -> []
+        [d, ..rest] -> match findShrink(d.name, hs)
+            Option.Some(_) -> List.prepend(d, shrinkDefs(rest, hs))
+            Option.None -> shrinkDefs(rest, hs)
+
+fn endingDefs(ds: List<Def>, ls: List<Ending>) -> List<Def>
+    match ds
+        [] -> []
+        [d, ..rest] -> match findEnding(d.name, ls)
+            Option.Some(_) -> List.prepend(d, endingDefs(rest, ls))
+            Option.None -> endingDefs(rest, ls)
+
+fn groupContracts(ds: List<Def>, first: Shrink, hs: List<Shrink>) -> Result<Unit, String>
+    match (ds, List.len(first.entries) > 0)
+        (_, false) -> Result.Err("a shrinks contract has no entries")
+        ([], _) -> Result.Err("a shrinks contract is not recursive")
+        ([d, ..rest], _) -> match findShrink(d.name, hs)
+            Option.None -> Result.Err("recursive function {d.name} has no shrinks contract")
+            Option.Some(h) -> match List.len(h.entries) == List.len(first.entries)
+                false -> Result.Err("shrinks entry count mismatch in a recursive group")
+                true -> match Bool.and(List.len(ds) + List.len(rest) > 1, Bool.not(lastInt(h.entries)))
+                    true -> Result.Err("mutual recursion must write a literal step number last")
+                    false -> groupContractsRest(rest, first, hs)
+
+fn groupContractsRest(ds: List<Def>, first: Shrink, hs: List<Shrink>) -> Result<Unit, String>
+    match ds
+        [] -> Result.Ok(Unit)
+        [d, ..rest] -> match findShrink(d.name, hs)
+            Option.None -> Result.Err("recursive function {d.name} has no shrinks contract")
+            Option.Some(h) -> match List.len(h.entries) == List.len(first.entries)
+                false -> Result.Err("shrinks entry count mismatch in a recursive group")
+                true -> match lastInt(h.entries)
+                    false -> Result.Err("mutual recursion must write a literal step number last")
+                    true -> groupContractsRest(rest, first, hs)
+
+fn lastInt(xs: List<Term>) -> Bool
+    match xs
+        [] -> false
+        [Term.TInt(n)] -> true
+        [x, ..rest] -> lastInt(rest)
+
+fn helpers(h: Shrink, group: List<Def>, ds: List<Def>) -> Result<Unit, String>
+    names = List.concat(namesAll(h.guard), namesAll(h.entries))
+    helperNames(names, group, ds, [])
+
+fn namesAll(ts: List<Term>) -> List<String>
+    match ts
+        [] -> []
+        [t, ..rest] -> List.concat(Kernel.Induct.namesCalled(t), namesAll(rest))
+
+fn defNames(ds: List<Def>) -> List<String>
+    match ds
+        [] -> []
+        [d, ..rest] -> List.prepend(d.name, defNames(rest))
+
+fn helperNames(ns: List<String>, group: List<Def>, ds: List<Def>, seen: List<String>) -> Result<Unit, String>
+    match ns
+        [] -> Result.Ok(Unit)
+        [n, ..rest] -> match (List.contains(seen, n), List.contains(defNames(group), n))
+            (_, true) -> Result.Err("a shrinks entry calls its own recursive group")
+            (true, _) -> helperNames(rest, group, ds, seen)
+            _ -> match Kernel.Proof.findDef(n, ds)
+                Option.None -> Result.Err("measure helper {n} has no pure definition")
+                Option.Some(d) -> match Kernel.Induct.recursion(d, ds)
+                    Result.Ok(Option.None) -> helperNames(rest, group, ds, List.prepend(n, seen))
+                    _ -> match Kernel.Induct.openGate(d, ds)
+                        Result.Ok(_) -> helperNames(rest, group, ds, List.prepend(n, seen))
+                        Result.Err(_) -> Result.Err("measure helper {n} is not terminating")
+
+fn condition(d: Def, h: Shrink, hs: List<Shrink>) -> Result<Term, String>
+    checks = letChecks(d.lets, [], h, hs)?
+    body = Kernel.Subst.subst(d.body, bindingsOf(d.lets, [] )?)?
+    Result.Ok(andAll(List.concat(nonnegative(h.entries), List.concat(checks, [walk(body, h, hs)?]))))
+
+fn bindingsOf(ls: List<Binding>, outer: List<Binding>) -> Result<List<Binding>, String>
+    match ls
+        [] -> Result.Ok(outer)
+        [b, ..rest] -> match Kernel.Subst.subst(b.value, outer)
+            Result.Err(why) -> Result.Err(why)
+            Result.Ok(v) -> bindingsOf(rest, List.prepend(Kernel.Term.bind(b.name, v), outer))
+
+fn letChecks(ls: List<Binding>, outer: List<Binding>, h: Shrink, hs: List<Shrink>) -> Result<List<Term>, String>
+    match ls
+        [] -> Result.Ok([])
+        [b, ..rest] -> match Kernel.Subst.subst(b.value, outer)
+            Result.Err(why) -> Result.Err(why)
+            Result.Ok(v) -> Result.Ok(List.prepend(walk(v, h, hs)?, letChecks(rest, List.prepend(Kernel.Term.bind(b.name, v), outer), h, hs)?))
+
+fn walk(t: Term, current: Shrink, hs: List<Shrink>) -> Result<Term, String>
+    match t
+        Term.TCall(f, xs) -> match findShrink(f, hs)
+            Option.Some(next) -> callCheck(f, xs, current, next, hs)
+            Option.None -> Result.Ok(andAll(walkAll(xs, current, hs)?))
+        Term.TMatch(s, arms) -> match walkArms(arms, current, hs)?
+            (false, checked) -> Result.Ok(andAll([walk(s, current, hs)?]))
+            (true, checked) -> Result.Ok(andAll([walk(s, current, hs)?, Term.TMatch(s, checked)]))
+        Term.TGet(o, f) -> walk(o, current, hs)
+        Term.TBi(f, xs) -> Result.Ok(andAll(walkAll(xs, current, hs)?))
+        Term.TOp(o, a, b) -> Result.Ok(andAll([walk(a, current, hs)?, walk(b, current, hs)?]))
+        Term.TNeg(a) -> walk(a, current, hs)
+        Term.TCtor(c, xs) -> Result.Ok(andAll(walkAll(xs, current, hs)?))
+        Term.TParts(xs) -> Result.Ok(andAll(walkAll(xs, current, hs)?))
+        Term.TList(xs) -> Result.Ok(andAll(walkAll(xs, current, hs)?))
+        Term.TTuple(xs) -> Result.Ok(andAll(walkAll(xs, current, hs)?))
+        Term.TRec(n, fs) -> Result.Ok(andAll(walkFields(fs, current, hs)?))
+        Term.TUpd(n, b, fs) -> Result.Ok(andAll(List.prepend(walk(b, current, hs)?, walkFields(fs, current, hs)?)))
+        _ -> Result.Ok(Term.TBool(true))
+
+fn walkAll(ts: List<Term>, current: Shrink, hs: List<Shrink>) -> Result<List<Term>, String>
+    match ts
+        [] -> Result.Ok([])
+        [t, ..rest] -> Result.Ok(List.prepend(walk(t, current, hs)?, walkAll(rest, current, hs)?))
+
+fn walkFields(fs: List<Field>, current: Shrink, hs: List<Shrink>) -> Result<List<Term>, String>
+    match fs
+        [] -> Result.Ok([])
+        [f, ..rest] -> Result.Ok(List.prepend(walk(f.value, current, hs)?, walkFields(rest, current, hs)?))
+
+fn walkArms(arms: List<Arm>, current: Shrink, hs: List<Shrink>) -> Result<Tuple<Bool, List<Arm>>, String>
+    match arms
+        [] -> Result.Ok((false, []))
+        [a, ..rest] -> match (walk(a.body, current, hs)?, walkArms(rest, current, hs)?)
+            (body, (more, checked)) -> Result.Ok((Bool.or(Bool.not(body == Term.TBool(true)), more), List.prepend(Arm(pattern = a.pattern, body = body), checked)))
+
+fn callCheck(f: String, xs: List<Term>, current: Shrink, next: Shrink, hs: List<Shrink>) -> Result<Term, String>
+    match List.len(xs) == List.len(next.params)
+        false -> Result.Err("shrinks call to {f} has the wrong number of arguments")
+        true -> callWith(xs, current, next, hs, zip(next.params, xs))
+
+fn zip(ns: List<String>, xs: List<Term>) -> List<Binding>
+    match (ns, xs)
+        ([n, ..rest], [x, ..more]) -> List.prepend(Kernel.Term.bind(n, x), zip(rest, more))
+        _ -> []
+
+fn callWith(xs: List<Term>, current: Shrink, next: Shrink, hs: List<Shrink>, bs: List<Binding>) -> Result<Term, String>
+    es = substAll(next.entries, bs)?
+    g = substAll(next.guard, bs)?
+    Result.Ok(andAll(List.concat(walkAll(xs, current, hs)?, List.concat(g, List.concat(nonnegative(es), [lexLess(es, current.entries)])))))
+
+fn substAll(ts: List<Term>, bs: List<Binding>) -> Result<List<Term>, String>
+    match ts
+        [] -> Result.Ok([])
+        [t, ..rest] -> Result.Ok(List.prepend(Kernel.Subst.subst(t, bs)?, substAll(rest, bs)?))
+
+fn nonnegative(es: List<Term>) -> List<Term>
+    match es
+        [] -> []
+        [e, ..rest] -> List.prepend(Term.TOp("<=", Term.TInt(0), e), nonnegative(rest))
+
+fn lexLess(next: List<Term>, before: List<Term>) -> Term
+    match (next, before)
+        ([], []) -> Term.TBool(false)
+        ([n, ..ns], [b, ..bs]) -> Term.TBi("Bool.or", [Term.TOp("<", n, b), Term.TBi("Bool.and", [Term.TOp("==", n, b), lexLess(ns, bs)])])
+        _ -> Term.TBool(false)
+
+fn andAll(ts: List<Term>) -> Term
+    match ts
+        [] -> Term.TBool(true)
+        [Term.TBool(true), ..rest] -> andAll(rest)
+        [t, ..rest] -> match andAll(rest)
+            Term.TBool(true) -> t
+            more -> Term.TBi("Bool.and", [t, more])
+
+fn gate(f: String, xs: List<Term>, laws: List<Ending>, ds: List<Def>, hyps: List<Hyp>) -> Result<Unit, String>
+    ? "A complete closed group opens only where this member's guard holds."
+    d = Kernel.Proof.findDef(f, ds)
+    l = findEnding(f, laws)
+    match (d, l)
+        (Option.Some(defn), Option.Some(law)) -> match (allClosed(Kernel.Induct.component(f, endingDefs(ds, laws), endingDefs(ds, laws)), laws), List.len(xs) == List.len(law.givens))
+            (Result.Err(why), _) -> Result.Err(why)
+            (_, false) -> Result.Err("{f} is called with the wrong number of arguments")
+            (_, true) -> guardHolds(substAll(law.premise, zip(Kernel.Proof.givenNames(law.givens), xs))?, hyps)
+        _ -> Result.Err("{f} has no checked shrinks contract")
+
+fn allClosed(ds: List<Def>, laws: List<Ending>) -> Result<Unit, String>
+    match ds
+        [] -> Result.Err("an empty recursive group cannot open")
+        [d, ..rest] -> match findEnding(d.name, laws)
+            Option.None -> Result.Err("recursive function {d.name} has no cited closed shrinks law")
+            Option.Some(_) -> match rest
+                [] -> Result.Ok(Unit)
+                _ -> allClosed(rest, laws)
+
+fn guardHolds(gs: List<Term>, hyps: List<Hyp>) -> Result<Unit, String>
+    match gs
+        [] -> Result.Ok(Unit)
+        [g] -> match Bool.or(obvious(g), hypTrue(g, hyps))
+            true -> Result.Ok(Unit)
+            false -> Result.Err("the shrinks guard does not hold at this call")
+        _ -> Result.Err("a shrinks contract has more than one guard")
+
+fn obvious(t: Term) -> Bool
+    match t
+        Term.TBool(true) -> true
+        Term.TOp("<=", a, b) -> a == b
+        Term.TOp(">=", a, b) -> a == b
+        Term.TOp("==", a, b) -> a == b
+        _ -> false
+
+fn hypTrue(t: Term, hs: List<Hyp>) -> Bool
+    match hs
+        [] -> false
+        [h, ..rest] -> Bool.or(h.eqn == Eqn(lhs = t, rhs = Term.TBool(true)), hypTrue(t, rest))

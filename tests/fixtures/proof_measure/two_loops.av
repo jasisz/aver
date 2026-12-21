@@ -1,0 +1,165 @@
+module TwoLoops
+    intent = "A loop and the list it walked, said to agree at the end."
+    exposes [grow, seen]
+    effects []
+
+fn small(xs: List<Int>, bound: Int) -> Bool
+    match xs
+        [] -> true
+        [x, ..rest] -> Bool.and(x <= bound, small(rest, bound))
+
+fn agree(a: List<Int>, value: Int, b: List<Int>) -> Bool
+    match a
+        [] -> true
+        [x, ..rest] -> Bool.and(Bool.and(x <= value, small(b, value)), agree(rest, value, b))
+
+fn ready(todo: List<Int>, value: Int, all: List<Int>) -> Bool
+    Bool.and(Bool.and(small(todo, value), small(all, value)), agree(all, value, all))
+
+fn read(x: Int, value: Int) -> Tuple<Bool, Int>
+    (x > value, x)
+
+fn grow(todo: List<Int>, value: Int, changed: Bool, all: List<Int>) -> Int
+    match todo
+        [] -> match changed
+            true -> grow(all, value, false, all)
+            false -> value
+        [x, ..rest] -> grown(rest, read(x, value), value, changed, all)
+
+fn grown(todo: List<Int>, got: Tuple<Bool, Int>, value: Int, changed: Bool, all: List<Int>) -> Int
+    match got
+        (more, x) -> joined(todo, more, value, changed, all)
+
+fn joined(todo: List<Int>, more: Bool, value: Int, changed: Bool, all: List<Int>) -> Int
+    match more
+        false -> grow(todo, value, changed, all)
+        true -> grow(todo, value, changed, all)
+
+fn seen(todo: List<Int>, value: Int, changed: Bool, all: List<Int>) -> List<Int>
+    match todo
+        [] -> match changed
+            true -> seen(all, value, false, all)
+            false -> all
+        [x, ..rest] -> grownSeen(rest, read(x, value), value, changed, all)
+
+fn grownSeen(todo: List<Int>, got: Tuple<Bool, Int>, value: Int, changed: Bool, all: List<Int>) -> List<Int>
+    match got
+        (more, x) -> joinedSeen(todo, more, value, changed, all)
+
+fn joinedSeen(todo: List<Int>, more: Bool, value: Int, changed: Bool, all: List<Int>) -> List<Int>
+    match more
+        false -> seen(todo, value, changed, all)
+        true -> seen(todo, value, changed, all)
+
+fn rounds(changed: Bool) -> Int
+    match changed
+        true -> 1
+        false -> 0
+
+verify grow law ends
+    given todo: List<Int> = [[], [1, 2]]
+    given value: Int = [2, 3]
+    given changed: Bool = [false, true]
+    given all: List<Int> = [[], [2]]
+    using []
+    shrinks
+        rounds(changed)
+        List.len(todo)
+        0
+
+verify grown law ends
+    given todo: List<Int> = [[], [1, 2]]
+    given got: Tuple<Bool, Int> = [(false, 1)]
+    given value: Int = [2, 3]
+    given changed: Bool = [false, true]
+    given all: List<Int> = [[], [2]]
+    using []
+    shrinks
+        rounds(changed)
+        List.len(todo)
+        2
+
+verify joined law ends
+    given todo: List<Int> = [[], [1, 2]]
+    given more: Bool = [false]
+    given value: Int = [2, 3]
+    given changed: Bool = [false, true]
+    given all: List<Int> = [[], [2]]
+    using []
+    shrinks
+        rounds(changed)
+        List.len(todo)
+        1
+
+verify seen law ends
+    given todo: List<Int> = [[], [1, 2]]
+    given value: Int = [2, 3]
+    given changed: Bool = [false, true]
+    given all: List<Int> = [[], [2]]
+    using []
+    shrinks
+        rounds(changed)
+        List.len(todo)
+        0
+
+verify grownSeen law ends
+    given todo: List<Int> = [[], [1, 2]]
+    given got: Tuple<Bool, Int> = [(false, 1)]
+    given value: Int = [2, 3]
+    given changed: Bool = [false, true]
+    given all: List<Int> = [[], [2]]
+    using []
+    shrinks
+        rounds(changed)
+        List.len(todo)
+        2
+
+verify joinedSeen law ends
+    given todo: List<Int> = [[], [1, 2]]
+    given more: Bool = [false]
+    given value: Int = [2, 3]
+    given changed: Bool = [false, true]
+    given all: List<Int> = [[], [2]]
+    using []
+    shrinks
+        rounds(changed)
+        List.len(todo)
+        1
+
+verify seen law agrees
+    given todo: List<Int> = [[], [1, 2]]
+    given value: Int = [2, 3]
+    given changed: Bool = [false, true]
+    given all: List<Int> = [[], [2]]
+    when ready(todo, value, all)
+    using [grownSeen.agrees, seen.agrees]
+    agree(seen(todo, value, changed, all), grow(todo, value, changed, all), seen(todo, value, changed, all)) holds
+
+verify grownSeen law agrees
+    given todo: List<Int> = [[], [1, 2]]
+    given got: Tuple<Bool, Int> = [(false, 1)]
+    given value: Int = [2, 3]
+    given changed: Bool = [false, true]
+    given all: List<Int> = [[], [2]]
+    when ready(todo, value, all)
+    using [joinedSeen.agrees]
+    agree(grownSeen(todo, got, value, changed, all), grown(todo, got, value, changed, all), grownSeen(todo, got, value, changed, all)) holds
+
+verify joinedSeen law agrees
+    given todo: List<Int> = [[], [1, 2]]
+    given more: Bool = [false]
+    given value: Int = [2, 3]
+    given changed: Bool = [false, true]
+    given all: List<Int> = [[], [2]]
+    when ready(todo, value, all)
+    using [seen.agrees]
+    agree(joinedSeen(todo, more, value, changed, all), joined(todo, more, value, changed, all), joinedSeen(todo, more, value, changed, all)) holds
+
+verify seen law wrong
+    given todo: List<Int> = [[], [1, 2]]
+    given value: Int = [2, 3]
+    given changed: Bool = [false, true]
+    given all: List<Int> = [[], [2], [9]]
+    when small(todo, value)
+    using []
+    agree(seen(todo, value, changed, all), grow(todo, value, changed, all), seen(todo, value, changed, all)) holds

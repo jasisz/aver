@@ -672,6 +672,7 @@ fn law_of(
     LawTheorem {
         fn_id,
         law_name: name.to_string(),
+        termination: None,
         quantifiers: cand
             .vars
             .iter()

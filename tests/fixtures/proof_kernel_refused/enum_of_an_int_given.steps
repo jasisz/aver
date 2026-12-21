@@ -1,9 +1,10 @@
-(steps 16
- (obligation k ((n int)) (none) (op == (v n) (v n)) (b true))
+(steps 22
+ (obligation k (plain) ((n int)) (none) (op == (v n) (v n)) (b true))
  (defs)
  (consts)
  (sums)
  (recs)
  (sigs)
+ (shrinks)
  (laws)
  (proof (enum n (op == (v n) (v n)) (b true) (compute (op == (b false) (b false)) (b true)) (compute (op == (b true) (b true)) (b true)))))

@@ -1,0 +1,153 @@
+module EightEntries
+    exposes [answer]
+    depends []
+    effects []
+
+type Word
+    Read
+    Box(Vector<Word>)
+
+fn value(store: List<Bool>) -> Bool
+    ? "The place this miniature reads."
+    match store
+        [] -> false
+        [first, .._] -> first
+
+fn mass(word: Word) -> Int
+    ? "Syntax size."
+    match word
+        Word.Read -> 1
+        Word.Box(words) -> 2 + masses(List.fromVector(words))
+
+fn masses(words: List<Word>) -> Int
+    ? "Container size."
+    match words
+        [] -> 0
+        [first, ..rest] -> mass(first) + masses(rest)
+
+verify mass law positive
+    given word: Word = [Word.Read]
+    induction word
+    using []
+    mass(word) >= 1 holds
+
+verify masses law nonnegative
+    given words: List<Word> = [[], [Word.Read]]
+    induction words
+    using [mass.positive]
+    masses(words) >= 0 holds
+
+verify masses law headSmaller
+    given first: Word = [Word.Read]
+    given rest: List<Word> = [[], [Word.Read]]
+    using [masses.nonnegative]
+    mass(first) < masses(List.prepend(first, rest)) + 1 holds
+
+verify masses law tailSmaller
+    given first: Word = [Word.Read]
+    given rest: List<Word> = [[], [Word.Read]]
+    using [mass.positive]
+    masses(rest) + 1 < masses(List.prepend(first, rest)) + 1 holds
+
+fn agrees(word: Word, store: List<Bool>, other: List<Bool>) -> Bool
+    ? "Agreement at reads."
+    match word
+        Word.Read -> value(store) == value(other)
+        Word.Box(words) -> agreeAll(List.fromVector(words), store, other)
+
+fn agreeAll(words: List<Word>, store: List<Bool>, other: List<Bool>) -> Bool
+    ? "Agreement throughout the container."
+    match words
+        [] -> true
+        [first, ..rest] -> Bool.and(agrees(first, store, other), agreeAll(rest, store, other))
+
+fn answer(word: Word, store: List<Bool>) -> Bool
+    ? "Read a syntax tree and its nested containers."
+    match word
+        Word.Read -> value(store)
+        Word.Box(words) -> answerAll(List.fromVector(words), store)
+
+fn answerAll(words: List<Word>, store: List<Bool>) -> Bool
+    ? "Read all the words."
+    match words
+        [] -> true
+        [first, ..rest] -> resumed(rest, store, answer(first, store))
+
+fn resumed(words: List<Word>, store: List<Bool>, got: Bool) -> Bool
+    ? "Continue after a store-dependent recursive result."
+    Bool.and(got, answerAll(words, store))
+
+verify resumed law ends
+    given words: List<Word> = [[], [Word.Read]]
+    given store: List<Bool> = [[], [true]]
+    given got: Bool = [false, true]
+    using [mass.positive, masses.nonnegative]
+    shrinks
+        masses(words) + 1
+        List.len(words)
+        1
+        0
+        0
+        0
+        0
+        0
+
+verify resumed law sameStores
+    given words: List<Word> = [[], [Word.Read]]
+    given store: List<Bool> = [[], [true, false]]
+    given other: List<Bool> = [[], [true, true]]
+    given got: Bool = [false, true]
+    when agreeAll(words, store, other)
+    using [answerAll.sameStores, mass.positive, masses.nonnegative]
+    resumed(words, store, got) => resumed(words, other, got)
+
+verify answer law ends
+    given word: Word = [Word.Read]
+    given store: List<Bool> = [[], [true]]
+    using [mass.positive, masses.nonnegative]
+    shrinks
+        mass(word)
+        0
+        0
+        0
+        0
+        0
+        0
+        0
+
+verify answerAll law ends
+    given words: List<Word> = [[], [Word.Read]]
+    given store: List<Bool> = [[], [true]]
+    using [mass.positive, masses.nonnegative]
+    shrinks
+        masses(words) + 1
+        List.len(words)
+        0
+        0
+        0
+        0
+        0
+        0
+
+verify answer law sameStores
+    given word: Word = [Word.Read]
+    given store: List<Bool> = [[], [true, false]]
+    given other: List<Bool> = [[], [true, true]]
+    when agrees(word, store, other)
+    using [answerAll.sameStores, mass.positive, masses.nonnegative]
+    answer(word, store) => answer(word, other)
+
+verify answerAll law sameStores
+    given words: List<Word> = [[], [Word.Read]]
+    given store: List<Bool> = [[], [true, false]]
+    given other: List<Bool> = [[], [true, true]]
+    when agreeAll(words, store, other)
+    using [answer.sameStores, resumed.sameStores, mass.positive, masses.nonnegative, masses.headSmaller, masses.tailSmaller]
+    answerAll(words, store) => answerAll(words, other)
+
+verify answer law wrong
+    given word: Word = [Word.Read]
+    given store: List<Bool> = [[], [true, false]]
+    given other: List<Bool> = [[], [true, true]]
+    using []
+    answer(word, store) => answer(word, other)

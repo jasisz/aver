@@ -138,6 +138,45 @@ pub(super) fn plan_scoped_declarations<'a>(
                 add_binding_reads(node, expr, &binding_nodes, &mut dependencies);
             }
         }
+        // The termination proof and its explicit citation closure are emitted
+        // before this component. Order their helper definitions here too.
+        for fd in component {
+            let Some(id) = crate::codegen::common::fn_id_for_decl(ctx, fd) else {
+                continue;
+            };
+            let Some(script) = ctx
+                .proof_ir
+                .law_theorems
+                .iter()
+                .find(|t| t.fn_id == id && t.termination.is_some())
+                .and_then(|t| t.steps.as_ref())
+            else {
+                continue;
+            };
+            let mut scripts =
+                crate::proof_kernel::citation_scripts(script, &ctx.proof_ir.law_theorems);
+            scripts.push(script);
+            let mut ids = HashSet::new();
+            for s in scripts {
+                collect_resolved_fn_refs(&s.obligation.lhs, &mut ids);
+                collect_resolved_fn_refs(&s.obligation.rhs, &mut ids);
+                if let Some(guard) = &s.obligation.premise {
+                    collect_resolved_fn_refs(guard, &mut ids);
+                }
+                s.proof
+                    .each_term(&mut |term| collect_resolved_fn_refs(term, &mut ids));
+                ids.extend(s.proof.opened());
+            }
+            for id in ids {
+                let key = &ctx.symbol_table.fn_entry(id).key;
+                if key.scope_str() == scope
+                    && let Some(&dependency) = fn_nodes.get(&key.name)
+                    && dependency != node
+                {
+                    dependencies[node].insert(dependency);
+                }
+            }
+        }
         add_local_type_dependencies(node, &type_refs, &type_nodes, scope, &mut dependencies);
     }
 

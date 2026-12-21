@@ -325,7 +325,7 @@ verify inRange
     inRange(v("i"), v("n")) => is(conn("Bool.and", Term.TOp("<=", Term.TInt(0), v("i")), Term.TOp("<", v("i"), v("n"))), true)
 
 fn vectorSchema(id: String) -> Option<Schema>
-    ? "A vector as the list it holds; reads out of range; a read and the length after a write; a literal-size Vector.new."
+    ? "A vector as the list it holds; reads out of range; a read, length, and list view after a write; a literal-size Vector.new. The list-view rule is the extensional consequence of the same length and read-after-write model."
     len = vb("len", [v("v")])
     written = Term.TBi("Option.withDefault", [vb("set", [v("v"), v("i"), v("x")]), v("v")])
     made = Term.TBi("__vector_new", [v("n"), v("x")])
@@ -337,10 +337,15 @@ fn vectorSchema(id: String) -> Option<Schema>
         "vector.len.to_list" -> plain([vec("v")], len, Term.TBi("List.len", [Term.TBi("List.fromVector", [v("v")])]))
         "vector.get.negative" -> Option.Some(Schema(binders = vi, premises = [is(Term.TOp("<", v("i"), Term.TInt(0)), true)], concl = eq(vb("get", [v("v"), v("i")]), Term.TCtor("Option.None", []))))
         "vector.get.past_end" -> Option.Some(Schema(binders = vi, premises = [is(Term.TOp(">=", v("i"), len), true)], concl = eq(vb("get", [v("v"), v("i")]), Term.TCtor("Option.None", []))))
+        "vector.get.nil" -> plain([i("i")], vb("get", [vb("fromList", [Term.TList([])]), v("i")]), Term.TCtor("Option.None", []))
+        "vector.get.cons_zero" -> plain([any("x"), lt("l")], vb("get", [vb("fromList", [Term.TBi("List.prepend", [v("x"), v("l")])]), Term.TInt(0)]), Term.TCtor("Option.Some", [v("x")]))
+        "vector.get.cons_next" -> Option.Some(Schema(binders = [any("x"), lt("l"), i("i")], premises = [is(Term.TOp("!=", v("i"), Term.TInt(0)), true)], concl = eq(vb("get", [vb("fromList", [Term.TBi("List.prepend", [v("x"), v("l")])]), v("i")]), vb("get", [vb("fromList", [v("l")]), Term.TOp("-", v("i"), Term.TInt(1))]))))
         "vector.set.out_of_range" -> Option.Some(Schema(binders = vix, premises = [is(conn("Bool.or", Term.TOp("<", v("i"), Term.TInt(0)), Term.TOp(">=", v("i"), len)), true)], concl = eq(vb("set", [v("v"), v("i"), v("x")]), Term.TCtor("Option.None", []))))
         "vector.get.set_same" -> Option.Some(Schema(binders = vix, premises = [inRange(v("i"), len)], concl = eq(vb("get", [written, v("i")]), Term.TCtor("Option.Some", [v("x")]))))
         "vector.get.set_other" -> Option.Some(Schema(binders = [vec("v"), i("i"), any("x"), i("j")], premises = [inRange(v("i"), len), is(Term.TOp("!=", v("i"), v("j")), true)], concl = eq(vb("get", [written, v("j")]), vb("get", [v("v"), v("j")]))))
         "vector.len.set" -> plain(vix, vb("len", [written]), len)
+        "vector.to_list.at" -> Option.Some(Schema(binders = vix, premises = [inRange(v("i"), len)], concl = eq(Term.TBi("List.fromVector", [v("v")]), Term.TBi("List.concat", [Term.TBi("List.take", [Term.TBi("List.fromVector", [v("v")]), v("i")]), Term.TBi("List.prepend", [Term.TBi("Option.withDefault", [vb("get", [v("v"), v("i")]), v("x")]), Term.TBi("List.drop", [Term.TBi("List.fromVector", [v("v")]), Term.TOp("+", v("i"), Term.TInt(1))])])]))))
+        "vector.to_list.set" -> Option.Some(Schema(binders = vix, premises = [inRange(v("i"), len)], concl = eq(Term.TBi("List.fromVector", [written]), Term.TBi("List.concat", [Term.TBi("List.take", [Term.TBi("List.fromVector", [v("v")]), v("i")]), Term.TBi("List.prepend", [v("x"), Term.TBi("List.drop", [Term.TBi("List.fromVector", [v("v")]), Term.TOp("+", v("i"), Term.TInt(1))])])]))))
         "vector.len.new" -> Option.Some(Schema(binders = [i("n"), any("x")], premises = [is(Term.TOp("<=", Term.TInt(0), v("n")), true)], concl = eq(vb("len", [made]), v("n"))))
         "vector.get.new" -> Option.Some(Schema(binders = [i("n"), any("x"), i("i")], premises = [inRange(v("i"), v("n"))], concl = eq(vb("get", [made, v("i")]), Term.TCtor("Option.Some", [v("x")]))))
         _ -> pickSchema(id)

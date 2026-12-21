@@ -1,0 +1,26 @@
+module JointModules
+    intent = "Ordinary functions and laws use the imported joint model."
+    depends [Lib]
+    effects []
+
+fn plus(n: Int) -> Int
+    n + 0
+
+fn wrapped(n: Int) -> Int
+    plus(Lib.wrap(n))
+
+verify wrapped law small
+    given n: Int = [0, 1]
+    when 0 <= n
+    using [Lib.down.ends, Lib.down.small]
+    Bool.and(0 <= wrapped(n), wrapped(n) <= n) holds
+
+verify wrapped law atZero
+    given n: Int = [0]
+    when n == 0
+    using [Lib.down.ends, Lib.down.small]
+    wrapped(n) => 0
+
+verify plus law identity
+    given n: Int = [0, 1]
+    plus(n) => n
