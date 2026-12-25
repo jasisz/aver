@@ -568,14 +568,30 @@ verify findField
     findField([Field(name = "a", value = Term.TInt(1))], "b") => Option.None
 
 fn cell(t: Term, path: String) -> Result<Eqn, String>
-    ? "A list literal with an element is that element in front of the rest."
+    ? "A literal taken apart: a list with an element is that element in front of the rest, a text made of parts is its first part and then the others, and the characters of a written text are a list of them. A single part that is not written text stays as printed."
     match t
         Term.TList([x, ..rest]) -> Result.Ok(Eqn(lhs = t, rhs = Term.TBi("List.prepend", [x, Term.TList(rest)])))
-        _ -> refuse(path, "a cell step needs a list literal with an element")
+        Term.TParts([]) -> Result.Ok(Eqn(lhs = t, rhs = Term.TStr("")))
+        Term.TParts([Term.TStr(s)]) -> Result.Ok(Eqn(lhs = t, rhs = Term.TStr(s)))
+        Term.TParts([x, y, ..rest]) -> Result.Ok(Eqn(lhs = t, rhs = Term.TOp("+", Term.TParts([x]), Term.TParts(List.prepend(y, rest)))))
+        Term.TBi("String.chars", [Term.TStr(s)]) -> Result.Ok(Eqn(lhs = t, rhs = Term.TList(texts(String.chars(s)))))
+        _ -> refuse(path, "a cell step needs a list literal with an element, a text of several parts or the characters of a written text")
 
 verify cell
     cell(Term.TList([Term.TVar("y")]), "p") => Result.Ok(Eqn(lhs = Term.TList([Term.TVar("y")]), rhs = Term.TBi("List.prepend", [Term.TVar("y"), Term.TList([])])))
-    cell(Term.TList([]), "p") => Result.Err("step p: a cell step needs a list literal with an element")
+    cell(Term.TList([]), "p") => Result.Err("step p: a cell step needs a list literal with an element, a text of several parts or the characters of a written text")
+    cell(Term.TParts([Term.TInt(1), Term.TInt(2)]), "p") => Result.Ok(Eqn(lhs = Term.TParts([Term.TInt(1), Term.TInt(2)]), rhs = Term.TOp("+", Term.TParts([Term.TInt(1)]), Term.TParts([Term.TInt(2)]))))
+    cell(Term.TParts([Term.TInt(1)]), "p") => Result.Err("step p: a cell step needs a list literal with an element, a text of several parts or the characters of a written text")
+    cell(Term.TBi("String.chars", [Term.TStr("aé😀")]), "p") => Result.Ok(Eqn(lhs = Term.TBi("String.chars", [Term.TStr("aé😀")]), rhs = Term.TList([Term.TStr("a"), Term.TStr("é"), Term.TStr("😀")])))
+
+fn texts(cs: List<String>) -> List<Term>
+    ? "Each character as a written text."
+    match cs
+        [] -> []
+        [c, ..rest] -> List.prepend(Term.TStr(c), texts(rest))
+
+verify texts
+    texts(["a", "b"]) => [Term.TStr("a"), Term.TStr("b")]
 
 fn projField(t: Term, fs: List<Field>, f: String, path: String) -> Result<Eqn, String>
     ? "Find the field among the literal's fields."

@@ -87,6 +87,13 @@ pub enum WallRule {
     ContainsNil,
     ContainsConsFound,
     ContainsConsOther,
+    // A text read as the list of its characters: those of `a + b`, and
+    // `String.contains` as a run of one list inside the other, which
+    // `__list_has_run` spells out on `[]` and on an element in front.
+    TextCharsConcat,
+    TextContainsChars,
+    HasRunNil,
+    HasRunCons,
     // The Map builtins on the empty map and on `Map.set(m, k, v)`: a read
     // at the key just set, at another key (`k != k2`), and the size after a
     // set at a key the map holds or does not hold.
@@ -133,7 +140,7 @@ pub enum WallRule {
 }
 
 impl WallRule {
-    pub const ALL: [WallRule; 77] = [
+    pub const ALL: [WallRule; 81] = [
         WallRule::AndTrueL,
         WallRule::AndFalseL,
         WallRule::AndTrueR,
@@ -180,6 +187,10 @@ impl WallRule {
         WallRule::ContainsNil,
         WallRule::ContainsConsFound,
         WallRule::ContainsConsOther,
+        WallRule::TextCharsConcat,
+        WallRule::TextContainsChars,
+        WallRule::HasRunNil,
+        WallRule::HasRunCons,
         WallRule::MapGetEmpty,
         WallRule::MapGetSetSame,
         WallRule::MapGetSetOther,
@@ -262,6 +273,10 @@ impl WallRule {
             WallRule::ContainsNil => "list.contains.nil",
             WallRule::ContainsConsFound => "list.contains.cons_found",
             WallRule::ContainsConsOther => "list.contains.cons_other",
+            WallRule::TextCharsConcat => "text.chars.concat",
+            WallRule::TextContainsChars => "text.contains.chars",
+            WallRule::HasRunNil => "list.has_run.nil",
+            WallRule::HasRunCons => "list.has_run.cons",
             WallRule::MapGetEmpty => "map.get.empty",
             WallRule::MapGetSetSame => "map.get.set_same",
             WallRule::MapGetSetOther => "map.get.set_other",
@@ -316,7 +331,10 @@ impl WallRule {
             WallRule::DivRange => &["a", "k", "m", "n"],
             WallRule::BitsNot | WallRule::AbsNeg | WallRule::AbsNonneg => &["a"],
             WallRule::ContainsNil => &["y"],
-            WallRule::ContainsConsFound | WallRule::ContainsConsOther => &["x", "a", "y"],
+            WallRule::HasRunNil => &["y"],
+            WallRule::ContainsConsFound | WallRule::ContainsConsOther | WallRule::HasRunCons => {
+                &["x", "a", "y"]
+            }
             WallRule::BitsShl => &["a", "n", "k"],
             WallRule::BitsAndLow => &["a", "m", "k", "n"],
             WallRule::BitsAndBit => &["a", "k", "n"],
@@ -387,6 +405,10 @@ impl WallRule {
         let len = |l: Term| term::builtin("List.len", vec![l], Some(crate::ast::Type::Int));
         let contains = |l: Term, y: Term| {
             term::builtin("List.contains", vec![l, y], Some(crate::ast::Type::Bool))
+        };
+        let text = |t: Term| {
+            t.set_ty(crate::ast::Type::Str);
+            t
         };
         let at_most_zero = || is(cmp(BinOp::Lte, n(), i(0)), true);
         let above_zero = || is(cmp(BinOp::Gt, n(), i(0)), true);
@@ -661,6 +683,45 @@ impl WallRule {
             WallRule::ContainsConsOther => (
                 vec![is(cmp(BinOp::Eq, var("y"), x()), false)],
                 Eqn::new(contains(cons(x(), a()), var("y")), contains(a(), var("y"))),
+            ),
+            WallRule::TextCharsConcat => (
+                vec![],
+                Eqn::new(
+                    term::chars(text(binop(BinOp::Add, a(), b()))),
+                    list("List.concat", vec![term::chars(a()), term::chars(b())]),
+                ),
+            ),
+            WallRule::TextContainsChars => (
+                vec![],
+                Eqn::new(
+                    term::builtin(
+                        "String.contains",
+                        vec![a(), b()],
+                        Some(crate::ast::Type::Bool),
+                    ),
+                    term::has_run(term::chars(a()), term::chars(b())),
+                ),
+            ),
+            WallRule::HasRunNil => (
+                vec![],
+                Eqn::new(
+                    term::has_run(nil(), var("y")),
+                    cmp(BinOp::Eq, var("y"), nil()),
+                ),
+            ),
+            WallRule::HasRunCons => (
+                vec![],
+                Eqn::new(
+                    term::has_run(cons(x(), a()), var("y")),
+                    bool_or(
+                        cmp(
+                            BinOp::Eq,
+                            list("List.take", vec![cons(x(), a()), len(var("y"))]),
+                            var("y"),
+                        ),
+                        term::has_run(a(), var("y")),
+                    ),
+                ),
             ),
             WallRule::MapGetEmpty => (
                 vec![],

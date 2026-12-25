@@ -11,7 +11,7 @@ pub(crate) fn cmd_facts(prefix: Option<&str>, json: bool, markdown: bool) {
     }
     let chosen: Vec<facts::Fact> = facts::all()
         .into_iter()
-        .filter(|f| f.key.starts_with(prefix))
+        .filter(|f| f.key.starts_with(prefix) && !f.is_internal())
         .collect();
     if json {
         let list: Vec<serde_json::Value> = chosen

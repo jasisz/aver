@@ -421,6 +421,45 @@ end AverSteps"#;
 /// The wall rules about the bit-level view of `Int`, stated over the
 /// `AverBits` model; a separate section, since only a program that uses
 /// `Bits` has that model in its prelude.
+pub(crate) const LEAN_PRELUDE_AVER_STEPS_TEXT: &str = r#"namespace AverSteps
+def hasRun : List String → List String → Bool
+  | [], y => y == []
+  | x :: a, y => ((x :: a).take y.length == y) || hasRun a y
+theorem text_has_run_nil (y : List String) : hasRun [] y = (y == []) := rfl
+theorem text_has_run_cons (x : String) (a y : List String) :
+    hasRun (x :: a) y = (((x :: a).take (Int.toNat (y.length : Int)) == y) || hasRun a y) := by
+  simp [hasRun]
+theorem text_chars_concat (a b : String) :
+    (a ++ b).charsAv = a.charsAv ++ b.charsAv := by
+  simp [String.charsAv, String.toList_append]
+theorem hasRun_iff (s y : List String) : hasRun s y = true ↔ y <:+: s := by
+  induction s with
+  | nil => simp [hasRun]
+  | cons x a ih =>
+    rw [hasRun, Bool.or_eq_true, ih, List.infix_cons_iff, List.prefix_iff_eq_take, beq_iff_eq]
+    exact or_congr ⟨Eq.symm, Eq.symm⟩ Iff.rfl
+theorem char_text_inj {a b : Char} (h : Char.toString a = Char.toString b) : a = b := by
+  have := congrArg String.toList h
+  simpa using this
+theorem chars_infix {a b : List Char} :
+    a.map Char.toString <:+: b.map Char.toString ↔ a <:+: b := by
+  constructor
+  · rintro ⟨p, q, h⟩
+    have h' := h.symm
+    rw [List.map_eq_append_iff] at h'
+    obtain ⟨l1, l2, rfl, h1, _⟩ := h'
+    rw [List.map_eq_append_iff] at h1
+    obtain ⟨m1, m2, rfl, _, h2⟩ := h1
+    have e : m2 = a := (List.map_inj_right (fun _ _ h => char_text_inj h)).1 h2
+    subst e
+    exact ⟨m1, l2, rfl⟩
+  · exact fun h => h.map _
+theorem text_contains_chars (a b : String) :
+    a.containsSubstr b = hasRun a.charsAv b.charsAv := by
+  rw [Bool.eq_iff_iff, hasRun_iff, String.charsAv, String.charsAv, chars_infix]
+  exact String.contains_string_iff
+end AverSteps"#;
+
 pub(crate) const LEAN_PRELUDE_AVER_STEPS_BITS: &str = r#"namespace AverSteps
 theorem bits_testBit_low (k i : Nat) : (2 ^ k - 1).testBit i = decide (i < k) := by
   induction k generalizing i with
@@ -562,6 +601,10 @@ fn lemma(rule: WallRule) -> &'static str {
         WallRule::ContainsNil => "AverSteps.list_contains_nil",
         WallRule::ContainsConsFound => "AverSteps.list_contains_cons_found",
         WallRule::ContainsConsOther => "AverSteps.list_contains_cons_other",
+        WallRule::TextCharsConcat => "AverSteps.text_chars_concat",
+        WallRule::TextContainsChars => "AverSteps.text_contains_chars",
+        WallRule::HasRunNil => "AverSteps.text_has_run_nil",
+        WallRule::HasRunCons => "AverSteps.text_has_run_cons",
         // The Map rules sit with the map model they read.
         WallRule::MapGetEmpty => "AverMap.step_get_empty",
         WallRule::MapGetSetSame => "AverMap.step_get_set_same",
@@ -1867,6 +1910,13 @@ impl Renderer<'_> {
             // A module-level binding is a Lean `def` with no parameters;
             // its value is its definitional unfolding.
             // `[x, y]` is notation for `x :: [y]`.
+            // Lean writes a text of parts as one left-nested append, so its
+            // first part in front of the others is associativity; `+` on
+            // texts is `++` by definition.
+            Proof::Cell { list } if matches!(list.node, ResolvedExpr::InterpolatedStr(_)) => {
+                "by first | rfl | (show _ = (_ : String) ++ _; simp [String.append_assoc])"
+                    .to_string()
+            }
             Proof::Refl(_)
             | Proof::Proj { .. }
             | Proof::Cell { .. }
@@ -3240,6 +3290,12 @@ pub(crate) fn render_cited_facts(body: &str, ctx: &CodegenContext) -> Result<Str
                 Some((l.key.clone(), fact_theorem(&cited)))
             })
             .collect();
+        // A fact about the characters of a text has no element type to be
+        // stated for.
+        let over_texts = fact
+            .sorts
+            .iter()
+            .any(|(_, s)| *s == crate::ir::proof_steps::facts::Sort::TextList);
         let mut r = Renderer {
             script,
             ctx,
@@ -3247,7 +3303,7 @@ pub(crate) fn render_cited_facts(body: &str, ctx: &CodegenContext) -> Result<Str
             raw_laws: Default::default(),
             unfolds: BTreeMap::new(),
             support: Vec::new(),
-            generic: true,
+            generic: !over_texts,
             prop_hyps: Vec::new(),
             state_next: true,
             local_laws: Vec::new(),
@@ -3296,7 +3352,9 @@ pub(crate) fn render_cited_facts(body: &str, ctx: &CodegenContext) -> Result<Str
         if reads_equality {
             lawful.push(fact.key);
         }
-        let types = if over_maps {
+        let types = if over_texts {
+            String::new()
+        } else if over_maps {
             "{α β : Type} [DecidableEq α] [AverKeyOrder α] [BEq α] [LawfulBEq α]".to_string()
         } else if compared && reads_equality {
             "{α : Type} [BEq α] [LawfulBEq α]".to_string()
@@ -3316,6 +3374,7 @@ pub(crate) fn render_cited_facts(body: &str, ctx: &CodegenContext) -> Result<Str
                     Sort::Value => "β",
                     Sort::Vector => "Array α",
                     Sort::Int => "Int",
+                    Sort::TextList => "List String",
                 };
                 format!("({} : {ty})", super::syntax::aver_name_to_lean(g))
             })

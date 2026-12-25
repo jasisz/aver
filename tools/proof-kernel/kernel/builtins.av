@@ -113,6 +113,7 @@ fn sig(name: String) -> Option<Sig>
         "__bits_shr" -> Option.Some(Sig(params = [Ty.TyInt, Ty.TyInt], ret = Ty.TyInt))
         "__int_div_euclid" -> Option.Some(Sig(params = [Ty.TyInt, Ty.TyInt], ret = Ty.TyInt))
         "__int_mod_euclid" -> Option.Some(Sig(params = [Ty.TyInt, Ty.TyInt], ret = Ty.TyInt))
+        "__list_has_run" -> Option.Some(Sig(params = [Ty.TyList(Ty.TyStr), Ty.TyList(Ty.TyStr)], ret = Ty.TyBool))
         "__to_str" -> Option.Some(Sig(params = [Ty.TyVar("T", false)], ret = Ty.TyStr))
         "__vector_new" -> Option.Some(Sig(params = [Ty.TyInt, Ty.TyVar("T", false)], ret = Ty.TyVector(Ty.TyVar("T", false))))
         _ -> Option.None

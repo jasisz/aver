@@ -60,9 +60,76 @@ pub fn nil() -> Term {
     list(Vec::new())
 }
 
-/// `[x, …rest]` as `List.prepend(x, […rest])`, for a literal with at least
-/// one element.
+/// `String.chars(t)`.
+pub fn chars(t: Term) -> Term {
+    builtin(
+        "String.chars",
+        vec![t],
+        Some(Type::List(Box::new(Type::Str))),
+    )
+}
+
+/// The name of "this list holds that one as consecutive elements", which
+/// only the kernel's text rules and their Lean model define.
+pub const HAS_RUN: &str = "__list_has_run";
+
+/// Whether the list `l` holds `run` as consecutive elements.
+pub fn has_run(l: Term, run: Term) -> Term {
+    builtin(HAS_RUN, vec![l, run], Some(Type::Bool))
+}
+
+/// A text literal.
+pub fn text(s: &str) -> Term {
+    typed(
+        ResolvedExpr::Literal(Literal::Str(s.to_string())),
+        Some(Type::Str),
+    )
+}
+
+/// A text made of these parts, as interpolation writes it.
+fn parts(ps: &[ResolvedStrPart]) -> Term {
+    typed(ResolvedExpr::InterpolatedStr(ps.to_vec()), Some(Type::Str))
+}
+
+/// The characters of a written text, each as a text, for `String.chars` of
+/// a literal; the first part of an interpolated text and then the others;
+/// a text of one written part as that text; `None` for any other term, a
+/// single part that is not written text among them.
+fn text_cell(t: &Term) -> Option<Term> {
+    match &t.node {
+        ResolvedExpr::Call(ResolvedCallee::Builtin(b), args) if b == "String.chars" => {
+            let [s] = args.as_slice() else { return None };
+            let ResolvedExpr::Literal(Literal::Str(s)) = &s.node else {
+                return None;
+            };
+            let l = list(s.chars().map(|c| text(&c.to_string())).collect());
+            l.set_ty(Type::List(Box::new(Type::Str)));
+            Some(l)
+        }
+        ResolvedExpr::InterpolatedStr(ps) => match ps.as_slice() {
+            [] => Some(text("")),
+            [ResolvedStrPart::Literal(s)] => Some(text(s)),
+            [_] => None,
+            [first, rest @ ..] => Some(typed(
+                ResolvedExpr::BinOp(
+                    BinOp::Add,
+                    parts(std::slice::from_ref(first)).into(),
+                    parts(rest).into(),
+                ),
+                Some(Type::Str),
+            )),
+        },
+        _ => None,
+    }
+}
+
+/// A literal taken apart, as the kernel's `cell` step does: `[x, …rest]` as
+/// `List.prepend(x, […rest])`, for a literal with at least one element, or a
+/// text ([`text_cell`]).
 pub fn cell_of(t: &Term) -> Option<Term> {
+    if let Some(cell) = text_cell(t) {
+        return Some(cell);
+    }
     let ResolvedExpr::List(xs) = &t.node else {
         return None;
     };

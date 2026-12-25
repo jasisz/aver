@@ -3304,7 +3304,7 @@ pub fn findField(
     }
 }
 
-/// A list literal with an element is that element in front of the rest.
+/// A literal taken apart: a list with an element is that element in front of the rest, a text made of parts is its first part and then the others, and the characters of a written text are a list of them. A single part that is not written text stays as printed.
 pub fn cell(
     mut t @ _: crate::proof_kernel::aver_generated::kernel::term::Term,
     path @ _: AverStr,
@@ -3336,17 +3336,79 @@ pub fn cell(
                         }
                         None => crate::proof_kernel::aver_generated::kernel::check::refuse(
                             path,
-                            ::aver_rt::str_lit!("a cell step needs a list literal with an element"),
+                            ::aver_rt::str_lit!(
+                                "a cell step needs a list literal with an element, a text of several parts or the characters of a written text"
+                            ),
                         ),
                     }
                 }
             }
+            crate::proof_kernel::aver_generated::kernel::term::Term__view::TParts(
+                ____pat1_fields,
+            ) => {
+                let __pat1 = ____pat1_fields.0.clone();
+                aver_list_match!(__pat1, [] => Ok(crate::proof_kernel::aver_generated::kernel::term::Eqn { lhs: t, rhs: crate::proof_kernel::aver_generated::kernel::term::Term::TStr(crate::proof_kernel::aver_generated::kernel::term::Term__TStr(::aver_rt::str_lit!(""))) }), [x, __pat2] => { { let __t = &x; match __t.view() {
+        crate::proof_kernel::aver_generated::kernel::term::Term__view::TStr(__s_fields) => {
+            let s = __s_fields.0.clone();
+            ::aver_rt::aver_list_match_reuse!(__pat2, [] => Ok(crate::proof_kernel::aver_generated::kernel::term::Eqn { lhs: t, rhs: crate::proof_kernel::aver_generated::kernel::term::Term::TStr(crate::proof_kernel::aver_generated::kernel::term::Term__TStr(s)) }), [y, rest, __list_slot] => Ok(crate::proof_kernel::aver_generated::kernel::term::Eqn { lhs: t, rhs: crate::proof_kernel::aver_generated::kernel::term::Term::TOp(crate::proof_kernel::aver_generated::kernel::term::Term__TOp(::aver_rt::str_lit!("+"), crate::proof_kernel::aver_generated::kernel::term::Term::TParts(crate::proof_kernel::aver_generated::kernel::term::Term__TParts(aver_rt::AverList::prepend_owned(x, aver_rt::AverList::empty()))), crate::proof_kernel::aver_generated::kernel::term::Term::TParts(crate::proof_kernel::aver_generated::kernel::term::Term__TParts(__list_slot.prepend(y, rest))))) }))
+        },
+        _ => {
+            { let __list_subject = __pat2; match aver_rt::list_uncons(&__list_subject) { Some((y, rest)) => { Ok(crate::proof_kernel::aver_generated::kernel::term::Eqn { lhs: t, rhs: crate::proof_kernel::aver_generated::kernel::term::Term::TOp(crate::proof_kernel::aver_generated::kernel::term::Term__TOp(::aver_rt::str_lit!("+"), crate::proof_kernel::aver_generated::kernel::term::Term::TParts(crate::proof_kernel::aver_generated::kernel::term::Term__TParts(aver_rt::AverList::prepend_owned(x, aver_rt::AverList::empty()))), crate::proof_kernel::aver_generated::kernel::term::Term::TParts(crate::proof_kernel::aver_generated::kernel::term::Term__TParts(aver_rt::AverList::prepend_owned(y.clone(), rest))))) }) }, None => { crate::proof_kernel::aver_generated::kernel::check::refuse(path, ::aver_rt::str_lit!("a cell step needs a list literal with an element, a text of several parts or the characters of a written text")) } } }
+        }
+    } } })
+            }
+            crate::proof_kernel::aver_generated::kernel::term::Term__view::TBi(____pat3_fields) => {
+                let __pat3 = ____pat3_fields.1.clone();
+                let __pat4 = ____pat3_fields.0.clone();
+                match &*__pat3 {
+                    "String.chars" => {
+                        let __list_subject = __pat4;
+                        match aver_rt::list_uncons(&__list_subject) {
+                            Some((__pat5, __pat6)) => {
+                                let __t = __pat5;
+                                match __t.view() {
+        crate::proof_kernel::aver_generated::kernel::term::Term__view::TStr(__s_fields) => {
+            let s = __s_fields.0.clone();
+            { let __list_subject = __pat6; if __list_subject.is_empty() { Ok(crate::proof_kernel::aver_generated::kernel::term::Eqn { lhs: t, rhs: crate::proof_kernel::aver_generated::kernel::term::Term::TList(crate::proof_kernel::aver_generated::kernel::term::Term__TList(crate::proof_kernel::aver_generated::kernel::check::texts__cursor(s, 0i64))) }) } else { crate::proof_kernel::aver_generated::kernel::check::refuse(path, ::aver_rt::str_lit!("a cell step needs a list literal with an element, a text of several parts or the characters of a written text")) } }
+        },
+        _ => {
+            crate::proof_kernel::aver_generated::kernel::check::refuse(path, ::aver_rt::str_lit!("a cell step needs a list literal with an element, a text of several parts or the characters of a written text"))
+        }
+    }
+                            }
+                            None => crate::proof_kernel::aver_generated::kernel::check::refuse(
+                                path,
+                                ::aver_rt::str_lit!(
+                                    "a cell step needs a list literal with an element, a text of several parts or the characters of a written text"
+                                ),
+                            ),
+                        }
+                    }
+                    _ => crate::proof_kernel::aver_generated::kernel::check::refuse(
+                        path,
+                        ::aver_rt::str_lit!(
+                            "a cell step needs a list literal with an element, a text of several parts or the characters of a written text"
+                        ),
+                    ),
+                }
+            }
             _ => crate::proof_kernel::aver_generated::kernel::check::refuse(
                 path,
-                ::aver_rt::str_lit!("a cell step needs a list literal with an element"),
+                ::aver_rt::str_lit!(
+                    "a cell step needs a list literal with an element, a text of several parts or the characters of a written text"
+                ),
             ),
         }
     }
+}
+
+/// Each character as a written text.
+#[inline(always)]
+pub fn texts(
+    mut cs @ _: aver_rt::AverList<AverStr>,
+) -> aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::term::Term> {
+    crate::proof_kernel::cancel_checkpoint();
+    aver_list_match!(cs, [] => aver_rt::AverList::empty(), [c, rest] => aver_rt::AverList::prepend_owned(crate::proof_kernel::aver_generated::kernel::term::Term::TStr(crate::proof_kernel::aver_generated::kernel::term::Term__TStr(c)), crate::proof_kernel::aver_generated::kernel::check::texts(rest)))
 }
 
 /// Find the field among the literal's fields.
@@ -10299,6 +10361,33 @@ pub fn jointGoals(
                 return Err(::aver_rt::str_lit!(
                     "joint proof count differs from the generated goals"
                 ));
+            }
+        }
+    }
+}
+
+/// Synthesized cursor variant of `texts`. Call sites that hand it `String.chars(s)` walk `s` directly — a byte offset stepped one codepoint at a time — instead of materialising the list of one-character strings.
+#[inline(always)]
+pub fn texts__cursor(
+    __cur_s @ _: AverStr,
+    __cur_i @ _: i64,
+) -> aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::term::Term> {
+    crate::proof_kernel::cancel_checkpoint();
+    if aver_rt::str_cursor_end(&__cur_s, (__cur_i) as usize) {
+        aver_rt::AverList::empty()
+    } else {
+        {
+            let c = aver_rt::AverStr::from(aver_rt::str_cursor_head(&__cur_s, (__cur_i) as usize));
+            {
+                let __cur_i1 = (aver_rt::str_cursor_next(&__cur_s, (__cur_i) as usize) as i64);
+                aver_rt::AverList::prepend_owned(
+                    crate::proof_kernel::aver_generated::kernel::term::Term::TStr(
+                        crate::proof_kernel::aver_generated::kernel::term::Term__TStr(c),
+                    ),
+                    crate::proof_kernel::aver_generated::kernel::check::texts__cursor(
+                        __cur_s, __cur_i1,
+                    ),
+                )
             }
         }
     }

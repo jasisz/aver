@@ -785,6 +785,13 @@ fn emit_fn_call(
                     emit_expr_atom(&args[0], ctx)
                 );
             }
+            if name == crate::ir::proof_steps::term::HAS_RUN && args.len() == 2 {
+                return format!(
+                    "(AverSteps.hasRun {} {})",
+                    emit_expr_atom(&args[0], ctx),
+                    emit_expr_atom(&args[1], ctx)
+                );
+            }
             if let Some(lean_code) = builtins::emit_builtin_call(name, args, ctx) {
                 return lean_code;
             }

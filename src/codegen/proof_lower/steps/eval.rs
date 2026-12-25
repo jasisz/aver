@@ -2471,6 +2471,9 @@ impl Env<'_> {
         if let Some(step) = self.list_step(cur)? {
             return Ok(step);
         }
+        if let Some(proof) = self.contained_text(cur) {
+            return Ok(Step::Progress(Box::new((proof, term::boolean(true)))));
+        }
         if let Some(step) = self.map_step(cur)? {
             return Ok(step);
         }

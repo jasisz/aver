@@ -52,6 +52,9 @@ pub fn aver_source() -> String {
         Type::Vector(Box::new(t())),
     ));
     rows.push(("__to_str".into(), vec![t()], Type::Str));
+    // No source spells it: the text rules read `String.contains` as it.
+    let texts = || Type::List(Box::new(Type::Str));
+    rows.push(("__list_has_run".into(), vec![texts(), texts()], Type::Bool));
     rows.sort_by(|a, b| a.0.cmp(&b.0));
     rows.dedup_by(|a, b| a.0 == b.0);
     let mut out = String::from(
