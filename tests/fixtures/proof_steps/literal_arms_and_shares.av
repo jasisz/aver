@@ -2,8 +2,12 @@ module LiteralArmsAndShares
     intent =
         "Laws that close by one case per literal arm of a match inside a comparison, by telling two text literals apart, and by reading a sum of counts that is not zero as a positive divisor."
         "tier.atMostTwo, isGhost.always, share.below100 and signedShare.atLeastZero are false and must stay open."
-    exposes [Hud, tier, isGhost, share, signedShare, hud]
+    exposes [Hud, Color, tier, shade, isGhost, share, signedShare, hud]
     effects []
+
+type Color
+    Red
+    Green
 
 record Hud
     label: String
@@ -54,6 +58,19 @@ verify isGhost law onlyBob
 verify isGhost law always
     given who: String = ["bob"]
     isGhost(who) => true
+
+fn shade(c: Color) -> String
+    ? "A text for each color, compared with one that is none of them."
+    match c
+        Color.Red -> "warm"
+        Color.Green -> "cool"
+
+verify shade
+    shade(Color.Red) => "warm"
+
+verify shade law neverEmpty
+    given c: Color = [Color.Red, Color.Green]
+    shade(c) == "" => false
 
 fn share(a: Int, b: Int) -> Int
     ? "Percentage of a in a + b, negatives read as zero."

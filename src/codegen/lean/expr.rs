@@ -417,7 +417,13 @@ pub fn emit_expr(expr: &Spanned<ResolvedExpr>, ctx: &CodegenContext) -> String {
             }
             let parts: Vec<String> = fields
                 .iter()
-                .map(|(name, expr)| emit_field(name, expr, ctx))
+                .map(|(name, expr)| {
+                    format!(
+                        "{} := {}",
+                        aver_name_to_lean(name),
+                        emit_int_anchored(expr, ctx)
+                    )
+                })
                 .collect();
             // Builtin HOST carrier records (`Terminal.Size`,
             // `Tcp.Connection`, …) map to underscored Lean structure
@@ -438,7 +444,13 @@ pub fn emit_expr(expr: &Spanned<ResolvedExpr>, ctx: &CodegenContext) -> String {
             let base_str = operand(&emit_expr(base, ctx));
             let parts: Vec<String> = updates
                 .iter()
-                .map(|(name, expr)| emit_field(name, expr, ctx))
+                .map(|(name, expr)| {
+                    format!(
+                        "{} := {}",
+                        aver_name_to_lean(name),
+                        emit_int_anchored(expr, ctx)
+                    )
+                })
                 .collect();
             format!("{{ {} with {} }}", base_str, parts.join(", "))
         }
@@ -456,17 +468,6 @@ pub fn emit_expr(expr: &Spanned<ResolvedExpr>, ctx: &CodegenContext) -> String {
             }
         }
     }
-}
-
-/// A field of a record literal, `name := value`, on one line. Lean finds the
-/// next field by its column, so one that follows a line break inside this
-/// value (`(if c then a\n  else b), next := …`) would stand left of the
-/// first field and not be read as a field. A line break inside a text
-/// literal is printed escaped, so every one here is layout.
-fn emit_field(name: &str, value: &Spanned<ResolvedExpr>, ctx: &CodegenContext) -> String {
-    let printed = emit_int_anchored(value, ctx);
-    let value: Vec<&str> = printed.split('\n').map(str::trim_start).collect();
-    format!("{} := {}", aver_name_to_lean(name), value.join(" "))
 }
 
 /// Emit an expression wrapped in parens if it's a compound expression.

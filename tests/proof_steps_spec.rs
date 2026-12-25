@@ -9290,9 +9290,10 @@ fn lean_checks_defaults_update_fields_and_wildcard_parts_by_steps() {
     let _ = fs::remove_dir_all(out);
 }
 
-const LITERAL_ARM_LAWS: [&str; 5] = [
+const LITERAL_ARM_LAWS: [&str; 6] = [
     "hud.partIsBounded",
     "isGhost.onlyBob",
+    "shade.neverEmpty",
     "share.bounded",
     "tier.bounded",
     "tier.monotone",
