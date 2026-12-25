@@ -135,6 +135,71 @@ pub(crate) fn ne_of_eq(a: &Term, b: &Term, eq: Proof, v: bool) -> Proof {
     }
 }
 
+/// `true = false` where the hypothesis `hyp` states that two different text
+/// literals are equal (`on` is `"a" == "b"`); `None` for any other `on`. The
+/// kernel computes no text, but it tells two literals apart where a `match`
+/// reads one: were they equal, `match "a"` with an arm for `"b"` would be
+/// both `true` and `false`.
+fn texts_not_equal(on: &Term, hyp: &str) -> Option<Proof> {
+    use crate::ast::Literal;
+    let ResolvedExpr::BinOp(BinOp::Eq, a, b) = &on.node else {
+        return None;
+    };
+    let (ResolvedExpr::Literal(Literal::Str(x)), ResolvedExpr::Literal(lit @ Literal::Str(y))) =
+        (&a.node, &b.node)
+    else {
+        return None;
+    };
+    if x == y {
+        return None;
+    }
+    let (a, b) = (canon(a), canon(b));
+    let arm = |pattern, value| crate::ir::hir::ResolvedMatchArm {
+        pattern,
+        body: term::boolean(value).into(),
+        binding_slots: std::sync::OnceLock::new(),
+    };
+    let reads = |subject: Term| {
+        let t = crate::ast::Spanned::bare(ResolvedExpr::Match {
+            subject: subject.into(),
+            arms: vec![
+                arm(ResolvedPattern::Literal(lit.clone()), true),
+                arm(ResolvedPattern::Wildcard, false),
+            ]
+            .into(),
+        });
+        t.set_ty(crate::ast::Type::Bool);
+        t
+    };
+    // The last arm takes the literal it is chosen for.
+    let takes = |subject: &Term, arm: u32, binders: Vec<Term>| Proof::Arm {
+        term: reads(subject.clone()),
+        arm,
+        binders,
+        premise: Box::new(Proof::Refl(subject.clone())),
+    };
+    Some(Proof::Trans {
+        terms: vec![
+            term::boolean(true),
+            reads(b.clone()),
+            reads(a.clone()),
+            term::boolean(false),
+        ],
+        steps: vec![
+            Proof::Symm(Box::new(takes(&b, 1, Vec::new()))),
+            Proof::Symm(Box::new(Proof::Congr {
+                ctx: reads(term::hole()),
+                inner: Box::new(Proof::Rule {
+                    rule: WallRule::EqOfBeq,
+                    subst: vec![("a".into(), a.clone()), ("b".into(), b)],
+                    premises: vec![Proof::Hyp(hyp.to_string())],
+                }),
+            })),
+            takes(&a, 2, vec![a.clone()]),
+        ],
+    })
+}
+
 /// Whether a map keyed by `key`'s type has the key order the Lean model
 /// states, which `map.set.set_other`'s Lean lemma needs. A key with no type
 /// on it does not.
@@ -1051,9 +1116,6 @@ impl Env<'_> {
         if is_bool_value(cur) {
             return Ok(None);
         }
-        if let Some(step) = self.different_texts(cur) {
-            return Ok(Some(step));
-        }
         if let Some((name, value)) = self.hyp_for(cur) {
             return Ok(Some(Step::Progress(Box::new((Proof::Hyp(name), value)))));
         }
@@ -1108,86 +1170,6 @@ impl Env<'_> {
             return Ok(Some(Step::Progress(Box::new((proof, to)))));
         }
         Ok(None)
-    }
-
-    /// `("a" == "b") = false` for two different text literals. The kernel
-    /// computes no text, but it tells two literals apart where a `match`
-    /// reads one: were they equal, `match "a"` with an arm for `"b"` would
-    /// be both `true` and `false`.
-    fn different_texts(&self, cur: &Term) -> Option<Step> {
-        use crate::ast::Literal;
-        let ResolvedExpr::BinOp(BinOp::Eq, a, b) = &cur.node else {
-            return None;
-        };
-        let (ResolvedExpr::Literal(Literal::Str(x)), ResolvedExpr::Literal(lit @ Literal::Str(y))) =
-            (&a.node, &b.node)
-        else {
-            return None;
-        };
-        if x == y {
-            return None;
-        }
-        let (a, b, goal) = (canon(a), canon(b), canon(cur));
-        let arm = |pattern, value| crate::ir::hir::ResolvedMatchArm {
-            pattern,
-            body: term::boolean(value).into(),
-            binding_slots: std::sync::OnceLock::new(),
-        };
-        let reads = |subject: Term| {
-            let t = crate::ast::Spanned::bare(ResolvedExpr::Match {
-                subject: subject.into(),
-                arms: vec![
-                    arm(ResolvedPattern::Literal(lit.clone()), true),
-                    arm(ResolvedPattern::Wildcard, false),
-                ]
-                .into(),
-            });
-            t.set_ty(crate::ast::Type::Bool);
-            t
-        };
-        // The last arm takes the literal it is chosen for.
-        let takes = |subject: &Term, arm: u32, binders: Vec<Term>| Proof::Arm {
-            term: reads(subject.clone()),
-            arm,
-            binders,
-            premise: Box::new(Proof::Refl(subject.clone())),
-        };
-        let taken = |n: &String| self.givens.contains(n) || self.hyps.iter().any(|(h, _)| h == n);
-        let hyp = (0..)
-            .map(|i| format!("h_text{i}"))
-            .find(|n| !taken(n))
-            .expect("names without end");
-        let contradiction = Proof::Trans {
-            terms: vec![
-                term::boolean(true),
-                reads(b.clone()),
-                reads(a.clone()),
-                term::boolean(false),
-            ],
-            steps: vec![
-                Proof::Symm(Box::new(takes(&b, 1, Vec::new()))),
-                Proof::Symm(Box::new(Proof::Congr {
-                    ctx: reads(term::hole()),
-                    inner: Box::new(Proof::Rule {
-                        rule: WallRule::EqOfBeq,
-                        subst: vec![("a".into(), a.clone()), ("b".into(), b.clone())],
-                        premises: vec![Proof::Hyp(hyp.clone())],
-                    }),
-                })),
-                takes(&a, 2, vec![a.clone()]),
-            ],
-        };
-        let proof = Proof::Cases {
-            on: goal.clone(),
-            hyp: hyp.clone(),
-            if_true: Box::new(Proof::Absurd {
-                contradiction: Box::new(contradiction),
-                lhs: goal,
-                rhs: term::boolean(false),
-            }),
-            if_false: Box::new(Proof::Hyp(hyp)),
-        };
-        Some(Step::Progress(Box::new((proof, term::boolean(false)))))
     }
 
     /// A hypothesis whose left side is a call that `cur` is once its Int
@@ -4736,6 +4718,14 @@ impl Env<'_> {
         {
             return Ok(Err(g));
         }
+        // A side that is a comparison of two different text literals.
+        if depth > 0
+            && let Some(g) = [nl.cur(), nr.cur()]
+                .into_iter()
+                .find(|t| self.hyp_for(t).is_none() && texts_not_equal(t, "h").is_some())
+        {
+            return Ok(Err(canon(g)));
+        }
         // A `match` stopped at a subject of a sum or list type, in a side
         // or else in a hypothesis that calls a function: one case per
         // constructor, where the hypothesis then evaluates.
@@ -5266,7 +5256,18 @@ impl Env<'_> {
             env.hyps.pop();
             out
         };
-        let if_true = branch(self, true)?;
+        // Two different text literals are never equal: only the case where
+        // they are not goes on. Said here, where a proof waits for it, and
+        // not while evaluating, which would also put the text keys of every
+        // map in order.
+        let if_true = match texts_not_equal(&g, &hyp) {
+            Some(contradiction) => Proof::Absurd {
+                contradiction: Box::new(contradiction),
+                lhs: lc.clone(),
+                rhs: rc.clone(),
+            },
+            None => branch(self, true)?,
+        };
         let if_false = branch(self, false)?;
         let mut left = l.chain;
         left.push(
