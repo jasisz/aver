@@ -455,7 +455,7 @@ fn citations(env: &mut Env, laws: Vec<LawRef>, ob: &Obligation) -> Result<Proof,
                     },
                     &conclusion.rhs,
                 );
-                let more = env.rewrite(chain.cur(), &eqs).map_err(&with_reasons)?;
+                let more = env.rewrite(chain.cur(), &eqs).map_err(with_reasons)?;
                 let (to, proof) = more.finish();
                 chain.push(proof, to);
                 break;
@@ -471,7 +471,7 @@ fn citations(env: &mut Env, laws: Vec<LawRef>, ob: &Obligation) -> Result<Proof,
             {
                 env.use_law(law.clone());
                 chain.push_at(&path, proof, &to);
-                let more = env.rewrite(chain.cur(), &eqs).map_err(&with_reasons)?;
+                let more = env.rewrite(chain.cur(), &eqs).map_err(with_reasons)?;
                 let (to, proof) = more.finish();
                 chain.push(proof, to);
             }

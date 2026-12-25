@@ -62,6 +62,62 @@ impl Env<'_> {
         ))
     }
 
+    /// `goal`, which is `(k > 0) = true`, where a hypothesis states
+    /// `(k == 0) = false` and linear arithmetic shows `0 <= k`: a sum of
+    /// two counts that is not 0. Were `k > 0` false, the two orders would
+    /// make `k` equal to 0.
+    fn positive_by_nonzero(&mut self, k: &Term, goal: &Term) -> Option<Proof> {
+        let zero = || term::int(&0.into());
+        let (is_zero, stated) = self.hyps.iter().rev().find_map(|(n, e)| {
+            let ResolvedExpr::BinOp(BinOp::Eq, a, b) = &e.lhs.node else {
+                return None;
+            };
+            (term::bool_value(&e.rhs) == Some(false)
+                && *term::canon_ref(a) == *k
+                && term::int_value(b) == Some(0.into()))
+            .then(|| (canon(&e.lhs), n.clone()))
+        })?;
+        let low = canon(&term::binop(BinOp::Gte, k.clone(), zero()));
+        self.plain_linear(&low, true)?;
+        let subst = vec![("a".to_string(), k.clone()), ("b".to_string(), zero())];
+        let taken = |n: &String| self.givens.contains(n) || self.hyps.iter().any(|(h, _)| h == n);
+        let hyp = (0..)
+            .map(|i| format!("h_nonzero{i}"))
+            .find(|n| !taken(n))
+            .expect("names without end");
+        self.hyps.push((
+            hyp.clone(),
+            crate::ir::proof_steps::Eqn::new(goal.clone(), term::boolean(false)),
+        ));
+        let premises = WallRule::EqOfLeGe
+            .instantiate(&subst)
+            .and_then(|(orders, _)| {
+                orders
+                    .iter()
+                    .map(|e| self.plain_linear(&e.lhs, term::bool_value(&e.rhs)?))
+                    .collect::<Option<Vec<_>>>()
+            });
+        self.hyps.pop();
+        let equal = Proof::Rule {
+            rule: WallRule::EqOfLeGe,
+            subst,
+            premises: premises?,
+        };
+        Some(Proof::Cases {
+            on: goal.clone(),
+            hyp: hyp.clone(),
+            if_true: Box::new(Proof::Hyp(hyp)),
+            if_false: Box::new(Proof::Absurd {
+                contradiction: Box::new(Proof::Trans {
+                    terms: vec![term::boolean(true), is_zero, term::boolean(false)],
+                    steps: vec![Proof::Symm(Box::new(equal)), Proof::Hyp(stated)],
+                }),
+                lhs: goal.clone(),
+                rhs: term::boolean(true),
+            }),
+        })
+    }
+
     /// `(k > 0) = true` for a divisor: by computation for a literal, by
     /// linear arithmetic otherwise, from the hypotheses alone where they
     /// do, else with the cited laws too, once per divisor and hypotheses (a
@@ -81,7 +137,10 @@ impl Env<'_> {
             return p.clone();
         }
         let goal = canon(&term::binop(BinOp::Gt, k.clone(), term::int(&0.into())));
-        let proof = match self.plain_linear(&goal, true) {
+        let proof = match self
+            .plain_linear(&goal, true)
+            .or_else(|| self.positive_by_nonzero(k, &goal))
+        {
             Some(p) => Some(p),
             None => {
                 self.naming_divisor = true;

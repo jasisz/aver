@@ -9290,6 +9290,69 @@ fn lean_checks_defaults_update_fields_and_wildcard_parts_by_steps() {
     let _ = fs::remove_dir_all(out);
 }
 
+const LITERAL_ARM_LAWS: [&str; 6] = [
+    "hud.partIsBounded",
+    "isGhost.onlyBob",
+    "shade.neverEmpty",
+    "share.bounded",
+    "tier.bounded",
+    "tier.monotone",
+];
+const LITERAL_ARM_FALSE_LAWS: [&str; 4] = [
+    "isGhost.always",
+    "share.below100",
+    "signedShare.atLeastZero",
+    "tier.atMostTwo",
+];
+
+/// A comparison of a `match` on literals closes by one case per literal,
+/// two different text literals are told apart, and a sum of counts that is
+/// not zero is a positive divisor; the false laws of those shapes stay open,
+/// and the kernel refuses two literals told apart that are one.
+#[test]
+fn literal_arms_texts_and_shares_close_by_steps_and_false_laws_stay_open() {
+    let (closed, open, scripts) = closed_and_open(
+        &repo_root().join(FIXTURES),
+        "literal_arms_and_shares.av",
+        "literal-arms",
+    );
+    assert_eq!(closed, LITERAL_ARM_LAWS);
+    assert_eq!(open, LITERAL_ARM_FALSE_LAWS);
+    let (law, script) = scripts
+        .iter()
+        .find(|(law, _)| law == "isGhost.onlyBob")
+        .expect("the script of isGhost.onlyBob");
+    assert_eq!(aver::proof_kernel::verdict(script), Ok(law.clone()));
+    // One text on both sides: the arm for it is taken, not passed over.
+    let mutant = script.replace("ghost", "bob");
+    assert_ne!(&mutant, script);
+    let refused = aver::proof_kernel::verdict(&mutant);
+    assert!(refused.is_err(), "{refused:?}\n{mutant}");
+}
+
+#[test]
+fn lean_checks_literal_arms_texts_and_shares_by_steps() {
+    if !lean_required::lake_available() {
+        eprintln!("skipping the Lean half: `lake` is not available");
+        return;
+    }
+    let out = scratch("literal-arms-lean");
+    let summary = steps_summary(
+        "literal_arms_and_shares.av",
+        &[
+            "-o",
+            out.to_str().unwrap(),
+            "--check-json",
+            "--sorry-budget",
+            "4",
+        ],
+    );
+    for law in LITERAL_ARM_LAWS {
+        assert_eq!(summary["closed_by"][law], "steps", "{law}: {summary}");
+    }
+    let _ = fs::remove_dir_all(out);
+}
+
 const LENGTH_LAWS: [&str; 2] = ["skips.always", "walk.staysNonnegative"];
 
 /// Lean reads an induction on a list's length as strong induction on a

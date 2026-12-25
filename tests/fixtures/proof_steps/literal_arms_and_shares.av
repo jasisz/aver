@@ -1,0 +1,131 @@
+module LiteralArmsAndShares
+    intent =
+        "Laws that close by one case per literal arm of a match inside a comparison, by telling two text literals apart, and by reading a sum of counts that is not zero as a positive divisor."
+        "tier.atMostTwo, isGhost.always, share.below100 and signedShare.atLeastZero are false and must stay open."
+    exposes [Hud, Color, tier, shade, isGhost, share, signedShare, hud]
+    effects []
+
+type Color
+    Red
+    Green
+
+record Hud
+    label: String
+    part: Int
+
+fn tier(n: Int) -> Int
+    ? "Tier 0..3."
+    match n <= 0
+        true -> 0
+        false -> match n
+            1 -> 1
+            2 -> 2
+            _ -> 3
+
+verify tier
+    tier(-1) => 0
+    tier(2) => 2
+    tier(9) => 3
+
+verify tier law bounded
+    given n: Int = -2..8
+    Bool.and(tier(n) >= 0, tier(n) <= 3) holds
+
+verify tier law monotone
+    given a: Int = 0..5
+    given b: Int = 0..5
+    when a <= b
+    tier(a) <= tier(b) holds
+
+verify tier law atMostTwo
+    given n: Int = 0..2
+    tier(n) <= 2 holds
+
+fn isGhost(who: String) -> Bool
+    ? "Whether bob, or whoever asks in his place, is the ghost."
+    match who == "bob"
+        true -> "ghost" == "ghost"
+        false -> "ghost" == "bob"
+
+verify isGhost
+    isGhost("bob") => true
+    isGhost("alice") => false
+
+verify isGhost law onlyBob
+    given who: String = ["alice", "bob"]
+    isGhost(who) => who == "bob"
+
+verify isGhost law always
+    given who: String = ["bob"]
+    isGhost(who) => true
+
+fn shade(c: Color) -> String
+    ? "A text for each color, compared with one that is none of them."
+    match c
+        Color.Red -> "warm"
+        Color.Green -> "cool"
+
+verify shade
+    shade(Color.Red) => "warm"
+
+verify shade law neverEmpty
+    given c: Color = [Color.Red, Color.Green]
+    shade(c) == "" => false
+
+fn share(a: Int, b: Int) -> Int
+    ? "Percentage of a in a + b, negatives read as zero."
+    x = Int.max(0, a)
+    y = Int.max(0, b)
+    match x + y == 0
+        true -> 50
+        false -> Result.withDefault(Int.div(x * 100, x + y), 50)
+
+verify share
+    share(0, 0) => 50
+    share(1, 3) => 25
+
+verify share law bounded
+    given a: Int = -1..4
+    given b: Int = -1..4
+    Bool.and(share(a, b) >= 0, share(a, b) <= 100) holds
+
+verify share law below100
+    given a: Int = 0..3
+    given b: Int = 1..3
+    share(a, b) < 100 holds
+
+fn signedShare(a: Int, b: Int) -> Int
+    ? "The same without reading negatives as zero."
+    match a + b == 0
+        true -> 50
+        false -> Result.withDefault(Int.div(a * 100, a + b), 50)
+
+verify signedShare
+    signedShare(1, 3) => 25
+
+verify signedShare law atLeastZero
+    given a: Int = 0..3
+    given b: Int = 0..3
+    signedShare(a, b) >= 0 holds
+
+fn hud(blitz: Bool, a: Int, b: Int) -> Hud
+    ? "A record whose first field chooses, so its later fields follow a line break."
+    Hud(label = "{seconds(blitz)}", part = share(a, b))
+
+verify hud
+    hud(true, 1, 3) => Hud(label = "7", part = 25)
+
+verify hud law partIsBounded
+    given a: Int = -1..4
+    given b: Int = -1..4
+    hud(false, a, b).part <= 100 holds
+
+fn seconds(blitz: Bool) -> Int
+    ? "Seven seconds, or forty-two."
+    match blitz
+        true -> 7
+        false -> 42
+
+verify seconds
+    seconds(true) => 7
+    seconds(false) => 42

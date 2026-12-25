@@ -599,6 +599,17 @@ fn lemma(rule: WallRule) -> &'static str {
     }
 }
 
+/// A printed term on one line. A step prints its terms in the middle of a
+/// line of its own, and Lean reads the arms of a `match` and the fields of
+/// a record by their column: an arm or a field after a line break would
+/// stand left of the first one, or of an enclosing `match`, and not be
+/// read. A line break inside a text literal is printed escaped, so every
+/// one here is layout.
+fn one_line(printed: &str) -> String {
+    let lines: Vec<&str> = printed.split('\n').map(str::trim_start).collect();
+    lines.join(" ")
+}
+
 /// A rendered step proof: the local unfold lemmas (`have …`) and the term
 /// that proves the obligation once the givens and the `when` hypothesis are
 /// introduced.
@@ -716,7 +727,7 @@ impl Renderer<'_> {
             t
         };
         let t = &self.binding_reads(t);
-        let s = emit_expr(t, self.ctx);
+        let s = one_line(&emit_expr(t, self.ctx));
         if is_bool_term(t) {
             format!("({s} : Bool)")
         } else {
@@ -2620,7 +2631,7 @@ impl Renderer<'_> {
                 // after normalising; `omega` does not multiply out, so a
                 // product of givens goes to `grind`, which normalises the
                 // ring first.
-                let prop = emit_expr(&self.binding_reads(goal), self.ctx);
+                let prop = one_line(&emit_expr(&self.binding_reads(goal), self.ctx));
                 let close = "first | omega | grind";
                 if *value {
                     format!("decide_eq_true (show {prop} from by {facts}{close})")
