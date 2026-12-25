@@ -9413,24 +9413,13 @@ fn a_written_text_inside_another_closes_by_steps_and_refuses_mutations() {
 
 /// The text rules say what the builtins do: `String.chars` of two texts
 /// joined, `String.contains` as a run of characters, and a text of parts as
-/// its parts joined, run on both engines.
+/// its parts joined. `wasm_gc_proof_kernel_spec` runs the same on wasm-gc.
 #[test]
 fn the_text_rules_agree_with_the_builtins() {
-    let dir = repo_root().join(FIXTURES);
-    for engine in [&[][..], &["--wasm-gc"][..]] {
-        if !engine.is_empty() && !cfg!(feature = "wasm") {
-            continue;
-        }
-        let mut args = vec!["verify", "text_model.av"];
-        args.extend_from_slice(engine);
-        let out = aver_in(&dir, &args);
-        let text = String::from_utf8_lossy(&out.stdout);
-        assert!(
-            out.status.success() && text.contains("0 failed"),
-            "{}",
-            format_output(&out)
-        );
-    }
+    let out = aver_in(&repo_root().join(FIXTURES), &["verify", "text_model.av"]);
+    assert!(out.status.success(), "{}", format_output(&out));
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert!(text.contains("0 failed"), "{}", format_output(&out));
 }
 
 #[test]

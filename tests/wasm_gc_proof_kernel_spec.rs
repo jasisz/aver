@@ -47,3 +47,17 @@ fn the_proof_kernel_compiles_to_a_valid_wasm_gc_module() {
 fn the_proof_kernel_compiles_to_a_valid_wasm_gc_module_under_certify() {
     compile_kernel(&["--certify"]);
 }
+
+/// The kernel's text rules say what the builtins do on wasm-gc too, as
+/// `proof_steps_spec` checks on the VM.
+#[test]
+fn the_text_rules_agree_with_the_builtins_on_wasm_gc() {
+    let out = aver_command()
+        .args(["verify", "text_model.av", "--wasm-gc"])
+        .current_dir(repo_root().join("tests/fixtures/proof_steps"))
+        .output()
+        .expect("aver runs");
+    assert!(out.status.success(), "{}", format_output(&out));
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert!(text.contains("0 failed"), "{}", format_output(&out));
+}
