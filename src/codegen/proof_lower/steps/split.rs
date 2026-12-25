@@ -33,6 +33,18 @@ pub(crate) struct Stuck {
     opened: Option<Box<Stuck>>,
 }
 
+impl Stuck {
+    /// A `match` standing in the term itself whose arms read literals.
+    pub(super) fn is_literal_match(&self) -> bool {
+        self.fn_id.is_none()
+            && self.opened.is_none()
+            && self
+                .ctors
+                .iter()
+                .all(|(c, _)| matches!(c, SplitCtor::Lit(_) | SplitCtor::Other))
+    }
+}
+
 fn mentions_any(t: &Term, names: &[String]) -> bool {
     let mut fv = Vec::new();
     term::free_vars(t, &mut fv);
