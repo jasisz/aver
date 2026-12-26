@@ -1161,8 +1161,7 @@ private def normalizeFloatString (s : String) : String :=
 def String.fromFloat (f : Float) : String := normalizeFloatString (toString f)
 def String.charsAv (s : String) : List String := s.toList.map Char.toString
 def String.containsSubstr (haystack needle : String) : Bool :=
-  if needle.length == 0 then true
-  else decide ((haystack.splitOn needle).length > 1)
+  haystack.contains needle
 private theorem char_to_string_append_mk (c : Char) (chars : List Char) :
     Char.toString c ++ String.ofList chars = String.ofList (c :: chars) := by
   apply String.toList_injective
@@ -1723,6 +1722,10 @@ fn generate_prelude_for_body(body: &str, include_all_helpers: bool) -> String {
     if include_all_helpers || body.contains("AverSteps.") {
         parts.push(super::proof_steps::LEAN_PRELUDE_AVER_STEPS.to_string());
     }
+    if include_all_helpers || body.contains("AverSteps.text_") || body.contains("AverSteps.hasRun")
+    {
+        parts.push(super::proof_steps::LEAN_PRELUDE_AVER_STEPS_TEXT.to_string());
+    }
     if include_all_helpers || body.contains("AverSteps.bits_") {
         parts.push(super::proof_steps::LEAN_PRELUDE_AVER_STEPS_BITS.to_string());
     }
@@ -2070,6 +2073,9 @@ pub(super) fn build_common_lean(union_body: &str, cert_model: bool) -> String {
     // order kit. Plain theorems, so the certificate model carries them too.
     if union_body.contains("AverSteps.") {
         parts.push(super::proof_steps::LEAN_PRELUDE_AVER_STEPS.to_string());
+    }
+    if union_body.contains("AverSteps.text_") || union_body.contains("AverSteps.hasRun") {
+        parts.push(super::proof_steps::LEAN_PRELUDE_AVER_STEPS_TEXT.to_string());
     }
     if union_body.contains("AverSteps.bits_") {
         parts.push(super::proof_steps::LEAN_PRELUDE_AVER_STEPS_BITS.to_string());

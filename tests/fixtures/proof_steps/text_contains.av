@@ -1,0 +1,61 @@
+module TextContains
+    intent =
+        "Laws that a written text stands inside a longer one: past parts nobody wrote, in a written part, and across two of them."
+        "clock.semicolon, greet.anyName and cross.gap are false and must stay open."
+    exposes [clock, greet, cross]
+    effects []
+
+fn padTwo(n: Int) -> String
+    ? "At least two digits."
+    match n < 10
+        true -> "0{n}"
+        false -> "{n}"
+
+fn clock(m: Int, s: Int) -> String
+    ? "Two numbers with a colon."
+    "{padTwo(m)}:{padTwo(s)}"
+
+verify padTwo
+    padTwo(5) => "05"
+    padTwo(12) => "12"
+
+verify clock law colon
+    given m: Int = [0, 12]
+    given s: Int = [0, 5]
+    String.contains(clock(m, s), ":") => true
+
+verify clock law semicolon
+    given m: Int = [0]
+    Bool.or(String.contains(clock(m, 1), ";"), m == 0) holds
+
+verify clock law twice
+    given s: Int = [0, 5]
+    String.contains(clock(s, s), ":") => true
+
+fn greet(name: String) -> String
+    ? "A greeting."
+    "Hello, " + name + "! żółć 😀"
+
+verify greet law polite
+    given name: String = ["", "Ola"]
+    Bool.and(String.contains(greet(name), "lo, "), String.contains(greet(name), "ć 😀")) holds
+
+verify greet law empty
+    given name: String = ["", "Ola"]
+    String.contains(greet(name), "") => true
+
+verify greet law anyName
+    given name: String = ["Ola"]
+    String.contains(greet(name), "Ola") => true
+
+fn cross(a: String) -> String
+    ? "A run that starts in one written part and ends in the next."
+    a + "ab" + "cd"
+
+verify cross law boundary
+    given a: String = ["", "x"]
+    String.contains(cross(a), "bc") => true
+
+verify cross law gap
+    given a: String = ["bd"]
+    String.contains(cross(a), "bd") => true

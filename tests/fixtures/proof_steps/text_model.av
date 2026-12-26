@@ -1,0 +1,32 @@
+module TextModel
+    intent =
+        "The kernel's text rules, run: hasRun is __list_has_run as its two rules define it."
+        "Each rule about a builtin is compared with what the builtin gives, on texts that are empty, cross a boundary, repeat, or hold characters of several bytes."
+    exposes [hasRun]
+    effects []
+
+fn hasRun(l: List<String>, run: List<String>) -> Bool
+    ? "Whether l holds run as consecutive elements."
+    match l
+        [] -> run == []
+        [x, ..rest] -> Bool.or(List.take(l, List.len(run)) == run, hasRun(rest, run))
+
+verify hasRun
+    hasRun([], []) => true
+    hasRun(["a"], ["a", "b"]) => false
+    hasRun(["a", "a", "b"], ["a", "b"]) => true
+
+verify hasRun law charsOfTwoTexts
+    given a: String = ["", "a", "ab", "\n", "ż", "é", "😀", "👩‍🚀"]
+    given b: String = ["", "a", "bc", "ż", "́", "😀", "🚀"]
+    String.chars(a + b) => List.concat(String.chars(a), String.chars(b))
+
+verify hasRun law containsIsARun
+    given a: String = ["", "a", "aab", "abab", "ż", "zażółć", "é", "😀😀", "👩‍🚀", "a\nb"]
+    given b: String = ["", "a", "ab", "aba", "ż", "żół", "́", "e", "😀", "🚀", "\n"]
+    String.contains(a, b) => hasRun(String.chars(a), String.chars(b))
+
+verify hasRun law partsAreJoined
+    given n: Int = [-12, 0, 7]
+    given b: Bool = [true, false]
+    "{n}:{b}{n}" => "{n}" + ":" + "{b}" + "{n}"

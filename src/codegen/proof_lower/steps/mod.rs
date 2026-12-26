@@ -64,6 +64,7 @@ mod nonlinear;
 mod rewrite;
 mod split;
 mod structural;
+mod text;
 
 use crate::codegen::proof_lower::ProofLowerInputs;
 use crate::ir::hir::{ResolvedCallee, ResolvedExpr};

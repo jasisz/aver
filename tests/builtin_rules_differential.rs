@@ -71,8 +71,13 @@ fn schemas() -> Vec<Schema> {
     let mut out: Vec<Schema> = WallRule::ALL
         .iter()
         // `List.contains` is not evaluated by the compiler's evaluator or
-        // the kernel; `pick_rules_differential` runs its rules.
-        .filter(|r| r.id().starts_with("list.") && !r.id().starts_with("list.contains."))
+        // the kernel; `pick_rules_differential` runs its rules. No source
+        // writes `list.has_run`; `proof_steps/text_model.av` runs it.
+        .filter(|r| {
+            r.id().starts_with("list.")
+                && !r.id().starts_with("list.contains.")
+                && !r.id().starts_with("list.has_run.")
+        })
         .map(|r| {
             let (premises, concl) = r.schema();
             Schema {
@@ -86,10 +91,9 @@ fn schemas() -> Vec<Schema> {
     // Map facts are tested with the Map rules, on maps the kernel cannot
     // evaluate; the `List.contains` facts follow from its rules, which
     // `pick_rules_differential` runs.
-    for f in facts::all()
-        .into_iter()
-        .filter(|f| f.key.starts_with("List.") && !f.key.starts_with("List.contains."))
-    {
+    for f in facts::all().into_iter().filter(|f| {
+        f.key.starts_with("List.") && !f.key.starts_with("List.contains.") && !f.is_internal()
+    }) {
         let ob = &f.script.obligation;
         out.push(Schema {
             name: f.key.to_string(),

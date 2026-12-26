@@ -12,6 +12,7 @@ module Rules
         "The map rules read Map.get, Map.has and Map.len on the empty map and on Map.set(m, k, v)."
         "The vector rules read a vector as the list it holds, and Vector.get and Vector.len after a write or a literal-size Vector.new."
         "Option.withDefault and Result.withDefault read the value a Some or an Ok holds, and the default for None or an Err."
+        "The text rules read a text as the list of its characters: the characters of a + b, and String.contains as a run of one list inside the other, which __list_has_run spells out on [] and on an element in front."
         "The bits rules read complement, a shift left and a mask of low bits or of one bit as Int arithmetic."
     exposes [Schema, schema]
     depends [Kernel.Term]
@@ -271,12 +272,56 @@ fn listSchema(id: String) -> Option<Schema>
         "list.drop.cons_le" -> counted(xan, false, lb("drop", [xa, v("n")]), xa)
         "list.drop.cons_gt" -> counted(xan, true, lb("drop", [xa, v("n")]), lb("drop", [v("a"), less]))
         "list.reverse.cons" -> plain([any("x"), lt("a")], lb("reverse", [xa]), lb("concat", [lb("reverse", [v("a")]), cons(v("x"), nil)]))
-        _ -> mapSchema(id)
+        _ -> textSchema(id)
 
 verify listSchema
     listSchema("list.len.nil") => Option.None
     listSchema("list.len.cons") => plain([any("x"), lt("a")], Term.TBi("List.len", [Term.TBi("List.prepend", [v("x"), v("a")])]), Term.TOp("+", Term.TBi("List.len", [v("a")]), Term.TInt(1)))
     listSchema("list.len") => Option.None
+
+fn str(n: String) -> TypedVar
+    ? "A binder of type String."
+    Kernel.Term.typed(n, Ty.TyStr)
+
+verify str
+    str("a") => TypedVar(name = "a", ty = Ty.TyStr)
+
+fn strs(n: String) -> TypedVar
+    ? "A binder of type List<String>."
+    Kernel.Term.typed(n, Ty.TyList(Ty.TyStr))
+
+verify strs
+    strs("a") => TypedVar(name = "a", ty = Ty.TyList(Ty.TyStr))
+
+fn chars(t: Term) -> Term
+    ? "The characters of a text."
+    Term.TBi("String.chars", [t])
+
+verify chars
+    chars(v("a")) => Term.TBi("String.chars", [v("a")])
+
+fn hasRun(l: Term, run: Term) -> Term
+    ? "Whether the list l has run as consecutive elements."
+    Term.TBi("__list_has_run", [l, run])
+
+verify hasRun
+    hasRun(v("a"), v("y")) => Term.TBi("__list_has_run", [v("a"), v("y")])
+
+fn textSchema(id: String) -> Option<Schema>
+    ? "The characters of two texts put together, String.contains read on characters, and a run inside [] and inside an element in front of a list. A run may cross from one text into the next, so contains on a + b is no Bool.or of the two."
+    xa = cons(v("x"), v("a"))
+    here = Term.TOp("==", lb("take", [xa, lb("len", [v("y")])]), v("y"))
+    match id
+        "text.chars.concat" -> plain([str("a"), str("b")], chars(Term.TOp("+", v("a"), v("b"))), lb("concat", [chars(v("a")), chars(v("b"))]))
+        "text.contains.chars" -> plain([str("a"), str("b")], Term.TBi("String.contains", [v("a"), v("b")]), hasRun(chars(v("a")), chars(v("b"))))
+        "list.has_run.nil" -> plain([strs("y")], hasRun(Term.TList([]), v("y")), Term.TOp("==", v("y"), Term.TList([])))
+        "list.has_run.cons" -> plain([str("x"), strs("a"), strs("y")], hasRun(xa, v("y")), conn("Bool.or", here, hasRun(v("a"), v("y"))))
+        _ -> mapSchema(id)
+
+verify textSchema
+    textSchema("text.contains") => Option.None
+    textSchema("text.contains.chars") => plain([str("a"), str("b")], Term.TBi("String.contains", [v("a"), v("b")]), Term.TBi("__list_has_run", [chars(v("a")), chars(v("b"))]))
+    textSchema("list.has_run.nil") => plain([strs("y")], hasRun(Term.TList([]), v("y")), Term.TOp("==", v("y"), Term.TList([])))
 
 fn mb(name: String, args: List<Term>) -> Term
     ? "A Map builtin applied to its arguments; the empty map is Map.empty()."

@@ -9353,6 +9353,98 @@ fn lean_checks_literal_arms_texts_and_shares_by_steps() {
     let _ = fs::remove_dir_all(out);
 }
 
+const TEXT_LAWS: [&str; 5] = [
+    "clock.colon",
+    "clock.twice",
+    "cross.boundary",
+    "greet.empty",
+    "greet.polite",
+];
+const TEXT_FALSE_LAWS: [&str; 3] = ["clock.semicolon", "cross.gap", "greet.anyName"];
+
+/// A written text inside a longer one is found past the parts nobody wrote,
+/// in a written part and across two of them, by the text rules; the false
+/// laws of those shapes stay open, and the kernel refuses characters that
+/// are not the text's, a part skipped that holds nothing, and a run read off
+/// one side only.
+#[test]
+fn a_written_text_inside_another_closes_by_steps_and_refuses_mutations() {
+    let (closed, open, scripts) = closed_and_open(
+        &repo_root().join(FIXTURES),
+        "text_contains.av",
+        "text-contains",
+    );
+    assert_eq!(closed, TEXT_LAWS);
+    assert_eq!(open, TEXT_FALSE_LAWS);
+    let script = |law: &str| &scripts.iter().find(|(l, _)| l == law).expect("a script").1;
+    for law in TEXT_LAWS {
+        assert_eq!(
+            aver::proof_kernel::verdict(script(law)),
+            Ok(law.to_string())
+        );
+    }
+    for (kind, law, from, to) in [
+        (
+            "other characters than the text has",
+            "clock.colon",
+            "(cell (bi String.chars (s \":\")))",
+            "(cell (bi String.chars (s \";\")))",
+        ),
+        (
+            "the rule for an empty list on an element in front",
+            "cross.boundary",
+            "(rule list.has_run.cons ",
+            "(rule list.has_run.nil ",
+        ),
+        (
+            "the left side taken for the right one",
+            "cross.boundary",
+            "(rule bool.or.true_r ",
+            "(rule bool.or.true_l ",
+        ),
+    ] {
+        let text = script(law);
+        assert!(text.contains(from), "{kind}: {text}");
+        let mutant = text.replace(from, to);
+        let refused = aver::proof_kernel::verdict(&mutant);
+        assert!(refused.is_err(), "{kind}: {refused:?}");
+    }
+}
+
+/// The text rules say what the builtins do: `String.chars` of two texts
+/// joined, `String.contains` as a run of characters, and a text of parts as
+/// its parts joined. `wasm_gc_proof_kernel_spec` runs the same on wasm-gc.
+#[test]
+fn the_text_rules_agree_with_the_builtins() {
+    let out = aver_in(&repo_root().join(FIXTURES), &["verify", "text_model.av"]);
+    assert!(out.status.success(), "{}", format_output(&out));
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert!(text.contains("0 failed"), "{}", format_output(&out));
+}
+
+#[test]
+fn lean_finds_a_written_text_inside_another_by_steps() {
+    if !lean_required::lake_available() {
+        eprintln!("skipping the Lean half: `lake` is not available");
+        return;
+    }
+    let out = scratch("text-contains-lean");
+    let summary = steps_summary(
+        "text_contains.av",
+        &[
+            "-o",
+            out.to_str().unwrap(),
+            "--check-json",
+            "--sorry-budget",
+            "3",
+        ],
+    );
+    for law in TEXT_LAWS {
+        assert_eq!(summary["closed_by"][law], "steps", "{law}: {summary}");
+    }
+    let _ = fs::remove_dir_all(out);
+}
+
 const LENGTH_LAWS: [&str; 2] = ["skips.always", "walk.staysNonnegative"];
 
 /// Lean reads an induction on a list's length as strong induction on a

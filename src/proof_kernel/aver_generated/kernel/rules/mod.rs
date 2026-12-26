@@ -1749,13 +1749,299 @@ pub fn listSchema(id @ _: &AverStr) -> Option<Schema> {
                                                     }
                                                 }
                                             } else {
-                                                crate::proof_kernel::aver_generated::kernel::rules::mapSchema(id)
+                                                crate::proof_kernel::aver_generated::kernel::rules::textSchema(id)
                                             }
                                         }
                                     }
                                 }
                             }
                         }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// A binder of type String.
+#[inline(always)]
+pub fn str(n @ _: AverStr) -> crate::proof_kernel::aver_generated::kernel::term::TypedVar {
+    crate::proof_kernel::cancel_checkpoint();
+    let __arg1 @ _ = crate::proof_kernel::aver_generated::kernel::term::Ty::TyStr;
+    crate::proof_kernel::aver_generated::kernel::term::typed(n, __arg1)
+}
+
+/// A binder of type List<String>.
+#[inline(always)]
+pub fn strs(n @ _: AverStr) -> crate::proof_kernel::aver_generated::kernel::term::TypedVar {
+    crate::proof_kernel::cancel_checkpoint();
+    let __arg1 @ _ = crate::proof_kernel::aver_generated::kernel::term::Ty::TyList(
+        crate::proof_kernel::aver_generated::kernel::term::Ty__TyList(
+            crate::proof_kernel::aver_generated::kernel::term::Ty::TyStr,
+        ),
+    );
+    crate::proof_kernel::aver_generated::kernel::term::typed(n, __arg1)
+}
+
+/// The characters of a text.
+pub fn chars(
+    mut t @ _: crate::proof_kernel::aver_generated::kernel::term::Term,
+) -> crate::proof_kernel::aver_generated::kernel::term::Term {
+    crate::proof_kernel::cancel_checkpoint();
+    crate::proof_kernel::aver_generated::kernel::term::Term::TBi({
+        let __field0 = ::aver_rt::str_lit!("String.chars");
+        let __field1 = aver_rt::AverList::prepend_owned(t, aver_rt::AverList::empty());
+        crate::proof_kernel::aver_generated::kernel::term::Term__TBi(__field1, __field0)
+    })
+}
+
+/// Whether the list l has run as consecutive elements.
+pub fn hasRun(
+    mut l @ _: crate::proof_kernel::aver_generated::kernel::term::Term,
+    mut run @ _: crate::proof_kernel::aver_generated::kernel::term::Term,
+) -> crate::proof_kernel::aver_generated::kernel::term::Term {
+    crate::proof_kernel::cancel_checkpoint();
+    crate::proof_kernel::aver_generated::kernel::term::Term::TBi({
+        let __field0 = ::aver_rt::str_lit!("__list_has_run");
+        let __field1 = aver_rt::AverList::from_array([l, run]);
+        crate::proof_kernel::aver_generated::kernel::term::Term__TBi(__field1, __field0)
+    })
+}
+
+/// The characters of two texts put together, String.contains read on characters, and a run inside [] and inside an element in front of a list. A run may cross from one text into the next, so contains on a + b is no Bool.or of the two.
+#[inline]
+pub fn textSchema(id @ _: &AverStr) -> Option<Schema> {
+    crate::proof_kernel::cancel_checkpoint();
+    let xa @ _ = {
+        let __arg3 @ _ =
+            crate::proof_kernel::aver_generated::kernel::rules::v(::aver_rt::str_lit!("x"));
+        {
+            let __arg4 @ _ =
+                crate::proof_kernel::aver_generated::kernel::rules::v(::aver_rt::str_lit!("a"));
+            crate::proof_kernel::aver_generated::kernel::rules::cons(__arg3, __arg4)
+        }
+    };
+    let here @ _ = crate::proof_kernel::aver_generated::kernel::term::Term::TOp(
+        crate::proof_kernel::aver_generated::kernel::term::Term__TOp(
+            ::aver_rt::str_lit!("=="),
+            {
+                let __arg6 @ _ = aver_rt::AverList::from_array([xa.clone(), {
+                    let __arg5 @ _ = aver_rt::AverList::prepend_owned(
+                        crate::proof_kernel::aver_generated::kernel::rules::v(::aver_rt::str_lit!(
+                            "y"
+                        )),
+                        aver_rt::AverList::empty(),
+                    );
+                    crate::proof_kernel::aver_generated::kernel::rules::lb(
+                        ::aver_rt::str_lit!("len"),
+                        __arg5,
+                    )
+                }]);
+                crate::proof_kernel::aver_generated::kernel::rules::lb(
+                    ::aver_rt::str_lit!("take"),
+                    __arg6,
+                )
+            },
+            crate::proof_kernel::aver_generated::kernel::rules::v(::aver_rt::str_lit!("y")),
+        ),
+    );
+    {
+        let __dispatch_subject = &**id;
+        if &*__dispatch_subject == "text.chars.concat" {
+            {
+                let __arg11 @ _ = aver_rt::AverList::from_array([
+                    crate::proof_kernel::aver_generated::kernel::rules::str(::aver_rt::str_lit!(
+                        "a"
+                    )),
+                    crate::proof_kernel::aver_generated::kernel::rules::str(::aver_rt::str_lit!(
+                        "b"
+                    )),
+                ]);
+                {
+                    let __arg12 @ _ = {
+                        let __arg7 @ _ =
+                            crate::proof_kernel::aver_generated::kernel::term::Term::TOp(
+                                crate::proof_kernel::aver_generated::kernel::term::Term__TOp(
+                                    ::aver_rt::str_lit!("+"),
+                                    crate::proof_kernel::aver_generated::kernel::rules::v(
+                                        ::aver_rt::str_lit!("a"),
+                                    ),
+                                    crate::proof_kernel::aver_generated::kernel::rules::v(
+                                        ::aver_rt::str_lit!("b"),
+                                    ),
+                                ),
+                            );
+                        crate::proof_kernel::aver_generated::kernel::rules::chars(__arg7)
+                    };
+                    {
+                        let __arg13 @ _ = {
+                            let __arg10 @ _ = aver_rt::AverList::from_array([
+                                {
+                                    let __arg8 @ _ =
+                                        crate::proof_kernel::aver_generated::kernel::rules::v(
+                                            ::aver_rt::str_lit!("a"),
+                                        );
+                                    crate::proof_kernel::aver_generated::kernel::rules::chars(
+                                        __arg8,
+                                    )
+                                },
+                                {
+                                    let __arg9 @ _ =
+                                        crate::proof_kernel::aver_generated::kernel::rules::v(
+                                            ::aver_rt::str_lit!("b"),
+                                        );
+                                    crate::proof_kernel::aver_generated::kernel::rules::chars(
+                                        __arg9,
+                                    )
+                                },
+                            ]);
+                            crate::proof_kernel::aver_generated::kernel::rules::lb(
+                                ::aver_rt::str_lit!("concat"),
+                                __arg10,
+                            )
+                        };
+                        crate::proof_kernel::aver_generated::kernel::rules::plain(
+                            __arg11, __arg12, __arg13,
+                        )
+                    }
+                }
+            }
+        } else {
+            if &*__dispatch_subject == "text.contains.chars" {
+                {
+                    let __arg18 @ _ = aver_rt::AverList::from_array([
+                        crate::proof_kernel::aver_generated::kernel::rules::str(
+                            ::aver_rt::str_lit!("a"),
+                        ),
+                        crate::proof_kernel::aver_generated::kernel::rules::str(
+                            ::aver_rt::str_lit!("b"),
+                        ),
+                    ]);
+                    {
+                        let __arg19 @ _ =
+                            crate::proof_kernel::aver_generated::kernel::term::Term::TBi({
+                                let __field0 = ::aver_rt::str_lit!("String.contains");
+                                let __field1 = aver_rt::AverList::from_array([
+                                    crate::proof_kernel::aver_generated::kernel::rules::v(
+                                        ::aver_rt::str_lit!("a"),
+                                    ),
+                                    crate::proof_kernel::aver_generated::kernel::rules::v(
+                                        ::aver_rt::str_lit!("b"),
+                                    ),
+                                ]);
+                                crate::proof_kernel::aver_generated::kernel::term::Term__TBi(
+                                    __field1, __field0,
+                                )
+                            });
+                        {
+                            let __arg20 @ _ = {
+                                let __arg16 @ _ = {
+                                    let __arg14 @ _ =
+                                        crate::proof_kernel::aver_generated::kernel::rules::v(
+                                            ::aver_rt::str_lit!("a"),
+                                        );
+                                    crate::proof_kernel::aver_generated::kernel::rules::chars(
+                                        __arg14,
+                                    )
+                                };
+                                {
+                                    let __arg17 @ _ = {
+                                        let __arg15 @ _ =
+                                            crate::proof_kernel::aver_generated::kernel::rules::v(
+                                                ::aver_rt::str_lit!("b"),
+                                            );
+                                        crate::proof_kernel::aver_generated::kernel::rules::chars(
+                                            __arg15,
+                                        )
+                                    };
+                                    crate::proof_kernel::aver_generated::kernel::rules::hasRun(
+                                        __arg16, __arg17,
+                                    )
+                                }
+                            };
+                            crate::proof_kernel::aver_generated::kernel::rules::plain(
+                                __arg18, __arg19, __arg20,
+                            )
+                        }
+                    }
+                }
+            } else {
+                if &*__dispatch_subject == "list.has_run.nil" {
+                    {
+                        let __arg23 @ _ = aver_rt::AverList::prepend_owned(
+                            crate::proof_kernel::aver_generated::kernel::rules::strs(
+                                ::aver_rt::str_lit!("y"),
+                            ),
+                            aver_rt::AverList::empty(),
+                        );
+                        {
+                            let __arg24 @ _ = {
+                                let __arg21 @ _ = crate::proof_kernel::aver_generated::kernel::term::Term::TList(crate::proof_kernel::aver_generated::kernel::term::Term__TList(aver_rt::AverList::empty()));
+                                {
+                                    let __arg22 @ _ =
+                                        crate::proof_kernel::aver_generated::kernel::rules::v(
+                                            ::aver_rt::str_lit!("y"),
+                                        );
+                                    crate::proof_kernel::aver_generated::kernel::rules::hasRun(
+                                        __arg21, __arg22,
+                                    )
+                                }
+                            };
+                            {
+                                let __arg25 @ _ = crate::proof_kernel::aver_generated::kernel::term::Term::TOp(crate::proof_kernel::aver_generated::kernel::term::Term__TOp(::aver_rt::str_lit!("=="), crate::proof_kernel::aver_generated::kernel::rules::v(::aver_rt::str_lit!("y")), crate::proof_kernel::aver_generated::kernel::term::Term::TList(crate::proof_kernel::aver_generated::kernel::term::Term__TList(aver_rt::AverList::empty()))));
+                                crate::proof_kernel::aver_generated::kernel::rules::plain(
+                                    __arg23, __arg24, __arg25,
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    if &*__dispatch_subject == "list.has_run.cons" {
+                        {
+                            let __arg30 @ _ = aver_rt::AverList::from_array([
+                                crate::proof_kernel::aver_generated::kernel::rules::str(
+                                    ::aver_rt::str_lit!("x"),
+                                ),
+                                crate::proof_kernel::aver_generated::kernel::rules::strs(
+                                    ::aver_rt::str_lit!("a"),
+                                ),
+                                crate::proof_kernel::aver_generated::kernel::rules::strs(
+                                    ::aver_rt::str_lit!("y"),
+                                ),
+                            ]);
+                            {
+                                let __arg31 @ _ = {
+                                    let __arg26 @ _ =
+                                        crate::proof_kernel::aver_generated::kernel::rules::v(
+                                            ::aver_rt::str_lit!("y"),
+                                        );
+                                    crate::proof_kernel::aver_generated::kernel::rules::hasRun(
+                                        xa, __arg26,
+                                    )
+                                };
+                                {
+                                    let __arg32 @ _ = {
+                                        let __arg29 @ _ = {
+                                            let __arg27 @ _ = crate::proof_kernel::aver_generated::kernel::rules::v(::aver_rt::str_lit!("a"));
+                                            {
+                                                let __arg28 @ _ = crate::proof_kernel::aver_generated::kernel::rules::v(::aver_rt::str_lit!("y"));
+                                                crate::proof_kernel::aver_generated::kernel::rules::hasRun(__arg27, __arg28)
+                                            }
+                                        };
+                                        crate::proof_kernel::aver_generated::kernel::rules::conn(
+                                            ::aver_rt::str_lit!("Bool.or"),
+                                            here,
+                                            __arg29,
+                                        )
+                                    };
+                                    crate::proof_kernel::aver_generated::kernel::rules::plain(
+                                        __arg30, __arg31, __arg32,
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        crate::proof_kernel::aver_generated::kernel::rules::mapSchema(id)
                     }
                 }
             }

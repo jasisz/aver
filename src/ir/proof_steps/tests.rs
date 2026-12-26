@@ -257,6 +257,8 @@ fn the_kernel_checks_every_wall_rule() {
             Type::List(int()),
             Type::Map(int(), int()),
             Type::Vector(int()),
+            Type::Str,
+            Type::List(Box::new(Type::Str)),
         ];
         let n = s.obligation.givens.len();
         let typings = (0..kinds.len().pow(n as u32)).map(|mut k| {
