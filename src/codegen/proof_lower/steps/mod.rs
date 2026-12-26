@@ -2461,10 +2461,7 @@ fn first_tries(inputs: &ProofLowerInputs, ir: &ProofIR, left: &[usize]) -> Vec<O
                 .name("aver-steps".to_string())
                 .stack_size(crate::proof_stack::STACK_BYTES)
                 .spawn_scoped(scope, move || {
-                    loop {
-                        let Some(&i) = left.get(next.fetch_add(1, Ordering::Relaxed)) else {
-                            break;
-                        };
+                    while let Some(&i) = left.get(next.fetch_add(1, Ordering::Relaxed)) {
                         if ir.law_theorems[i].by_plan.is_some() {
                             continue;
                         }

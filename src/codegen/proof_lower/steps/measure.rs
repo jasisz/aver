@@ -168,68 +168,6 @@ pub(super) fn citing_each_other(cites: &[Vec<usize>]) -> Vec<Vec<usize>> {
     groups
 }
 
-#[cfg(test)]
-mod citing_tests {
-    use super::citing_each_other;
-
-    #[test]
-    fn only_laws_on_a_circle_are_together() {
-        // 0 and 2 cite each other, 1 cites them, 3 cites itself, 4, 5 and 6
-        // go round and 4 also cites 0.
-        let cites = vec![
-            vec![2],
-            vec![0, 2],
-            vec![0],
-            vec![3],
-            vec![5, 0],
-            vec![6],
-            vec![4],
-        ];
-        let groups = citing_each_other(&cites);
-        assert_eq!(groups[0], vec![0, 2]);
-        assert_eq!(groups[1], vec![1]);
-        assert_eq!(groups[2], vec![0, 2]);
-        assert_eq!(groups[3], vec![3]);
-        assert_eq!(groups[4], vec![4, 5, 6]);
-        assert_eq!(groups[6], vec![4, 5, 6]);
-    }
-
-    /// The groups are those that following every citation by hand finds.
-    #[test]
-    fn the_groups_are_what_reaching_each_other_says() {
-        let mut seed: u32 = 7;
-        let mut next = |below: u32| {
-            seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12_345);
-            (seed >> 16) % below
-        };
-        for _ in 0..300 {
-            let laws = 1 + next(9) as usize;
-            let cites: Vec<Vec<usize>> = (0..laws)
-                .map(|_| (0..next(4)).map(|_| next(laws as u32) as usize).collect())
-                .collect();
-            let reached = |from: usize| {
-                let mut seen = vec![false; laws];
-                let mut pending = vec![from];
-                while let Some(j) = pending.pop() {
-                    for &k in &cites[j] {
-                        if !std::mem::replace(&mut seen[k], true) {
-                            pending.push(k);
-                        }
-                    }
-                }
-                seen
-            };
-            let groups = citing_each_other(&cites);
-            for (i, group) in groups.iter().enumerate() {
-                let by_hand: Vec<usize> = (0..laws)
-                    .filter(|&j| j == i || (reached(i)[j] && reached(j)[i]))
-                    .collect();
-                assert_eq!(*group, by_hand, "law {i} of {cites:?}");
-            }
-        }
-    }
-}
-
 /// Prove laws that cite each other, each by the measure of a call in its
 /// claim: of its own function where the claim has one.
 pub(super) fn attempt_together(
@@ -594,4 +532,66 @@ fn statements(
             Ok((stated, smaller))
         })
         .collect()
+}
+
+#[cfg(test)]
+mod citing_tests {
+    use super::citing_each_other;
+
+    #[test]
+    fn only_laws_on_a_circle_are_together() {
+        // 0 and 2 cite each other, 1 cites them, 3 cites itself, 4, 5 and 6
+        // go round and 4 also cites 0.
+        let cites = vec![
+            vec![2],
+            vec![0, 2],
+            vec![0],
+            vec![3],
+            vec![5, 0],
+            vec![6],
+            vec![4],
+        ];
+        let groups = citing_each_other(&cites);
+        assert_eq!(groups[0], vec![0, 2]);
+        assert_eq!(groups[1], vec![1]);
+        assert_eq!(groups[2], vec![0, 2]);
+        assert_eq!(groups[3], vec![3]);
+        assert_eq!(groups[4], vec![4, 5, 6]);
+        assert_eq!(groups[6], vec![4, 5, 6]);
+    }
+
+    /// The groups are those that following every citation by hand finds.
+    #[test]
+    fn the_groups_are_what_reaching_each_other_says() {
+        let mut seed: u32 = 7;
+        let mut next = |below: u32| {
+            seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+            (seed >> 16) % below
+        };
+        for _ in 0..300 {
+            let laws = 1 + next(9) as usize;
+            let cites: Vec<Vec<usize>> = (0..laws)
+                .map(|_| (0..next(4)).map(|_| next(laws as u32) as usize).collect())
+                .collect();
+            let reached = |from: usize| {
+                let mut seen = vec![false; laws];
+                let mut pending = vec![from];
+                while let Some(j) = pending.pop() {
+                    for &k in &cites[j] {
+                        if !std::mem::replace(&mut seen[k], true) {
+                            pending.push(k);
+                        }
+                    }
+                }
+                seen
+            };
+            let groups = citing_each_other(&cites);
+            for (i, group) in groups.iter().enumerate() {
+                let by_hand: Vec<usize> = (0..laws)
+                    .filter(|&j| j == i || (reached(i)[j] && reached(j)[i]))
+                    .collect();
+                assert_eq!(*group, by_hand, "law {i} of {cites:?}");
+            }
+        }
+    }
 }
