@@ -2435,18 +2435,19 @@ struct FirstTry {
     kernel: (std::time::Duration, u64),
 }
 
-/// The first try of every law that names no plan. Each reads the program
-/// and the statements of the laws, never what another law's try found, so
-/// they run side by side, on as many threads as there are cores, each on
-/// the stack the proof code runs on ([`crate::proof_stack`]); what each
-/// finds is what it finds when the laws are tried one after another.
+/// The first try of every law of `left` that names no plan. Each reads the
+/// program, the recursions already known to end and the statements of the
+/// laws, never what another law's try found, so they run side by side, on as
+/// many threads as there are cores, each on the stack the proof code runs on
+/// ([`crate::proof_stack`]); what each finds is what it finds when the laws
+/// are tried one after another.
 #[cfg(not(target_family = "wasm"))]
-fn first_tries(inputs: &ProofLowerInputs, ir: &ProofIR) -> Vec<Option<FirstTry>> {
+fn first_tries(inputs: &ProofLowerInputs, ir: &ProofIR, left: &[usize]) -> Vec<Option<FirstTry>> {
     use std::sync::atomic::{AtomicUsize, Ordering};
     let laws = ir.law_theorems.len();
     let workers = std::thread::available_parallelism()
         .map_or(1, |n| n.get())
-        .min(laws);
+        .min(left.len());
     if workers <= 1 {
         return (0..laws).map(|_| None).collect();
     }
@@ -2461,10 +2462,9 @@ fn first_tries(inputs: &ProofLowerInputs, ir: &ProofIR) -> Vec<Option<FirstTry>>
                 .stack_size(crate::proof_stack::STACK_BYTES)
                 .spawn_scoped(scope, move || {
                     loop {
-                        let i = next.fetch_add(1, Ordering::Relaxed);
-                        if i >= laws {
+                        let Some(&i) = left.get(next.fetch_add(1, Ordering::Relaxed)) else {
                             break;
-                        }
+                        };
                         if ir.law_theorems[i].by_plan.is_some() {
                             continue;
                         }
@@ -2500,7 +2500,7 @@ fn first_tries(inputs: &ProofLowerInputs, ir: &ProofIR) -> Vec<Option<FirstTry>>
 
 /// A wasm build has no threads to start: every law is tried in the walk.
 #[cfg(target_family = "wasm")]
-fn first_tries(_inputs: &ProofLowerInputs, ir: &ProofIR) -> Vec<Option<FirstTry>> {
+fn first_tries(_inputs: &ProofLowerInputs, ir: &ProofIR, _left: &[usize]) -> Vec<Option<FirstTry>> {
     ir.law_theorems.iter().map(|_| None).collect()
 }
 
@@ -2520,35 +2520,15 @@ fn walk_laws(inputs: &ProofLowerInputs, ir: &mut ProofIR) {
     // stays open.
     let mut named_plans = None;
     let started = std::time::Instant::now();
-    let has_termination = ir.law_theorems.iter().any(|law| law.termination.is_some());
-    // Termination establishes which recursive equations ordinary laws may
-    // open. Process those laws first, independent of source placement. The
-    // parallel first-try snapshot predates their proofs, so it is deliberately
-    // disabled for a program that contains one.
-    let mut first = if has_termination {
-        ir.law_theorems.iter().map(|_| None).collect()
-    } else {
-        first_tries(inputs, ir)
-    };
-    fn visit(
-        inputs: &ProofLowerInputs,
-        ir: &ProofIR,
-        i: usize,
-        seen: &mut [bool],
-        order: &mut Vec<usize>,
-    ) {
+    let cites = measure::citations(inputs, ir);
+    let groups = measure::citing_each_other(&cites);
+    fn visit(cites: &[Vec<usize>], i: usize, seen: &mut [bool], order: &mut Vec<usize>) {
         if seen[i] {
             return;
         }
         seen[i] = true;
-        for key in cited_keys(inputs, ir, &ir.law_theorems[i]) {
-            if let Some(j) = ir
-                .law_theorems
-                .iter()
-                .position(|t| is_law_key(inputs, t, &key))
-            {
-                visit(inputs, ir, j, seen, order);
-            }
+        for &j in &cites[i] {
+            visit(cites, j, seen, order);
         }
         order.push(i);
     }
@@ -2558,19 +2538,31 @@ fn walk_laws(inputs: &ProofLowerInputs, ir: &mut ProofIR) {
     let mut order = Vec::new();
     let mut seen = vec![false; ir.law_theorems.len()];
     for i in (0..ir.law_theorems.len()).filter(|&i| ir.law_theorems[i].termination.is_some()) {
-        visit(inputs, ir, i, &mut seen, &mut order);
+        visit(&cites, i, &mut seen, &mut order);
     }
+    // Termination establishes which recursive equations the other laws may
+    // open, so the first tries of the others wait until it is settled.
+    let settled = order.len();
     order.extend((0..ir.law_theorems.len()).filter(|&i| !seen[i]));
+    let mut first: Vec<Option<FirstTry>> = ir.law_theorems.iter().map(|_| None).collect();
     let mut jointly_handled = std::collections::HashSet::new();
     let place: std::collections::HashMap<usize, usize> =
         order.iter().enumerate().map(|(k, &i)| (i, k)).collect();
-    for i in order {
+    for (at, &i) in order.iter().enumerate() {
+        if at == settled {
+            let left: Vec<usize> = order[settled..]
+                .iter()
+                .copied()
+                .filter(|j| !jointly_handled.contains(j) && groups[*j].len() == 1)
+                .collect();
+            first = first_tries(inputs, ir, &left);
+        }
         if jointly_handled.contains(&i) {
             continue;
         }
         // Laws that cite each other are proved together or not at all, once
         // the last of them is reached: what they cite is closed by then.
-        let together = measure::cite_each_other(inputs, ir, i);
+        let together = &groups[i];
         if together.len() > 1
             && together
                 .iter()
@@ -2579,7 +2571,7 @@ fn walk_laws(inputs: &ProofLowerInputs, ir: &mut ProofIR) {
             if together.iter().any(|j| place[j] > place[&i]) {
                 continue;
             }
-            let outcome = measure::attempt_together(inputs, ir, &together);
+            let outcome = measure::attempt_together(inputs, ir, together);
             let (scripts, why) = match outcome {
                 Ok(scripts) => (scripts.into_iter().map(Some).collect(), None),
                 Err(why) => (vec![None; together.len()], Some(why)),
@@ -2589,7 +2581,7 @@ fn walk_laws(inputs: &ProofLowerInputs, ir: &mut ProofIR) {
                 ir.law_theorems[j].steps_refusal = why.clone();
                 ir.law_theorems[j].obligation_steps.clear();
             }
-            jointly_handled.extend(together);
+            jointly_handled.extend(together.iter().copied());
             continue;
         }
         if let Some((selected, outcome)) = joint::attempt(inputs, ir, i) {

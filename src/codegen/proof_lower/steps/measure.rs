@@ -95,37 +95,139 @@ pub(super) fn attempt(
     first.map(Err)
 }
 
-/// The laws that cite law `i`, directly or through others, and that `i`
-/// cites so, with `i` itself, in the order of the theorems.
-pub(super) fn cite_each_other(inputs: &ProofLowerInputs, ir: &ProofIR, i: usize) -> Vec<usize> {
-    let reached = |from: usize| {
-        let mut seen: Vec<usize> = Vec::new();
-        let mut pending = vec![from];
-        while let Some(j) = pending.pop() {
-            for key in cited_keys(inputs, ir, &ir.law_theorems[j]) {
-                if let Some(k) = ir
-                    .law_theorems
-                    .iter()
-                    .position(|t| is_law_key(inputs, t, &key))
-                    && !seen.contains(&k)
-                {
-                    seen.push(k);
-                    pending.push(k);
+/// For every law, the laws its `using` line names, by place.
+pub(super) fn citations(inputs: &ProofLowerInputs, ir: &ProofIR) -> Vec<Vec<usize>> {
+    ir.law_theorems
+        .iter()
+        .map(|c| {
+            let mut out: Vec<usize> = Vec::new();
+            for name in c.using.iter().flatten() {
+                for (j, d) in ir.law_theorems.iter().enumerate() {
+                    if names_law(inputs, c, d, name) && !out.contains(&j) {
+                        out.push(j);
+                    }
+                }
+            }
+            out
+        })
+        .collect()
+}
+
+/// For every law, the laws that cite it and that it cites, directly or
+/// through others, itself included, in the order of the theorems. Most laws
+/// are alone. `cites` is [`citations`]; the groups are its strongly
+/// connected components, found in one walk over all of them.
+pub(super) fn citing_each_other(cites: &[Vec<usize>]) -> Vec<Vec<usize>> {
+    let laws = cites.len();
+    let mut groups: Vec<Vec<usize>> = (0..laws).map(|i| vec![i]).collect();
+    let mut number: Vec<Option<usize>> = vec![None; laws];
+    let mut low = vec![0; laws];
+    let mut open = vec![false; laws];
+    let mut stack: Vec<usize> = Vec::new();
+    let mut met = 0;
+    for root in 0..laws {
+        if number[root].is_some() {
+            continue;
+        }
+        // Each entry is a law and how many of its citations were followed.
+        let mut walk = vec![(root, 0)];
+        while let Some(&mut (law, ref mut followed)) = walk.last_mut() {
+            if *followed == 0 && number[law].is_none() {
+                number[law] = Some(met);
+                low[law] = met;
+                met += 1;
+                open[law] = true;
+                stack.push(law);
+            }
+            if let Some(&next) = cites[law].get(*followed) {
+                *followed += 1;
+                match number[next] {
+                    None => walk.push((next, 0)),
+                    Some(n) if open[next] => low[law] = low[law].min(n),
+                    Some(_) => {}
+                }
+                continue;
+            }
+            walk.pop();
+            if let Some(&(citing, _)) = walk.last() {
+                low[citing] = low[citing].min(low[law]);
+            }
+            if number[law] == Some(low[law]) {
+                let from = stack.iter().rposition(|&l| l == law).unwrap_or(0);
+                let mut group = stack.split_off(from);
+                group.sort_unstable();
+                for &member in &group {
+                    open[member] = false;
+                }
+                for &member in &group {
+                    groups[member] = group.clone();
                 }
             }
         }
-        seen
-    };
-    if ir.law_theorems[i].using.is_none() {
-        return vec![i];
     }
-    let mut out: Vec<usize> = reached(i)
-        .into_iter()
-        .filter(|&j| j != i && reached(j).contains(&i))
-        .collect();
-    out.push(i);
-    out.sort_unstable();
-    out
+    groups
+}
+
+#[cfg(test)]
+mod citing_tests {
+    use super::citing_each_other;
+
+    #[test]
+    fn only_laws_on_a_circle_are_together() {
+        // 0 and 2 cite each other, 1 cites them, 3 cites itself, 4, 5 and 6
+        // go round and 4 also cites 0.
+        let cites = vec![
+            vec![2],
+            vec![0, 2],
+            vec![0],
+            vec![3],
+            vec![5, 0],
+            vec![6],
+            vec![4],
+        ];
+        let groups = citing_each_other(&cites);
+        assert_eq!(groups[0], vec![0, 2]);
+        assert_eq!(groups[1], vec![1]);
+        assert_eq!(groups[2], vec![0, 2]);
+        assert_eq!(groups[3], vec![3]);
+        assert_eq!(groups[4], vec![4, 5, 6]);
+        assert_eq!(groups[6], vec![4, 5, 6]);
+    }
+
+    /// The groups are those that following every citation by hand finds.
+    #[test]
+    fn the_groups_are_what_reaching_each_other_says() {
+        let mut seed: u32 = 7;
+        let mut next = |below: u32| {
+            seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+            (seed >> 16) % below
+        };
+        for _ in 0..300 {
+            let laws = 1 + next(9) as usize;
+            let cites: Vec<Vec<usize>> = (0..laws)
+                .map(|_| (0..next(4)).map(|_| next(laws as u32) as usize).collect())
+                .collect();
+            let reached = |from: usize| {
+                let mut seen = vec![false; laws];
+                let mut pending = vec![from];
+                while let Some(j) = pending.pop() {
+                    for &k in &cites[j] {
+                        if !std::mem::replace(&mut seen[k], true) {
+                            pending.push(k);
+                        }
+                    }
+                }
+                seen
+            };
+            let groups = citing_each_other(&cites);
+            for (i, group) in groups.iter().enumerate() {
+                let by_hand: Vec<usize> = (0..laws)
+                    .filter(|&j| j == i || (reached(i)[j] && reached(j)[i]))
+                    .collect();
+                assert_eq!(*group, by_hand, "law {i} of {cites:?}");
+            }
+        }
+    }
 }
 
 /// Prove laws that cite each other, each by the measure of a call in its
