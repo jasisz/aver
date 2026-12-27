@@ -2,6 +2,18 @@
 
 All notable changes to Aver are documented here. Starting with 0.10.0, minor releases get a codename — short, evocative, and it tells you what the release was really about.
 
+## 0.40.1 (unreleased)
+
+### Fixed
+
+- wasm-gc: `n * 0 - 1`, `-(n * 0)` and similar expressions compile. Before, the compiler refused the program with a validation error.
+- `aver proof` for Lean: a record with a field that is chosen by a `match` builds again.
+
+### Changed
+
+- `aver proof` is faster on programs with `shrinks` laws: their other laws are now proved in parallel. A module with 1,334 laws takes 128 seconds instead of 286.
+- More laws close in the Aver proof kernel: comparisons of a `match` on literals, two different texts, division by a sum that is not zero, and `String.contains` for a written text (`"{m}:{s}"` always contains `":"`).
+
 ## 0.40.0 "Ouroboros" — 2026-12-22
 
 > _Laws may go in a circle, as long as something gets smaller._
