@@ -79,7 +79,8 @@ fn fold_in_place(expr: &mut Spanned<MirExpr>, builtins: &[String]) {
     }
 }
 
-fn literal_span(lit: Literal, source: &Spanned<MirExpr>) -> Spanned<Literal> {
+/// The literal that replaces `source`, with its line and type stamp.
+pub(super) fn literal_span(lit: Literal, source: &Spanned<MirExpr>) -> Spanned<Literal> {
     let ty: std::sync::OnceLock<crate::ast::Shared<crate::ast::Type>> = std::sync::OnceLock::new();
     if let Some(t) = source.ty() {
         let _ = ty.set(crate::ast::Shared::new(t.clone()));
@@ -96,7 +97,7 @@ fn walk_children(node: &mut MirExpr, builtins: &[String]) {
     walk_children_mut(node, &mut |child| fold_in_place(child, builtins));
 }
 
-fn try_fold(node: &MirExpr) -> Option<Literal> {
+pub(super) fn try_fold(node: &MirExpr) -> Option<Literal> {
     match node {
         MirExpr::Neg(inner) => {
             let lit = literal_of(&inner.node)?;
