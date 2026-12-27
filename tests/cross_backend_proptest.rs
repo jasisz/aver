@@ -1254,6 +1254,24 @@ fn cross_big_vector_index_oob_vm_vs_wasm_gc() {
     }
 }
 
+/// `x * 0` is simplified to a plain `0`; arithmetic on that `0` must still
+/// lower on wasm-gc.
+#[test]
+fn cross_int_arithmetic_on_a_product_with_zero_vm_vs_wasm_gc() {
+    let source = "module Tmp\n\n\
+         fn below(n: Int) -> Int\n    n * 0 - 1\n\n\
+         fn negated(n: Int) -> Int\n    -(0 * n)\n\n\
+         fn main()\n    ! [Console.print]\n    \
+         Console.print(String.fromInt(below(5)))\n    \
+         Console.print(String.fromInt(negated(5)))\n    \
+         Console.print(String.fromInt((-((9223372036854775807 * 3037000500) * 0))))\n";
+    let vm = run_vm("cross-times-zero-vm", source).expect("VM must accept a product with zero");
+    let wg = run_wasm_gc("cross-times-zero-wg", source)
+        .expect("wasm-gc must accept a product with zero");
+    assert_eq!(vm, "-1\n0\n0");
+    assert_eq!(wg, vm);
+}
+
 // ─── Properties ────────────────────────────────────────────────────────────
 
 proptest! {

@@ -9,6 +9,11 @@
 //!   multiplication's side effects must run)
 //! - `Neg(Neg(x))` → `x`
 //!
+//! `const_fold` runs before this pass, so a `0` made here can leave plain
+//! constants behind (`x * 0 - 1` → `0 - 1`). They are folded on the way up:
+//! the wasm-gc backend expects constant arithmetic that fits an `i64` to be
+//! folded already.
+//!
 //! Float is deliberately *not* simplified (signed-zero / NaN /
 //! ±∞ edge cases). No string / list / map rewrites.
 
@@ -16,6 +21,7 @@ use crate::ast::{BinOp, Literal, Spanned};
 
 use super::super::expr::{MirExpr, walk_children_mut};
 use super::super::program::MirProgram;
+use super::const_fold::{literal_span, try_fold};
 use super::dead_code::is_pure;
 
 pub fn algebraic_simplify(mut program: MirProgram) -> MirProgram {
@@ -27,6 +33,11 @@ pub fn algebraic_simplify(mut program: MirProgram) -> MirProgram {
 
 fn algebraic_in_place(expr: &mut Spanned<MirExpr>) {
     algebraic_walk_children(&mut expr.node);
+
+    if let Some(folded) = try_fold(&expr.node) {
+        expr.node = MirExpr::Literal(literal_span(folded, expr));
+        return;
+    }
 
     if let Some(replacement) = try_algebraic(&expr.node) {
         match replacement {
@@ -51,12 +62,7 @@ fn algebraic_in_place(expr: &mut Spanned<MirExpr>) {
                 }
             }
             AlgReplace::Literal(lit) => {
-                expr.node = MirExpr::Literal(Spanned {
-                    node: lit,
-                    line: expr.line,
-                    ty: std::sync::OnceLock::new(),
-                    lazy: crate::ast::Lazy::Not,
-                });
+                expr.node = MirExpr::Literal(literal_span(lit, expr));
             }
             AlgReplace::UnwrapNeg => {
                 if let MirExpr::Neg(outer) = std::mem::replace(
@@ -257,6 +263,29 @@ mod tests {
             matches!(body_of(&simplified), MirExpr::Literal(s) if matches!(s.node, Literal::Int(0))),
             "x * 0 with pure x should collapse to literal 0"
         );
+    }
+
+    #[test]
+    fn algebraic_folds_the_constants_a_zero_product_leaves() {
+        let int = |n| Box::new(span(MirExpr::Literal(span(Literal::Int(n)))));
+        let product = MirExpr::BinOp(span(MirBinOp {
+            op: BinOp::Mul,
+            lhs: Box::new(span(local_at(0))),
+            rhs: int(0),
+        }));
+        let body = MirExpr::BinOp(span(MirBinOp {
+            op: BinOp::Sub,
+            lhs: Box::new(span(product)),
+            rhs: int(1),
+        }));
+        let mut expr = span(body);
+        expr.set_ty(crate::ast::Type::Int);
+        algebraic_in_place(&mut expr);
+        let MirExpr::Literal(folded) = &expr.node else {
+            panic!("x * 0 - 1 with pure x should collapse to a literal");
+        };
+        assert!(matches!(folded.node, Literal::Int(-1)));
+        assert_eq!(folded.ty(), Some(&crate::ast::Type::Int));
     }
 
     #[test]
