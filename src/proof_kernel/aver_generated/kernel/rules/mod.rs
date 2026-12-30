@@ -2070,25 +2070,35 @@ pub fn mb(
     })
 }
 
-/// Each Map read on the empty map and on a set: at the key set, at another key, and the size by membership; and two sets in a row, under one key or under two that differ.
+/// Each Map read on the empty map and on a set: at the key set, at another key, and the size by membership; and two sets in a row, under one key or under two that differ. After a remove, a read at the key removed finds nothing and a read at another key finds what it found before.
 pub fn mapSchema(id @ _: &AverStr) -> Option<Schema> {
     crate::proof_kernel::cancel_checkpoint();
     let set @ _ = {
-        let __arg6 @ _ = aver_rt::AverList::from_array([
+        let __arg7 @ _ = aver_rt::AverList::from_array([
             crate::proof_kernel::aver_generated::kernel::rules::v(::aver_rt::str_lit!("m")),
             crate::proof_kernel::aver_generated::kernel::rules::v(::aver_rt::str_lit!("k")),
             crate::proof_kernel::aver_generated::kernel::rules::v(::aver_rt::str_lit!("v")),
         ]);
-        crate::proof_kernel::aver_generated::kernel::rules::mb(::aver_rt::str_lit!("set"), __arg6)
+        crate::proof_kernel::aver_generated::kernel::rules::mb(::aver_rt::str_lit!("set"), __arg7)
+    };
+    let removed @ _ = {
+        let __arg8 @ _ = aver_rt::AverList::from_array([
+            crate::proof_kernel::aver_generated::kernel::rules::v(::aver_rt::str_lit!("m")),
+            crate::proof_kernel::aver_generated::kernel::rules::v(::aver_rt::str_lit!("k")),
+        ]);
+        crate::proof_kernel::aver_generated::kernel::rules::mb(
+            ::aver_rt::str_lit!("remove"),
+            __arg8,
+        )
     };
     let empty @ _ = {
-        let __arg7 @ _ =
+        let __arg9 @ _ =
             <aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::term::Term>>::empty();
-        crate::proof_kernel::aver_generated::kernel::rules::mb(::aver_rt::str_lit!("empty"), __arg7)
+        crate::proof_kernel::aver_generated::kernel::rules::mb(::aver_rt::str_lit!("empty"), __arg9)
     };
     let other @ _ = aver_rt::AverList::prepend_owned(
         {
-            let __arg8 @ _ = crate::proof_kernel::aver_generated::kernel::term::Term::TOp(
+            let __arg10 @ _ = crate::proof_kernel::aver_generated::kernel::term::Term::TOp(
                 crate::proof_kernel::aver_generated::kernel::term::Term__TOp(
                     ::aver_rt::str_lit!("!="),
                     crate::proof_kernel::aver_generated::kernel::rules::v(::aver_rt::str_lit!("k")),
@@ -2097,7 +2107,7 @@ pub fn mapSchema(id @ _: &AverStr) -> Option<Schema> {
                     )),
                 ),
             );
-            crate::proof_kernel::aver_generated::kernel::rules::is(__arg8, true)
+            crate::proof_kernel::aver_generated::kernel::rules::is(__arg10, true)
         },
         aver_rt::AverList::empty(),
     );
@@ -2116,15 +2126,15 @@ pub fn mapSchema(id @ _: &AverStr) -> Option<Schema> {
         let __dispatch_subject = &**id;
         if &*__dispatch_subject == "map.get.empty" {
             {
-                let __arg10 @ _ = aver_rt::AverList::prepend_owned(
+                let __arg12 @ _ = aver_rt::AverList::prepend_owned(
                     crate::proof_kernel::aver_generated::kernel::rules::key(::aver_rt::str_lit!(
                         "k"
                     )),
                     aver_rt::AverList::empty(),
                 );
                 {
-                    let __arg11 @ _ = {
-                        let __arg9 @ _ = aver_rt::AverList::from_array([
+                    let __arg13 @ _ = {
+                        let __arg11 @ _ = aver_rt::AverList::from_array([
                             empty,
                             crate::proof_kernel::aver_generated::kernel::rules::v(
                                 ::aver_rt::str_lit!("k"),
@@ -2132,11 +2142,11 @@ pub fn mapSchema(id @ _: &AverStr) -> Option<Schema> {
                         ]);
                         crate::proof_kernel::aver_generated::kernel::rules::mb(
                             ::aver_rt::str_lit!("get"),
-                            __arg9,
+                            __arg11,
                         )
                     };
                     {
-                        let __arg12 @ _ =
+                        let __arg14 @ _ =
                             crate::proof_kernel::aver_generated::kernel::term::Term::TCtor({
                                 let __field0 = ::aver_rt::str_lit!("Option.None");
                                 let __field1 = aver_rt::AverList::empty();
@@ -2145,7 +2155,7 @@ pub fn mapSchema(id @ _: &AverStr) -> Option<Schema> {
                                 )
                             });
                         crate::proof_kernel::aver_generated::kernel::rules::plain(
-                            __arg10, __arg11, __arg12,
+                            __arg12, __arg13, __arg14,
                         )
                     }
                 }
@@ -2153,8 +2163,8 @@ pub fn mapSchema(id @ _: &AverStr) -> Option<Schema> {
         } else {
             if &*__dispatch_subject == "map.get.set_same" {
                 {
-                    let __arg14 @ _ = {
-                        let __arg13 @ _ = aver_rt::AverList::from_array([
+                    let __arg16 @ _ = {
+                        let __arg15 @ _ = aver_rt::AverList::from_array([
                             set,
                             crate::proof_kernel::aver_generated::kernel::rules::v(
                                 ::aver_rt::str_lit!("k"),
@@ -2162,11 +2172,11 @@ pub fn mapSchema(id @ _: &AverStr) -> Option<Schema> {
                         ]);
                         crate::proof_kernel::aver_generated::kernel::rules::mb(
                             ::aver_rt::str_lit!("get"),
-                            __arg13,
+                            __arg15,
                         )
                     };
                     {
-                        let __arg15 @ _ =
+                        let __arg17 @ _ =
                             crate::proof_kernel::aver_generated::kernel::term::Term::TCtor({
                                 let __field0 = ::aver_rt::str_lit!("Option.Some");
                                 let __field1 = aver_rt::AverList::prepend_owned(
@@ -2180,7 +2190,7 @@ pub fn mapSchema(id @ _: &AverStr) -> Option<Schema> {
                                 )
                             });
                         crate::proof_kernel::aver_generated::kernel::rules::plain(
-                            mkv, __arg14, __arg15,
+                            mkv, __arg16, __arg17,
                         )
                     }
                 }
@@ -2190,8 +2200,8 @@ pub fn mapSchema(id @ _: &AverStr) -> Option<Schema> {
                         binders: mkv2,
                         premises: other,
                         concl: {
-                            let __arg18 @ _ = {
-                                let __arg16 @ _ = aver_rt::AverList::from_array([
+                            let __arg20 @ _ = {
+                                let __arg18 @ _ = aver_rt::AverList::from_array([
                                     set,
                                     crate::proof_kernel::aver_generated::kernel::rules::v(
                                         ::aver_rt::str_lit!("k2"),
@@ -2199,12 +2209,12 @@ pub fn mapSchema(id @ _: &AverStr) -> Option<Schema> {
                                 ]);
                                 crate::proof_kernel::aver_generated::kernel::rules::mb(
                                     ::aver_rt::str_lit!("get"),
-                                    __arg16,
+                                    __arg18,
                                 )
                             };
                             {
-                                let __arg19 @ _ = {
-                                    let __arg17 @ _ = aver_rt::AverList::from_array([
+                                let __arg21 @ _ = {
+                                    let __arg19 @ _ = aver_rt::AverList::from_array([
                                         crate::proof_kernel::aver_generated::kernel::rules::v(
                                             ::aver_rt::str_lit!("m"),
                                         ),
@@ -2214,138 +2224,182 @@ pub fn mapSchema(id @ _: &AverStr) -> Option<Schema> {
                                     ]);
                                     crate::proof_kernel::aver_generated::kernel::rules::mb(
                                         ::aver_rt::str_lit!("get"),
-                                        __arg17,
+                                        __arg19,
                                     )
                                 };
                                 crate::proof_kernel::aver_generated::kernel::rules::eq(
-                                    __arg18, __arg19,
+                                    __arg20, __arg21,
                                 )
                             }
                         },
                     })
                 } else {
-                    if &*__dispatch_subject == "map.has.empty" {
+                    if &*__dispatch_subject == "map.get.remove_same" {
                         {
-                            let __arg21 @ _ = aver_rt::AverList::prepend_owned(
+                            let __arg23 @ _ = aver_rt::AverList::from_array([
+                                crate::proof_kernel::aver_generated::kernel::rules::kv(
+                                    ::aver_rt::str_lit!("m"),
+                                ),
                                 crate::proof_kernel::aver_generated::kernel::rules::key(
                                     ::aver_rt::str_lit!("k"),
                                 ),
-                                aver_rt::AverList::empty(),
-                            );
+                            ]);
                             {
-                                let __arg22 @ _ = {
-                                    let __arg20 @ _ = aver_rt::AverList::from_array([
-                                        empty,
+                                let __arg24 @ _ = {
+                                    let __arg22 @ _ = aver_rt::AverList::from_array([
+                                        removed,
                                         crate::proof_kernel::aver_generated::kernel::rules::v(
                                             ::aver_rt::str_lit!("k"),
                                         ),
                                     ]);
                                     crate::proof_kernel::aver_generated::kernel::rules::mb(
-                                        ::aver_rt::str_lit!("has"),
-                                        __arg20,
+                                        ::aver_rt::str_lit!("get"),
+                                        __arg22,
                                     )
                                 };
                                 {
-                                    let __arg23 @ _ = crate::proof_kernel::aver_generated::kernel::term::Term::TBool(crate::proof_kernel::aver_generated::kernel::term::Term__TBool(false));
+                                    let __arg25 @ _ = crate::proof_kernel::aver_generated::kernel::term::Term::TCtor({ let __field0 = ::aver_rt::str_lit!("Option.None"); let __field1 = aver_rt::AverList::empty(); crate::proof_kernel::aver_generated::kernel::term::Term__TCtor(__field1, __field0) });
                                     crate::proof_kernel::aver_generated::kernel::rules::plain(
-                                        __arg21, __arg22, __arg23,
+                                        __arg23, __arg24, __arg25,
                                     )
                                 }
                             }
                         }
                     } else {
-                        if &*__dispatch_subject == "map.has.set_same" {
-                            {
-                                let __arg25 @ _ = {
-                                    let __arg24 @ _ = aver_rt::AverList::from_array([
-                                        set,
-                                        crate::proof_kernel::aver_generated::kernel::rules::v(
-                                            ::aver_rt::str_lit!("k"),
-                                        ),
-                                    ]);
-                                    crate::proof_kernel::aver_generated::kernel::rules::mb(
-                                        ::aver_rt::str_lit!("has"),
-                                        __arg24,
-                                    )
-                                };
-                                {
-                                    let __arg26 @ _ = crate::proof_kernel::aver_generated::kernel::term::Term::TBool(crate::proof_kernel::aver_generated::kernel::term::Term__TBool(true));
-                                    crate::proof_kernel::aver_generated::kernel::rules::plain(
-                                        mkv, __arg25, __arg26,
-                                    )
-                                }
-                            }
-                        } else {
-                            if &*__dispatch_subject == "map.has.set_other" {
-                                Some(crate::proof_kernel::aver_generated::kernel::rules::Schema {
-                                    binders: mkv2,
-                                    premises: other,
-                                    concl: {
+                        if &*__dispatch_subject == "map.get.remove_other" {
+                            Some(crate::proof_kernel::aver_generated::kernel::rules::Schema {
+                                binders: aver_rt::AverList::from_array([
+                                    crate::proof_kernel::aver_generated::kernel::rules::kv(
+                                        ::aver_rt::str_lit!("m"),
+                                    ),
+                                    crate::proof_kernel::aver_generated::kernel::rules::key(
+                                        ::aver_rt::str_lit!("k"),
+                                    ),
+                                    crate::proof_kernel::aver_generated::kernel::rules::key(
+                                        ::aver_rt::str_lit!("k2"),
+                                    ),
+                                ]),
+                                premises: other,
+                                concl: {
+                                    let __arg28 @ _ = {
+                                        let __arg26 @ _ = aver_rt::AverList::from_array([
+                                            removed,
+                                            crate::proof_kernel::aver_generated::kernel::rules::v(
+                                                ::aver_rt::str_lit!("k2"),
+                                            ),
+                                        ]);
+                                        crate::proof_kernel::aver_generated::kernel::rules::mb(
+                                            ::aver_rt::str_lit!("get"),
+                                            __arg26,
+                                        )
+                                    };
+                                    {
                                         let __arg29 @ _ = {
-                                            let __arg27 @ _ = aver_rt::AverList::from_array([set, crate::proof_kernel::aver_generated::kernel::rules::v(::aver_rt::str_lit!("k2"))]);
+                                            let __arg27 @ _ = aver_rt::AverList::from_array([crate::proof_kernel::aver_generated::kernel::rules::v(::aver_rt::str_lit!("m")), crate::proof_kernel::aver_generated::kernel::rules::v(::aver_rt::str_lit!("k2"))]);
                                             crate::proof_kernel::aver_generated::kernel::rules::mb(
-                                                ::aver_rt::str_lit!("has"),
+                                                ::aver_rt::str_lit!("get"),
                                                 __arg27,
                                             )
                                         };
-                                        {
-                                            let __arg30 @ _ = {
-                                                let __arg28 @ _ = aver_rt::AverList::from_array([crate::proof_kernel::aver_generated::kernel::rules::v(::aver_rt::str_lit!("m")), crate::proof_kernel::aver_generated::kernel::rules::v(::aver_rt::str_lit!("k2"))]);
-                                                crate::proof_kernel::aver_generated::kernel::rules::mb(::aver_rt::str_lit!("has"), __arg28)
-                                            };
-                                            crate::proof_kernel::aver_generated::kernel::rules::eq(
-                                                __arg29, __arg30,
-                                            )
-                                        }
-                                    },
-                                })
-                            } else {
-                                if &*__dispatch_subject == "map.len.empty" {
+                                        crate::proof_kernel::aver_generated::kernel::rules::eq(
+                                            __arg28, __arg29,
+                                        )
+                                    }
+                                },
+                            })
+                        } else {
+                            if &*__dispatch_subject == "map.has.empty" {
+                                {
+                                    let __arg31 @ _ = aver_rt::AverList::prepend_owned(
+                                        crate::proof_kernel::aver_generated::kernel::rules::key(
+                                            ::aver_rt::str_lit!("k"),
+                                        ),
+                                        aver_rt::AverList::empty(),
+                                    );
                                     {
-                                        let __arg32 @ _ = <aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::term::TypedVar>>::empty();
+                                        let __arg32 @ _ = {
+                                            let __arg30 @ _ = aver_rt::AverList::from_array([empty, crate::proof_kernel::aver_generated::kernel::rules::v(::aver_rt::str_lit!("k"))]);
+                                            crate::proof_kernel::aver_generated::kernel::rules::mb(
+                                                ::aver_rt::str_lit!("has"),
+                                                __arg30,
+                                            )
+                                        };
                                         {
-                                            let __arg33 @ _ = {
-                                                let __arg31 @ _ = aver_rt::AverList::prepend_owned(
-                                                    empty,
-                                                    aver_rt::AverList::empty(),
-                                                );
-                                                crate::proof_kernel::aver_generated::kernel::rules::mb(::aver_rt::str_lit!("len"), __arg31)
-                                            };
-                                            {
-                                                let __arg34 @ _ = crate::proof_kernel::aver_generated::kernel::term::Term::TInt(crate::proof_kernel::aver_generated::kernel::term::Term__TInt(aver_rt::AverInt::from_i64(0)));
-                                                crate::proof_kernel::aver_generated::kernel::rules::plain(__arg32, __arg33, __arg34)
-                                            }
+                                            let __arg33 @ _ = crate::proof_kernel::aver_generated::kernel::term::Term::TBool(crate::proof_kernel::aver_generated::kernel::term::Term__TBool(false));
+                                            crate::proof_kernel::aver_generated::kernel::rules::plain(__arg31, __arg32, __arg33)
+                                        }
+                                    }
+                                }
+                            } else {
+                                if &*__dispatch_subject == "map.has.set_same" {
+                                    {
+                                        let __arg35 @ _ = {
+                                            let __arg34 @ _ = aver_rt::AverList::from_array([set, crate::proof_kernel::aver_generated::kernel::rules::v(::aver_rt::str_lit!("k"))]);
+                                            crate::proof_kernel::aver_generated::kernel::rules::mb(
+                                                ::aver_rt::str_lit!("has"),
+                                                __arg34,
+                                            )
+                                        };
+                                        {
+                                            let __arg36 @ _ = crate::proof_kernel::aver_generated::kernel::term::Term::TBool(crate::proof_kernel::aver_generated::kernel::term::Term__TBool(true));
+                                            crate::proof_kernel::aver_generated::kernel::rules::plain(mkv, __arg35, __arg36)
                                         }
                                     }
                                 } else {
-                                    if &*__dispatch_subject == "map.len.set_present" {
-                                        Some(crate::proof_kernel::aver_generated::kernel::rules::Schema { binders: mkv, premises: aver_rt::AverList::prepend_owned({ let __arg36 @ _ = { let __arg35 @ _ = aver_rt::AverList::from_array([crate::proof_kernel::aver_generated::kernel::rules::v(::aver_rt::str_lit!("m")), crate::proof_kernel::aver_generated::kernel::rules::v(::aver_rt::str_lit!("k"))]); crate::proof_kernel::aver_generated::kernel::rules::mb(::aver_rt::str_lit!("has"), __arg35) }; crate::proof_kernel::aver_generated::kernel::rules::is(__arg36, true) }, aver_rt::AverList::empty()), concl: { let __arg39 @ _ = { let __arg37 @ _ = aver_rt::AverList::prepend_owned(set, aver_rt::AverList::empty()); crate::proof_kernel::aver_generated::kernel::rules::mb(::aver_rt::str_lit!("len"), __arg37) }; { let __arg40 @ _ = { let __arg38 @ _ = aver_rt::AverList::prepend_owned(crate::proof_kernel::aver_generated::kernel::rules::v(::aver_rt::str_lit!("m")), aver_rt::AverList::empty()); crate::proof_kernel::aver_generated::kernel::rules::mb(::aver_rt::str_lit!("len"), __arg38) }; crate::proof_kernel::aver_generated::kernel::rules::eq(__arg39, __arg40) } } })
+                                    if &*__dispatch_subject == "map.has.set_other" {
+                                        Some(crate::proof_kernel::aver_generated::kernel::rules::Schema { binders: mkv2, premises: other, concl: { let __arg39 @ _ = { let __arg37 @ _ = aver_rt::AverList::from_array([set, crate::proof_kernel::aver_generated::kernel::rules::v(::aver_rt::str_lit!("k2"))]); crate::proof_kernel::aver_generated::kernel::rules::mb(::aver_rt::str_lit!("has"), __arg37) }; { let __arg40 @ _ = { let __arg38 @ _ = aver_rt::AverList::from_array([crate::proof_kernel::aver_generated::kernel::rules::v(::aver_rt::str_lit!("m")), crate::proof_kernel::aver_generated::kernel::rules::v(::aver_rt::str_lit!("k2"))]); crate::proof_kernel::aver_generated::kernel::rules::mb(::aver_rt::str_lit!("has"), __arg38) }; crate::proof_kernel::aver_generated::kernel::rules::eq(__arg39, __arg40) } } })
                                     } else {
-                                        if &*__dispatch_subject == "map.len.set_absent" {
-                                            Some(crate::proof_kernel::aver_generated::kernel::rules::Schema { binders: mkv, premises: aver_rt::AverList::prepend_owned({ let __arg42 @ _ = { let __arg41 @ _ = aver_rt::AverList::from_array([crate::proof_kernel::aver_generated::kernel::rules::v(::aver_rt::str_lit!("m")), crate::proof_kernel::aver_generated::kernel::rules::v(::aver_rt::str_lit!("k"))]); crate::proof_kernel::aver_generated::kernel::rules::mb(::aver_rt::str_lit!("has"), __arg41) }; crate::proof_kernel::aver_generated::kernel::rules::is(__arg42, false) }, aver_rt::AverList::empty()), concl: { let __arg45 @ _ = { let __arg43 @ _ = aver_rt::AverList::prepend_owned(set, aver_rt::AverList::empty()); crate::proof_kernel::aver_generated::kernel::rules::mb(::aver_rt::str_lit!("len"), __arg43) }; { let __arg46 @ _ = crate::proof_kernel::aver_generated::kernel::term::Term::TOp(crate::proof_kernel::aver_generated::kernel::term::Term__TOp(::aver_rt::str_lit!("+"), { let __arg44 @ _ = aver_rt::AverList::prepend_owned(crate::proof_kernel::aver_generated::kernel::rules::v(::aver_rt::str_lit!("m")), aver_rt::AverList::empty()); crate::proof_kernel::aver_generated::kernel::rules::mb(::aver_rt::str_lit!("len"), __arg44) }, crate::proof_kernel::aver_generated::kernel::term::Term::TInt(crate::proof_kernel::aver_generated::kernel::term::Term__TInt(aver_rt::AverInt::from_i64(1))))); crate::proof_kernel::aver_generated::kernel::rules::eq(__arg45, __arg46) } } })
-                                        } else {
-                                            if &*__dispatch_subject == "map.set.set_same" {
+                                        if &*__dispatch_subject == "map.len.empty" {
+                                            {
+                                                let __arg42 @ _ = <aver_rt::AverList<crate::proof_kernel::aver_generated::kernel::term::TypedVar>>::empty();
                                                 {
-                                                    let __arg49 @ _ = aver_rt::AverList::from_array([crate::proof_kernel::aver_generated::kernel::rules::kv(::aver_rt::str_lit!("m")), crate::proof_kernel::aver_generated::kernel::rules::key(::aver_rt::str_lit!("k")), crate::proof_kernel::aver_generated::kernel::rules::val(::aver_rt::str_lit!("v")), crate::proof_kernel::aver_generated::kernel::rules::val(::aver_rt::str_lit!("w"))]);
+                                                    let __arg43 @ _ = {
+                                                        let __arg41 @ _ =
+                                                            aver_rt::AverList::prepend_owned(
+                                                                empty,
+                                                                aver_rt::AverList::empty(),
+                                                            );
+                                                        crate::proof_kernel::aver_generated::kernel::rules::mb(::aver_rt::str_lit!("len"), __arg41)
+                                                    };
                                                     {
-                                                        let __arg50 @ _ = {
-                                                            let __arg47 @ _ = aver_rt::AverList::from_array([set, crate::proof_kernel::aver_generated::kernel::rules::v(::aver_rt::str_lit!("k")), crate::proof_kernel::aver_generated::kernel::rules::v(::aver_rt::str_lit!("w"))]);
-                                                            crate::proof_kernel::aver_generated::kernel::rules::mb(::aver_rt::str_lit!("set"), __arg47)
-                                                        };
-                                                        {
-                                                            let __arg51 @ _ = {
-                                                                let __arg48 @ _ = aver_rt::AverList::from_array([crate::proof_kernel::aver_generated::kernel::rules::v(::aver_rt::str_lit!("m")), crate::proof_kernel::aver_generated::kernel::rules::v(::aver_rt::str_lit!("k")), crate::proof_kernel::aver_generated::kernel::rules::v(::aver_rt::str_lit!("w"))]);
-                                                                crate::proof_kernel::aver_generated::kernel::rules::mb(::aver_rt::str_lit!("set"), __arg48)
-                                                            };
-                                                            crate::proof_kernel::aver_generated::kernel::rules::plain(__arg49, __arg50, __arg51)
-                                                        }
+                                                        let __arg44 @ _ = crate::proof_kernel::aver_generated::kernel::term::Term::TInt(crate::proof_kernel::aver_generated::kernel::term::Term__TInt(aver_rt::AverInt::from_i64(0)));
+                                                        crate::proof_kernel::aver_generated::kernel::rules::plain(__arg42, __arg43, __arg44)
                                                     }
                                                 }
+                                            }
+                                        } else {
+                                            if &*__dispatch_subject == "map.len.set_present" {
+                                                Some(crate::proof_kernel::aver_generated::kernel::rules::Schema { binders: mkv, premises: aver_rt::AverList::prepend_owned({ let __arg46 @ _ = { let __arg45 @ _ = aver_rt::AverList::from_array([crate::proof_kernel::aver_generated::kernel::rules::v(::aver_rt::str_lit!("m")), crate::proof_kernel::aver_generated::kernel::rules::v(::aver_rt::str_lit!("k"))]); crate::proof_kernel::aver_generated::kernel::rules::mb(::aver_rt::str_lit!("has"), __arg45) }; crate::proof_kernel::aver_generated::kernel::rules::is(__arg46, true) }, aver_rt::AverList::empty()), concl: { let __arg49 @ _ = { let __arg47 @ _ = aver_rt::AverList::prepend_owned(set, aver_rt::AverList::empty()); crate::proof_kernel::aver_generated::kernel::rules::mb(::aver_rt::str_lit!("len"), __arg47) }; { let __arg50 @ _ = { let __arg48 @ _ = aver_rt::AverList::prepend_owned(crate::proof_kernel::aver_generated::kernel::rules::v(::aver_rt::str_lit!("m")), aver_rt::AverList::empty()); crate::proof_kernel::aver_generated::kernel::rules::mb(::aver_rt::str_lit!("len"), __arg48) }; crate::proof_kernel::aver_generated::kernel::rules::eq(__arg49, __arg50) } } })
                                             } else {
-                                                if &*__dispatch_subject == "map.set.set_other" {
-                                                    Some(crate::proof_kernel::aver_generated::kernel::rules::Schema { binders: aver_rt::AverList::from_array([crate::proof_kernel::aver_generated::kernel::rules::kv(::aver_rt::str_lit!("m")), crate::proof_kernel::aver_generated::kernel::rules::key(::aver_rt::str_lit!("k")), crate::proof_kernel::aver_generated::kernel::rules::val(::aver_rt::str_lit!("v")), crate::proof_kernel::aver_generated::kernel::rules::key(::aver_rt::str_lit!("k2")), crate::proof_kernel::aver_generated::kernel::rules::val(::aver_rt::str_lit!("w"))]), premises: other, concl: { let __arg55 @ _ = { let __arg52 @ _ = aver_rt::AverList::from_array([set, crate::proof_kernel::aver_generated::kernel::rules::v(::aver_rt::str_lit!("k2")), crate::proof_kernel::aver_generated::kernel::rules::v(::aver_rt::str_lit!("w"))]); crate::proof_kernel::aver_generated::kernel::rules::mb(::aver_rt::str_lit!("set"), __arg52) }; { let __arg56 @ _ = { let __arg54 @ _ = aver_rt::AverList::from_array([{ let __arg53 @ _ = aver_rt::AverList::from_array([crate::proof_kernel::aver_generated::kernel::rules::v(::aver_rt::str_lit!("m")), crate::proof_kernel::aver_generated::kernel::rules::v(::aver_rt::str_lit!("k2")), crate::proof_kernel::aver_generated::kernel::rules::v(::aver_rt::str_lit!("w"))]); crate::proof_kernel::aver_generated::kernel::rules::mb(::aver_rt::str_lit!("set"), __arg53) }, crate::proof_kernel::aver_generated::kernel::rules::v(::aver_rt::str_lit!("k")), crate::proof_kernel::aver_generated::kernel::rules::v(::aver_rt::str_lit!("v"))]); crate::proof_kernel::aver_generated::kernel::rules::mb(::aver_rt::str_lit!("set"), __arg54) }; crate::proof_kernel::aver_generated::kernel::rules::eq(__arg55, __arg56) } } })
+                                                if &*__dispatch_subject == "map.len.set_absent" {
+                                                    Some(crate::proof_kernel::aver_generated::kernel::rules::Schema { binders: mkv, premises: aver_rt::AverList::prepend_owned({ let __arg52 @ _ = { let __arg51 @ _ = aver_rt::AverList::from_array([crate::proof_kernel::aver_generated::kernel::rules::v(::aver_rt::str_lit!("m")), crate::proof_kernel::aver_generated::kernel::rules::v(::aver_rt::str_lit!("k"))]); crate::proof_kernel::aver_generated::kernel::rules::mb(::aver_rt::str_lit!("has"), __arg51) }; crate::proof_kernel::aver_generated::kernel::rules::is(__arg52, false) }, aver_rt::AverList::empty()), concl: { let __arg55 @ _ = { let __arg53 @ _ = aver_rt::AverList::prepend_owned(set, aver_rt::AverList::empty()); crate::proof_kernel::aver_generated::kernel::rules::mb(::aver_rt::str_lit!("len"), __arg53) }; { let __arg56 @ _ = crate::proof_kernel::aver_generated::kernel::term::Term::TOp(crate::proof_kernel::aver_generated::kernel::term::Term__TOp(::aver_rt::str_lit!("+"), { let __arg54 @ _ = aver_rt::AverList::prepend_owned(crate::proof_kernel::aver_generated::kernel::rules::v(::aver_rt::str_lit!("m")), aver_rt::AverList::empty()); crate::proof_kernel::aver_generated::kernel::rules::mb(::aver_rt::str_lit!("len"), __arg54) }, crate::proof_kernel::aver_generated::kernel::term::Term::TInt(crate::proof_kernel::aver_generated::kernel::term::Term__TInt(aver_rt::AverInt::from_i64(1))))); crate::proof_kernel::aver_generated::kernel::rules::eq(__arg55, __arg56) } } })
                                                 } else {
-                                                    crate::proof_kernel::aver_generated::kernel::rules::vectorSchema(id)
+                                                    if &*__dispatch_subject == "map.set.set_same" {
+                                                        {
+                                                            let __arg59 @ _ = aver_rt::AverList::from_array([crate::proof_kernel::aver_generated::kernel::rules::kv(::aver_rt::str_lit!("m")), crate::proof_kernel::aver_generated::kernel::rules::key(::aver_rt::str_lit!("k")), crate::proof_kernel::aver_generated::kernel::rules::val(::aver_rt::str_lit!("v")), crate::proof_kernel::aver_generated::kernel::rules::val(::aver_rt::str_lit!("w"))]);
+                                                            {
+                                                                let __arg60 @ _ = {
+                                                                    let __arg57 @ _ = aver_rt::AverList::from_array([set, crate::proof_kernel::aver_generated::kernel::rules::v(::aver_rt::str_lit!("k")), crate::proof_kernel::aver_generated::kernel::rules::v(::aver_rt::str_lit!("w"))]);
+                                                                    crate::proof_kernel::aver_generated::kernel::rules::mb(::aver_rt::str_lit!("set"), __arg57)
+                                                                };
+                                                                {
+                                                                    let __arg61 @ _ = {
+                                                                        let __arg58 @ _ = aver_rt::AverList::from_array([crate::proof_kernel::aver_generated::kernel::rules::v(::aver_rt::str_lit!("m")), crate::proof_kernel::aver_generated::kernel::rules::v(::aver_rt::str_lit!("k")), crate::proof_kernel::aver_generated::kernel::rules::v(::aver_rt::str_lit!("w"))]);
+                                                                        crate::proof_kernel::aver_generated::kernel::rules::mb(::aver_rt::str_lit!("set"), __arg58)
+                                                                    };
+                                                                    crate::proof_kernel::aver_generated::kernel::rules::plain(__arg59, __arg60, __arg61)
+                                                                }
+                                                            }
+                                                        }
+                                                    } else {
+                                                        if &*__dispatch_subject
+                                                            == "map.set.set_other"
+                                                        {
+                                                            Some(crate::proof_kernel::aver_generated::kernel::rules::Schema { binders: aver_rt::AverList::from_array([crate::proof_kernel::aver_generated::kernel::rules::kv(::aver_rt::str_lit!("m")), crate::proof_kernel::aver_generated::kernel::rules::key(::aver_rt::str_lit!("k")), crate::proof_kernel::aver_generated::kernel::rules::val(::aver_rt::str_lit!("v")), crate::proof_kernel::aver_generated::kernel::rules::key(::aver_rt::str_lit!("k2")), crate::proof_kernel::aver_generated::kernel::rules::val(::aver_rt::str_lit!("w"))]), premises: other, concl: { let __arg65 @ _ = { let __arg62 @ _ = aver_rt::AverList::from_array([set, crate::proof_kernel::aver_generated::kernel::rules::v(::aver_rt::str_lit!("k2")), crate::proof_kernel::aver_generated::kernel::rules::v(::aver_rt::str_lit!("w"))]); crate::proof_kernel::aver_generated::kernel::rules::mb(::aver_rt::str_lit!("set"), __arg62) }; { let __arg66 @ _ = { let __arg64 @ _ = aver_rt::AverList::from_array([{ let __arg63 @ _ = aver_rt::AverList::from_array([crate::proof_kernel::aver_generated::kernel::rules::v(::aver_rt::str_lit!("m")), crate::proof_kernel::aver_generated::kernel::rules::v(::aver_rt::str_lit!("k2")), crate::proof_kernel::aver_generated::kernel::rules::v(::aver_rt::str_lit!("w"))]); crate::proof_kernel::aver_generated::kernel::rules::mb(::aver_rt::str_lit!("set"), __arg63) }, crate::proof_kernel::aver_generated::kernel::rules::v(::aver_rt::str_lit!("k")), crate::proof_kernel::aver_generated::kernel::rules::v(::aver_rt::str_lit!("v"))]); crate::proof_kernel::aver_generated::kernel::rules::mb(::aver_rt::str_lit!("set"), __arg64) }; crate::proof_kernel::aver_generated::kernel::rules::eq(__arg65, __arg66) } } })
+                                                        } else {
+                                                            crate::proof_kernel::aver_generated::kernel::rules::vectorSchema(id)
+                                                        }
+                                                    }
                                                 }
                                             }
                                         }

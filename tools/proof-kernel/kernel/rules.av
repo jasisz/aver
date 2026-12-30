@@ -331,8 +331,9 @@ verify mb
     mb("empty", []) => Term.TBi("Map.empty", [])
 
 fn mapSchema(id: String) -> Option<Schema>
-    ? "Each Map read on the empty map and on a set: at the key set, at another key, and the size by membership; and two sets in a row, under one key or under two that differ."
+    ? "Each Map read on the empty map and on a set: at the key set, at another key, and the size by membership; and two sets in a row, under one key or under two that differ. After a remove, a read at the key removed finds nothing and a read at another key finds what it found before."
     set = mb("set", [v("m"), v("k"), v("v")])
+    removed = mb("remove", [v("m"), v("k")])
     empty = mb("empty", [])
     other = [is(Term.TOp("!=", v("k"), v("k2")), true)]
     mkv = [kv("m"), key("k"), val("v")]
@@ -341,6 +342,8 @@ fn mapSchema(id: String) -> Option<Schema>
         "map.get.empty" -> plain([key("k")], mb("get", [empty, v("k")]), Term.TCtor("Option.None", []))
         "map.get.set_same" -> plain(mkv, mb("get", [set, v("k")]), Term.TCtor("Option.Some", [v("v")]))
         "map.get.set_other" -> Option.Some(Schema(binders = mkv2, premises = other, concl = eq(mb("get", [set, v("k2")]), mb("get", [v("m"), v("k2")]))))
+        "map.get.remove_same" -> plain([kv("m"), key("k")], mb("get", [removed, v("k")]), Term.TCtor("Option.None", []))
+        "map.get.remove_other" -> Option.Some(Schema(binders = [kv("m"), key("k"), key("k2")], premises = other, concl = eq(mb("get", [removed, v("k2")]), mb("get", [v("m"), v("k2")]))))
         "map.has.empty" -> plain([key("k")], mb("has", [empty, v("k")]), Term.TBool(false))
         "map.has.set_same" -> plain(mkv, mb("has", [set, v("k")]), Term.TBool(true))
         "map.has.set_other" -> Option.Some(Schema(binders = mkv2, premises = other, concl = eq(mb("has", [set, v("k2")]), mb("has", [v("m"), v("k2")]))))

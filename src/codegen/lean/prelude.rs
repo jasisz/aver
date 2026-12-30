@@ -1098,6 +1098,16 @@ theorem step_set_set_same [DecidableEq α] [AverKeyOrder α] (m : List (α × β
     AverMap.set (AverMap.set m k v) k w = AverMap.set m k w :=
   set_set_self m k v w"#;
 
+/// The two wall rules that read a map after a `Map.remove`, from `get_remove`.
+/// Emitted only when a step names one.
+const AVER_MAP_PRELUDE_STEP_GET_REMOVE: &str = r#"theorem step_get_remove_same [DecidableEq α] (m : List (α × β)) (k : α) :
+    AverMap.get (AverMap.remove m k) k = Option.none := by
+  rw [get_remove, if_pos rfl]
+theorem step_get_remove_other [DecidableEq α] [BEq α] [LawfulBEq α]
+    (m : List (α × β)) (k : α) (k2 : α) (h : (k != k2) = true) :
+    AverMap.get (AverMap.remove m k) k2 = AverMap.get m k2 := by
+  rw [get_remove, if_neg (fun e => (bne_iff_ne.mp h) e.symm)]"#;
+
 /// The wall rule that lets two sets under keys that differ be made in either
 /// order. It rests on `set_set_comm`, which needs the lawful key order of
 /// `prelude/map_order.lean`, so it is emitted after that file and only when a
@@ -1885,7 +1895,9 @@ fn generate_map_prelude(body: &str, include_all_helpers: bool) -> String {
         include_all_helpers || needs_steps || body.contains("AverMap.get_set_self");
     let needs_len_set_ge = include_all_helpers || mentions_exact(body, "AverMap.len_set_ge");
     let needs_len_set_le = include_all_helpers || body.contains("AverMap.len_set_le");
-    let needs_get_remove = include_all_helpers || body.contains("AverMap.get_remove");
+    let needs_step_get_remove = include_all_helpers || body.contains("AverMap.step_get_remove");
+    let needs_get_remove =
+        include_all_helpers || needs_step_get_remove || body.contains("AverMap.get_remove");
     let needs_len_set_of_has =
         include_all_helpers || needs_steps || body.contains("AverMap.len_set_of_has");
     let needs_len_remove_le = include_all_helpers || body.contains("AverMap.len_remove_le");
@@ -1935,6 +1947,9 @@ fn generate_map_prelude(body: &str, include_all_helpers: bool) -> String {
     }
     if needs_get_remove {
         parts.push(AVER_MAP_PRELUDE_GET_REMOVE.to_string());
+    }
+    if needs_step_get_remove {
+        parts.push(AVER_MAP_PRELUDE_STEP_GET_REMOVE.to_string());
     }
     if needs_len_set_of_has {
         parts.push(AVER_MAP_PRELUDE_LEN_SET_OF_HAS.to_string());

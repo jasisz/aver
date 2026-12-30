@@ -3007,6 +3007,7 @@ impl Env<'_> {
     /// `Map.set` takes one step by its rule: at the key just set (the same
     /// term), at a key the step decides is another (`k != k2`), and for the
     /// size by whether the map held the key, which is split on when open.
+    /// `Map.get` of a `Map.remove` does the same with the key removed.
     fn map_step(&mut self, cur: &Term) -> Result<Option<Step>, String> {
         let ResolvedExpr::Call(ResolvedCallee::Builtin(name), args) = &cur.node else {
             return Ok(None);
@@ -3073,6 +3074,34 @@ impl Env<'_> {
                     (
                         rule,
                         bind(&["m", "k", "v", "k2"], crate::ast::Shared::unwrap(values)),
+                        vec![premise],
+                    )
+                }
+            }
+            ("Map.get", 2, false, None) => {
+                let ResolvedExpr::Call(ResolvedCallee::Builtin(b), p) = &map.node else {
+                    return Ok(None);
+                };
+                if b != "Map.remove" || p.len() != 2 {
+                    return Ok(None);
+                }
+                if term::canon_eq(&p[1], &args[1]) {
+                    (
+                        WallRule::MapGetRemoveSame,
+                        bind(&["m", "k"], vec![p[0].clone(), p[1].clone()]),
+                        vec![],
+                    )
+                } else {
+                    let ne = term::binop(BinOp::Neq, p[1].clone(), args[1].clone());
+                    let Some((true, premise)) = decided(self, ne)? else {
+                        return Ok(None);
+                    };
+                    (
+                        WallRule::MapGetRemoveOther,
+                        bind(
+                            &["m", "k", "k2"],
+                            vec![p[0].clone(), p[1].clone(), args[1].clone()],
+                        ),
                         vec![premise],
                     )
                 }
