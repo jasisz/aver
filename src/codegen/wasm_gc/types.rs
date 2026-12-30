@@ -1966,6 +1966,20 @@ impl TypeRegistry {
         Some(inner.trim())
     }
 
+    /// The bare spelling a qualified name may be looked up by. None when the
+    /// qualified name is itself a declared type: two modules may each have a
+    /// `Memory`, one a record and one a sum, and then asking the record table
+    /// for the sum has to find nothing rather than the other module's record.
+    fn bare_fallback<'a>(&self, name: &'a str) -> Option<&'a str> {
+        let declared = self.records.contains_key(name)
+            || self.record_fields.contains_key(name)
+            || self.sum_roots.contains_key(name);
+        match name.rsplit_once('.') {
+            Some((_, bare)) if !declared => Some(bare),
+            _ => None,
+        }
+    }
+
     pub(super) fn record_type_idx(&self, name: &str) -> Option<u32> {
         // Direct lookup. After multi-module flatten the discovery
         // walker registers records under either the bare name (`Room`)
@@ -1975,20 +1989,14 @@ impl TypeRegistry {
         if let Some(idx) = self.records.get(name).copied() {
             return Some(idx);
         }
-        if let Some(bare) = name.rsplit_once('.').map(|(_, b)| b)
-            && let Some(idx) = self.records.get(bare).copied()
-        {
-            return Some(idx);
-        }
-        None
+        self.records.get(self.bare_fallback(name)?).copied()
     }
 
     pub(super) fn sum_root_type_idx(&self, name: &str) -> Option<u32> {
         if let Some(idx) = self.sum_roots.get(name).copied() {
             return Some(idx);
         }
-        let bare = name.rsplit_once('.').map_or(name, |(_, b)| b);
-        self.sum_roots.get(bare).copied()
+        self.sum_roots.get(self.bare_fallback(name)?).copied()
     }
 
     /// The spelling `variants` keys a sum's `parent` by.
@@ -2008,8 +2016,7 @@ impl TypeRegistry {
         if declared(name) {
             return Some(name);
         }
-        let bare = name.rsplit_once('.').map_or(name, |(_, bare)| bare);
-        declared(bare).then_some(bare)
+        self.bare_fallback(name).filter(|bare| declared(bare))
     }
 
     /// Look up a variant by bare name. Returns the first registered
@@ -2032,9 +2039,8 @@ impl TypeRegistry {
     pub(super) fn record_field_index(&self, record: &str, field: &str) -> Option<u32> {
         // Same Module.Name → Name fallback as `record_type_idx`.
         let fields = self.record_fields.get(record).or_else(|| {
-            record
-                .rsplit_once('.')
-                .and_then(|(_, b)| self.record_fields.get(b))
+            self.bare_fallback(record)
+                .and_then(|bare| self.record_fields.get(bare))
         })?;
         fields
             .iter()
@@ -2045,9 +2051,8 @@ impl TypeRegistry {
     #[allow(dead_code)]
     pub(super) fn record_field_type(&self, record: &str, field: &str) -> Option<&str> {
         let fields = self.record_fields.get(record).or_else(|| {
-            record
-                .rsplit_once('.')
-                .and_then(|(_, b)| self.record_fields.get(b))
+            self.bare_fallback(record)
+                .and_then(|bare| self.record_fields.get(bare))
         })?;
         fields
             .iter()
