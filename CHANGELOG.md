@@ -2,6 +2,16 @@
 
 All notable changes to Aver are documented here. Starting with 0.10.0, minor releases get a codename — short, evocative, and it tells you what the release was really about.
 
+## 0.40.2 — 2026-12-31
+
+### Fixed
+
+- wasm-gc: two modules may each have a type of the same name. Before, a record in one and a sum in the other could produce an invalid module.
+
+### Changed
+
+- `aver proof` can follow `Map.remove`: the removed key is gone, and every other key reads as before. Until now no law that reads a map after a removal could close in the Aver proof kernel.
+
 ## 0.40.1 — 2026-12-27
 
 ### Fixed
