@@ -110,6 +110,10 @@ pub enum WallRule {
     // two keys that differ (`k != k2`) they may be made in either order.
     MapSetSetSame,
     MapSetSetOther,
+    // A read of `Map.remove(m, k)`: nothing at the key removed, and what the
+    // map held at another key (`k != k2`).
+    MapGetRemoveSame,
+    MapGetRemoveOther,
     // Vectors: the list a vector holds, a read below zero or past the end,
     // a write out of range, a read after a write at the same and at
     // another index, the length after a write, and a vector made by
@@ -140,7 +144,7 @@ pub enum WallRule {
 }
 
 impl WallRule {
-    pub const ALL: [WallRule; 81] = [
+    pub const ALL: [WallRule; 83] = [
         WallRule::AndTrueL,
         WallRule::AndFalseL,
         WallRule::AndTrueR,
@@ -202,6 +206,8 @@ impl WallRule {
         WallRule::MapLenSetAbsent,
         WallRule::MapSetSetSame,
         WallRule::MapSetSetOther,
+        WallRule::MapGetRemoveSame,
+        WallRule::MapGetRemoveOther,
         WallRule::VecToListOfList,
         WallRule::VecOfListToList,
         WallRule::VecLenToList,
@@ -288,6 +294,8 @@ impl WallRule {
             WallRule::MapLenSetAbsent => "map.len.set_absent",
             WallRule::MapSetSetSame => "map.set.set_same",
             WallRule::MapSetSetOther => "map.set.set_other",
+            WallRule::MapGetRemoveSame => "map.get.remove_same",
+            WallRule::MapGetRemoveOther => "map.get.remove_other",
             WallRule::VecToListOfList => "vector.to_list.of_list",
             WallRule::VecOfListToList => "vector.of_list.to_list",
             WallRule::VecLenToList => "vector.len.to_list",
@@ -355,6 +363,8 @@ impl WallRule {
             WallRule::MapGetSetOther | WallRule::MapHasSetOther => &["m", "k", "v", "k2"],
             WallRule::MapSetSetSame => &["m", "k", "v", "w"],
             WallRule::MapSetSetOther => &["m", "k", "v", "k2", "w"],
+            WallRule::MapGetRemoveSame => &["m", "k"],
+            WallRule::MapGetRemoveOther => &["m", "k", "k2"],
             WallRule::VecToListOfList => &["l"],
             WallRule::VecOfListToList => &["v"],
             WallRule::VecLenToList => &["v"],
@@ -420,6 +430,7 @@ impl WallRule {
             ))
         };
         let set = || term::builtin("Map.set", vec![m(), k(), v()], None);
+        let removed = || term::builtin("Map.remove", vec![m(), k()], None);
         let get = |map: Term, key: Term| term::builtin("Map.get", vec![map, key], None);
         let has = |map: Term, key: Term| {
             term::builtin("Map.has", vec![map, key], Some(crate::ast::Type::Bool))
@@ -771,6 +782,17 @@ impl WallRule {
                         None,
                     ),
                 ),
+            ),
+            WallRule::MapGetRemoveSame => (
+                vec![],
+                Eqn::new(
+                    get(removed(), k()),
+                    option(crate::ir::hir::BuiltinCtor::OptionNone, vec![]),
+                ),
+            ),
+            WallRule::MapGetRemoveOther => (
+                vec![other()],
+                Eqn::new(get(removed(), k2()), get(m(), k2())),
             ),
             WallRule::VecToListOfList => (
                 vec![],

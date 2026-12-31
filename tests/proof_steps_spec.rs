@@ -5821,9 +5821,13 @@ fn lean_inducts_through_a_split_arm_and_under_a_carried_when() {
     let _ = fs::remove_dir_all(out);
 }
 
-const MAP_LAWS: [&str; 14] = [
+const MAP_LAWS: [&str; 18] = [
     "count.countsCommuteApart",
     "count.otherWordsUnchanged",
+    "drop.forgetsTheKey",
+    "drop.leavesOtherKeys",
+    "drop.undoesAPut",
+    "lift.leavesOtherPoints",
     "mark.marksCommute",
     "place.otherPointsUnchanged",
     "place.readsBackAtAPoint",
@@ -5868,6 +5872,22 @@ fn both_kernels_check_the_map_rules_and_refuse_mutations() {
                 "put.readsBack",
                 "(rule map.get.set_same",
                 "(rule map.get.set_other",
+            ),
+        ),
+        (
+            "another key read as the key removed",
+            swap(
+                "drop.leavesOtherKeys",
+                "(rule map.get.remove_other",
+                "(rule map.get.remove_same",
+            ),
+        ),
+        (
+            "the key removed read as another",
+            swap(
+                "drop.forgetsTheKey",
+                "(rule map.get.remove_same",
+                "(rule map.get.remove_other",
             ),
         ),
         (

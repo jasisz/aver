@@ -617,6 +617,8 @@ fn lemma(rule: WallRule) -> &'static str {
         WallRule::MapLenSetAbsent => "AverMap.step_len_set_absent",
         WallRule::MapSetSetSame => "AverMap.step_set_set_same",
         WallRule::MapSetSetOther => "AverMap.step_set_set_other",
+        WallRule::MapGetRemoveSame => "AverMap.step_get_remove_same",
+        WallRule::MapGetRemoveOther => "AverMap.step_get_remove_other",
         WallRule::VecToListOfList => "AverSteps.vector_to_list_of_list",
         WallRule::VecOfListToList => "AverSteps.vector_of_list_to_list",
         WallRule::VecLenToList => "AverSteps.vector_len_as_list",

@@ -1,6 +1,6 @@
 module Maps
     intent = "Laws the Map rules settle, over Int, String and record keys, and over a map in a record field."
-    exposes [Pt, Shelf, put, count, place, mark, shelve]
+    exposes [Pt, Shelf, put, drop, lift, count, place, mark, shelve]
     effects []
 
 record Pt
@@ -49,6 +49,47 @@ verify put law writesCommuteApart
     given w: String = ["c"]
     when k != k2
     put(put(m, k, v), k2, w) => put(put(m, k2, w), k, v)
+
+fn drop(m: Map<Int, String>, k: Int) -> Map<Int, String>
+    ? "Remove one entry."
+    Map.remove(m, k)
+
+verify drop
+    drop({1 => "a", 2 => "b"}, 1) => {2 => "b"}
+
+verify drop law forgetsTheKey
+    given m: Map<Int, String> = [{}, {1 => "a"}, {1 => "a", 2 => "b"}]
+    given k: Int = [1, 2]
+    Map.get(drop(m, k), k) => Option.None
+
+verify drop law leavesOtherKeys
+    given m: Map<Int, String> = [{}, {1 => "a"}, {1 => "a", 2 => "b"}]
+    given k: Int = [1, 2]
+    given k2: Int = [1, 2, 3]
+    when k != k2
+    Map.get(drop(m, k), k2) => Map.get(m, k2)
+
+verify drop law undoesAPut
+    given m: Map<Int, String> = [{}, {1 => "a"}]
+    given k: Int = [1, 2]
+    given k2: Int = [1, 2, 3]
+    given v: String = ["b"]
+    when k != k2
+    Map.get(drop(put(m, k, v), k), k2) => Map.get(m, k2)
+
+fn lift(m: Map<Pt, Int>, p: Pt) -> Map<Pt, Int>
+    ? "Remove what lies at a point."
+    Map.remove(m, p)
+
+verify lift
+    lift({Pt(x = 0, y = 1) => 5}, Pt(x = 0, y = 1)) => {}
+
+verify lift law leavesOtherPoints
+    given m: Map<Pt, Int> = [{}, {Pt(x = 0, y = 1) => 5}]
+    given p: Pt = [Pt(x = 0, y = 1), Pt(x = 1, y = 0)]
+    given q: Pt = [Pt(x = 0, y = 1), Pt(x = 2, y = 0)]
+    when p != q
+    Map.get(lift(m, p), q) => Map.get(m, q)
 
 verify put law sizeWhenPresent
     given m: Map<Int, String> = [{1 => "a"}]
